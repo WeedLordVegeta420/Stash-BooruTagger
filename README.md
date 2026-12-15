@@ -27,7 +27,7 @@ yet, ranked by how many waiting images each holds up, ready to create, alias, or
 
 ## Requirements
 
-- **Python 3.14** (tested with 3.14.3). Earlier versions back to 3.10 may work but haven't been tested.
+- **Python 3.10 or newer.** Developed on 3.14; the test suite also passes on 3.10 and 3.12.
 - **Stash v0.32** (tested with a v0.32.0 development build). The app talks to Stash's GraphQL API,
   which can change between releases, so older or newer versions may not work fully.
 - Windows for the `run.ps1` / `test.ps1` scripts; other systems can use the manual setup below, or
