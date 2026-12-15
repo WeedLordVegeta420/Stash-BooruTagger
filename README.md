@@ -27,6 +27,17 @@ yet, ranked by how many waiting images each holds up, ready to create, alias, or
 
 ![The missing tags page](docs/screenshots/missing-tags.png)
 
+**Tag Details:** Fill in missing descriptions and images for your tags and performers, one at a time.
+Descriptions come from the Danbooru wiki, and pictures from your own library, previewed as they'll be
+cropped.
+
+![The tag details page](docs/screenshots/tag-details.png)
+
+**Tag Hierarchy:** Organize your tags under parent tags, using the implications Danbooru defines
+(e.g. Cat Ears under Animal Ears), reviewed one parent at a time.
+
+![The tag hierarchy page](docs/screenshots/tag-hierarchy.png)
+
 ## Requirements
 
 - **Python 3.10 or newer.** Developed on 3.14; the test suite also passes on 3.10 and 3.12.

@@ -6,7 +6,8 @@
 // Point it at a copy of the app whose settings have "Blur all images" on. The script also blurs
 // tag, performer and series names, image titles and file paths, so screenshots of a real library
 // can be shared. --job picks the batch job shown on the Batch and Missing tags pages, and whose
-// review queue the Tagging page opens.
+// review queue the Tagging page opens. Tag details shows a performer without an image; Tag
+// hierarchy shows its first suggestion (its Danbooru answers should be fetched already).
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +40,9 @@ const PRIVATE = [
   ".results .chip", ".reasons li",
   // Missing tags page: the names, and their Danbooru links.
   ".mname", ".mname + a",
+  // Tag details and Tag hierarchy: the list, the entry's name and links, descriptions, tag names.
+  ".details-list .dl-name", ".de-head h2", ".de-head a", ".de-existing", "#de-text", ".de-block p a",
+  ".hi-name", ".hi-child > .muted", ".de-block p b", ".hi-above .chip", ".de-block input[type=text]",
   // Search boxes holding a path or name (marked by the BLUR script below; empty ones stay sharp).
   "input.shot-has-text",
 ].join(", ");
@@ -82,7 +86,7 @@ const BLUR = `{
     document.head.appendChild(s);
   }
   document.documentElement.classList.add("blur-images");
-  for (const box of document.querySelectorAll("#search, input[name=q]")) box.classList.toggle("shot-has-text", !!box.value);
+  for (const box of document.querySelectorAll("#search, #filter, input[name=q]")) box.classList.toggle("shot-has-text", !!box.value);
 }`;
 
 async function shot(name) {
@@ -142,6 +146,28 @@ try {
   await open(`/missing?job=${JOB}`);
   await waitFor(`!!document.querySelector(".mname")`, "the missing tags");
   await shot("missing-tags.png");
+
+  // Tag details: a performer without an image, with random pictures to choose from.
+  await evaluate(`localStorage.setItem("details-image-mode", "random")`);
+  // The first performer without an image that has pictures to pick (some have only clips).
+  const needsImage = await evaluate(`(async () => {
+    const list = await (await fetch("/api/details?kind=performer&missing=image")).json();
+    for (const it of list.items.slice(0, 20)) {
+      const pics = await (await fetch(\`/api/details/performer/\${it.id}/images?mode=random&seed=1\`)).json();
+      if (pics.items.length) return it.id;
+    }
+  })()`);
+  if (!needsImage) throw new Error("No performer without an image has pictures to choose from.");
+  await open(`/details?kind=performer&id=${needsImage}`);
+  await waitFor(`document.querySelectorAll(".de-choice").length > 0`, "picture choices", 120000);
+  await evaluate(`document.querySelector(".de-choice").click()`); // shows the crop preview
+  await waitFor(`!!document.querySelector(".de-preview img")?.complete`, "the crop preview");
+  await shot("tag-details.png");
+
+  // Tag hierarchy: the first parent to review.
+  await open(`/hierarchy`);
+  await waitFor(`!!document.querySelector(".hi-child")`, "the parent suggestions", 300000);
+  await shot("tag-hierarchy.png");
 } finally {
   ws?.close();
   chrome.kill();

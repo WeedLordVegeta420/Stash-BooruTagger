@@ -21,6 +21,12 @@ breaking changes; they'll be called out here.
   Accuracy · Tag details, Tag hierarchy), the current one highlighted, and Settings. A dot on Batch
   jobs shows when a job is running. Each page's own status and actions are in a row below it.
 
+### Fixed
+
+- After an update, a browser could keep using an old copy of a page's script with the new page and
+  show errors such as "Can't reach Stash: Cannot set properties of null". Pages, scripts and styles
+  are now checked for a newer copy every time (unchanged ones still load from the browser's cache).
+
 ## [0.2.0] - 2026-12-15
 
 A new Tag details page, and simpler updating.
