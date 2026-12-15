@@ -21,6 +21,9 @@ button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 input, select, textarea { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
 input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+input:disabled, select:disabled, textarea:disabled {
+  opacity: .45; cursor: not-allowed; border-style: dashed; background: var(--panel); color: var(--muted);
+}
 h1 { font-size: 17px; margin: 0; }
 h2 { font-size: 14px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .muted { color: var(--muted); }
@@ -200,3 +203,8 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .review-box .reasons { margin: 4px 0 6px; }
 #review-job { max-width: 100%; }
 a.button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+.page-jump { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+#page-input { min-width: 5ch; text-align: center; padding: 3px 4px; -moz-appearance: textfield; }
+#page-input::-webkit-inner-spin-button, #page-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pager button { padding: 3px 10px; }

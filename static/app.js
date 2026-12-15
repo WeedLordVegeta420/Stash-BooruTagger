@@ -169,7 +169,11 @@ function updateListControls() {
   const review = isReview();
   $("review-job").hidden = !review;
   // The queue is listed in image-id order from the app's database: no search or sort.
-  for (const id of ["search", "sort", "direction"]) $(id).disabled = review;
+  const why = "Not available for the review queue: it is listed in image-id order from the app's database";
+  for (const id of ["search", "sort", "direction"]) {
+    $(id).disabled = review;
+    $(id).title = review ? why : "";
+  }
   $("search").placeholder = review ? "Search isn't available for the review queue" : "Search path / title…";
 }
 
@@ -245,13 +249,31 @@ async function loadList(selectFirst = false) {
   }
 }
 
+// Go to a page (clamped to the list); a non-number just restores the current page number.
+function goToPage(n) {
+  const pages = Math.max(1, Math.ceil(state.list.count / state.list.perPage));
+  if (!Number.isFinite(n) && n !== Infinity) {
+    $("page-input").value = state.list.page;
+    return;
+  }
+  const page = Math.min(pages, Math.max(1, n === Infinity ? pages : Math.floor(n)));
+  $("page-input").value = page;
+  if (page === state.list.page) return;
+  state.list.page = page;
+  loadList();
+}
+
 function renderList() {
   const { page, perPage, count, images } = state.list;
   const pages = Math.max(1, Math.ceil(count / perPage));
   $("count").textContent = `${count} image${count === 1 ? "" : "s"}` + (isMulti() ? ` · ${state.sel.length} selected` : "");
-  $("page-label").textContent = `${page} / ${pages}`;
-  $("prev-page").disabled = page <= 1;
-  $("next-page").disabled = page >= pages;
+  const input = $("page-input");
+  input.max = pages;
+  if (document.activeElement !== input) input.value = page;
+  input.style.width = `${String(pages).length + 3}ch`;
+  $("page-total").textContent = `/ ${pages.toLocaleString()}`;
+  $("first-page").disabled = $("prev-page").disabled = page <= 1;
+  $("last-page").disabled = $("next-page").disabled = page >= pages;
   const selected = new Set(state.sel.map((i) => i.id));
   $("grid").replaceChildren(
     ...images.map((img, i) =>
@@ -906,8 +928,15 @@ function wire() {
   for (const id of ["mode", "sort", "direction", "review-job"]) $(id).onchange = () => { state.list.page = 1; predCache.clear(); loadList(); };
   let t;
   $("search").oninput = () => { clearTimeout(t); t = setTimeout(() => { state.list.page = 1; loadList(); }, 350); };
-  $("prev-page").onclick = () => { state.list.page--; loadList(); };
-  $("next-page").onclick = () => { state.list.page++; loadList(); };
+  $("prev-page").onclick = () => goToPage(state.list.page - 1);
+  $("next-page").onclick = () => goToPage(state.list.page + 1);
+  $("first-page").onclick = () => goToPage(1);
+  $("last-page").onclick = () => goToPage(Infinity);
+  const jump = () => goToPage(parseInt($("page-input").value, 10));
+  $("page-input").onchange = jump; // Enter, or leaving the box after typing
+  $("page-input").onkeydown = (e) => {
+    if (e.key === "Escape") { $("page-input").value = state.list.page; $("page-input").blur(); }
+  };
   $("model").onchange = () => state.work && runPredictions(false);
   $("retag").onclick = () => state.work && runPredictions(true);
   $("clear-sel").onclick = () => select([]);

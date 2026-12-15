@@ -25,6 +25,11 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+// replaceChildren() would show null/false (sections with no data) as text: drop them.
+function setChildren(node, ...children) {
+  node.replaceChildren(...children.flat().filter((c) => c != null && c !== false));
+}
+
 let toastTimer;
 function toast(msg, isErr = false) {
   const t = $("toast");
@@ -215,7 +220,7 @@ function renderJob() {
   const top = Object.entries(stats.top || {}).sort((a, b) => b[1] - a[1]);
   const missing = Object.entries(stats.missing || {}).sort((a, b) => b[1] - a[1]);
 
-  $("job-view").replaceChildren(
+  setChildren($("job-view"),
     el("div", { class: "card job-head" },
       el("div", { class: "row" },
         el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, STATUS_TEXT[j.status] || j.status),

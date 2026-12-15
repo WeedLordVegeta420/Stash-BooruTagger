@@ -47,9 +47,14 @@
     <div id="count" class="muted"></div>
     <div id="grid" class="grid"></div>
     <div class="pager">
-      <button id="prev-page" type="button">‹</button>
-      <span id="page-label"></span>
-      <button id="next-page" type="button">›</button>
+      <button id="first-page" type="button" title="First page">«</button>
+      <button id="prev-page" type="button" title="Previous page">‹</button>
+      <span class="page-jump">
+        <input id="page-input" type="number" min="1" step="1" inputmode="numeric" title="Type a page number and press Enter">
+        <span id="page-total" class="muted"></span>
+      </span>
+      <button id="next-page" type="button" title="Next page">›</button>
+      <button id="last-page" type="button" title="Last page">»</button>
     </div>
   </aside>
 
