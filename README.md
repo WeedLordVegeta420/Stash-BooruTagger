@@ -178,9 +178,11 @@ Image "clips" (mp4/webm images in Stash) are tagged from their thumbnail.
 ## Tests
 
 ```powershell
-.venv\Scripts\pip install -r requirements-dev.txt
-.venv\Scripts\python -m pytest
+.\test.ps1                       # everything (installs pytest into .venv the first time)
+.\test.ps1 tests\test_rules.py   # one file; any other pytest options work too, e.g. -k undo, -x, --lf
 ```
+
+Other OSes: `.venv/bin/pip install -r requirements-dev.txt`, then `.venv/bin/python -m pytest`.
 
 The suite needs no Stash, model download, GPU or network: each test gets its own SQLite database
 and config in a temporary folder, Danbooru answers are stubbed, and `tests/conftest.py` provides an
