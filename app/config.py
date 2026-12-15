@@ -40,6 +40,10 @@ class Settings:
     # Hover cards fall back to the Danbooru wiki when Stash has no description
     # (sends the tag name to danbooru.donmai.us).
     danbooru_descriptions: bool = True
+    # Suggest series (copyright) tags for detected characters, looked up on Danbooru.
+    suggest_series: bool = True
+    # Optional parent tag for series tags the app creates, e.g. "Copyright".
+    series_parent_tag: str = ""
     # Model tag names that are never suggested.
     blacklist: list[str] = field(default_factory=list)
 

@@ -142,9 +142,12 @@ class StashClient:
         key = name.strip().lower()
         return index.get(key) or index.get(key.replace("_", " ")) or index.get(key.replace(" ", "_"))
 
-    def create_tag(self, name: str) -> dict:
+    def create_tag(self, name: str, parent_ids: list[str] | None = None) -> dict:
+        inp: dict = {"name": name}
+        if parent_ids:
+            inp["parent_ids"] = parent_ids
         data = self.gql(
-            "mutation($n: String!) { tagCreate(input: {name: $n}) { id name } }", {"n": name}
+            "mutation($i: TagCreateInput!) { tagCreate(input: $i) { id name } }", {"i": inp}
         )
         tag = data["tagCreate"]
         with self._tags_lock:

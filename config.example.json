@@ -14,5 +14,7 @@
   "mark_organized": false,
   "marker_tag": "",
   "danbooru_descriptions": true,
+  "suggest_series": true,
+  "series_parent_tag": "",
   "blacklist": []
 }

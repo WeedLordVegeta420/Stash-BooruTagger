@@ -35,6 +35,7 @@ Open **Settings** in the app (saved to `config.json`; see `config.example.json`)
 | Underscores → spaces, Title Case, Tag prefix | How model tags (`long_hair`) map to Stash tag names. Existing Stash tags are matched case-insensitively by name **and alias**, so you can alias e.g. `Long Hair` to `long_hair`. |
 | Create missing tags | Create tags in Stash that don't exist yet; otherwise they are skipped. |
 | Suggest characters / Create missing performers | Character tags from the model become **performers**. `rem_(re:zero)` is matched case-insensitively against performer names, aliases and "Name (Disambiguation)"; the series picks between same-named performers. New ones are created as `Rem`, disambiguation `re:zero`, with `rem_(re:zero)` as an alias. |
+| Suggest series tags / Parent tag for new series tags | For each detected character the app asks Danbooru which series (copyright) tags are on ≥ 60% of that character's posts (`korra` → *The Legend of Korra*), and suggests them with the character's confidence and threshold. Names are matched to Stash with a leading "The" or a "(series)" suffix dropped, so *Legend of Korra* matches. Lookups are cached in `models/danbooru_series.json`. New series tags can be created under a parent tag such as *Copyright*. Add a series' Danbooru name (e.g. `avatar_legends`) to *Never suggest* to hide it. |
 | Marker tag | Tag added to every image you save (e.g. `AI Tagged`), handy for filtering. |
 | Never suggest | Model tags to hide (e.g. `simple_background`). |
 

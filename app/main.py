@@ -5,6 +5,7 @@ import io
 import re
 import threading
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Request
@@ -66,7 +67,8 @@ def display_name(model_tag: str, category: str) -> str:
 
 
 def _title(words: str) -> str:
-    return " ".join(w[:1].upper() + w[1:] for w in words.split(" "))
+    """'frozen (disney)' -> 'Frozen (Disney)'; only first letters change."""
+    return re.sub(r"(^|[\s(])([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), words)
 
 
 def character_name(model_tag: str) -> tuple[str, str]:
@@ -284,7 +286,48 @@ def predict(image_id: str, body: PredictRequest):
             continue
         seen.add(key)
         out.append(item)
+    if s.suggest_series:
+        out = add_series(out, preds, s, on_image, seen)
     return {"model": model, "image": image, "predictions": out}
+
+
+SERIES_LOOKUP_MIN = 0.25  # only look up series for characters at least this likely
+
+
+def add_series(out: list[dict], preds: list[dict], s, on_image: set[str], seen: set) -> list[dict]:
+    """Add series (copyright) suggestions for the detected characters, via Danbooru."""
+    chars = [p for p in preds if p["category"] == taggers.CHARACTER and p["score"] >= SERIES_LOOKUP_MIN][:5]
+    if not chars:
+        return out
+    with ThreadPoolExecutor(max_workers=len(chars)) as ex:
+        found = list(ex.map(lambda p: danbooru.series_for(p["name"]), chars))
+    blacklist = {b.lower().replace(" ", "_") for b in s.blacklist}
+    series: dict[tuple, dict] = {}
+    for char, entries in zip(chars, found):
+        for entry in entries or []:
+            if entry["name"].lower() in blacklist:
+                continue
+            candidates = danbooru.series_name_candidates(entry["name"])
+            existing = next((t for t in map(stash().lookup_tag, (s.tag_prefix + c for c in candidates)) if t), None)
+            name = s.tag_prefix + (_title(candidates[-1]) if s.title_case else candidates[-1])
+            key = ("tag", existing["id"] if existing else name.lower())
+            if key in seen and key not in series:
+                continue  # the model suggested this tag directly
+            item = series.get(key)
+            if item is None or char["score"] > item["score"]:
+                series[key] = item = {
+                    "name": entry["name"], "category": "copyright", "kind": "tag", "score": char["score"],
+                    "display": existing["name"] if existing else name,
+                    "match_id": existing["id"] if existing else None,
+                    "on_image": bool(existing and existing["id"] in on_image),
+                    "threshold": s.character_threshold,
+                    "via": [], "frequency": entry["frequency"],
+                }
+            item["via"].append(char["name"])
+    if not series:
+        return out
+    seen.update(series)
+    return sorted(out + list(series.values()), key=lambda p: -p["score"])
 
 
 class NewPerformer(BaseModel):
@@ -298,6 +341,7 @@ class SaveRequest(BaseModel):
     image_ids: list[str]
     add_tag_ids: list[str] = []
     new_tags: list[str] = []  # tag names, looked up or created
+    series_tags: list[str] = []  # those of new_tags that are series (get the series parent tag)
     remove_tag_ids: list[str] = []
     add_performer_ids: list[str] = []
     new_performers: list[NewPerformer] = []
@@ -323,7 +367,11 @@ def save(body: SaveRequest):
             if not s.create_missing_tags and name != s.marker_tag:
                 skipped.append(name)
                 continue
-            tag = client.create_tag(name)
+            parents = None
+            if s.series_parent_tag and name in body.series_tags:
+                parent = client.lookup_tag(s.series_parent_tag) or client.create_tag(s.series_parent_tag)
+                parents = [parent["id"]]
+            tag = client.create_tag(name, parents)
             created.append(tag["name"])
         tag_ids.append(tag["id"])
 

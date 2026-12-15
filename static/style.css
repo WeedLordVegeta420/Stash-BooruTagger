@@ -132,3 +132,4 @@ h2.gap { margin-top: 12px; }
 .hc-desc { margin: 0; white-space: pre-line; font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 14; -webkit-box-orient: vertical; overflow: hidden; }
 .hc-source { font-size: 11px; color: var(--accent); }
 .hc-meta { font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 6px; }
+.tagkind.series { color: #5fc8d8; border-color: #5fc8d8; }

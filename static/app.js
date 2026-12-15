@@ -458,8 +458,10 @@ function computeView() {
 }
 
 // ---------------------------------------------------------------- tag panel
+// Characters and the series derived from them use the (stricter) character threshold.
 function threshFor(p) {
-  return p.category === "character" ? Math.max(state.threshold, state.settings.character_threshold) : state.threshold;
+  return p.category === "character" || p.category === "copyright"
+    ? Math.max(state.threshold, state.settings.character_threshold) : state.threshold;
 }
 
 function isChecked(it) {
@@ -485,6 +487,7 @@ function suggestionRow(it, n) {
   const kinds = [];
   if (it.kind === "performer") kinds.push(el("span", { class: "tagkind performer" }, "performer"));
   else if (it.category === "rating") kinds.push(el("span", { class: "tagkind rating" }, "rating"));
+  else if (it.category === "copyright") kinds.push(el("span", { class: "tagkind series" }, "series"));
   if (it.onAll) kinds.push(el("span", { class: "tagkind on" }, n > 1 ? "on all" : "on image"));
   else if (it.onCount) kinds.push(el("span", { class: "tagkind on" }, `on ${it.onCount}/${n}`));
   else if (!it.match_id) kinds.push(el("span", { class: "tagkind new" }, "new"));
@@ -493,6 +496,9 @@ function suggestionRow(it, n) {
     `Model tag: ${it.name}`,
     n > 1 ? `Confidence: lowest ${pct(it.score)}, highest ${pct(it.maxScore)}` : `Confidence: ${pct(it.score)}`,
     it.kind === "performer" ? "Character → Stash performer" : null,
+    it.category === "copyright"
+      ? `Series of ${(it.via || []).join(", ")}: on ${pct(it.frequency || 0)} of the character's Danbooru posts. Confidence is the character's.`
+      : null,
     it.onCount && !it.onAll ? `On ${it.onCount} of ${n} images; ticking adds it to the rest` : null,
     !it.match_id ? `Not in Stash yet: will be created as a new ${it.kind}` : null,
   ];
@@ -516,7 +522,7 @@ function pending(view) {
   };
   for (const it of view.suggestions) {
     if (it.onAll || !isChecked(it)) continue;
-    push({ kind: it.kind, name: it.display, match_id: it.match_id, new_name: it.new_name,
+    push({ kind: it.kind, category: it.category, name: it.display, match_id: it.match_id, new_name: it.new_name,
            new_disambiguation: it.new_disambiguation, alias: it.name, key: it.key, onCount: it.onCount });
   }
   for (const x of state.extra) {
@@ -733,6 +739,7 @@ async function save() {
     image_ids: state.sel.map((img) => img.id),
     add_tag_ids: ids("tag", (a) => a.match_id).map((a) => a.match_id),
     new_tags: ids("tag", (a) => !a.match_id).map((a) => a.name),
+    series_tags: ids("tag", (a) => !a.match_id && a.category === "copyright").map((a) => a.name),
     remove_tag_ids: removedIds("tag"),
     add_performer_ids: ids("performer", (a) => a.match_id).map((a) => a.match_id),
     new_performers: ids("performer", (a) => !a.match_id).map((a) => ({
