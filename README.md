@@ -1,27 +1,27 @@
 # <img src="static/favicon.svg" alt="" width="36" height="36" align="top"> Stash BooruTagger
 
-A locally hosted web app that pulls images from a [Stash](https://stashapp.cc) instance,
-suggests Danbooru-style tags with an AI tagger (like the
-[DeepDanbooru Space](https://huggingface.co/spaces/hysts/DeepDanbooru)), lets you confirm
-which tags are right, and writes them back to the image in Stash.
+A locally hosted web app that uses an AI tagger to suggest Danbooru-style tags for [Stash](https://stashapp.cc) images.
+Supports manual workflows and automated batch jobs with options for reviewing tags before they are applied.
+
+This app has primarily been tested with anime-style content, but it should also work well with photo realistic 
+content as well.
 
 ## Screenshots
 
-Shown with *Blur all images* on; tag, performer and file names are blurred too.
-
-**Tagging:** an image from a batch job's review queue, with why it was queued, the tags to add,
-and the model's suggestions with their confidence. Suggestions marked *auto* would have been applied
-by the job.
+**Tagging:** Manually approve AI suggested tags one image at a time
+or review the output of an automated batch job. Confidence thresholds can be set to automatically
+apply tags where the AI is confident enough about its assessment.
 
 ![The tagging page](docs/screenshots/tagging.png)
 
-**Batch jobs:** a finished job, with how many images were tagged or queued, why images were queued,
-the most common missing tags and the tags applied most.
+**Batch Jobs:** Queue jobs to apply the AI tagger to a subset of your Stash images. Finished jobs show how many images were tagged or queued for review, 
+why images were queued, and the most common missing and applied tags.
 
 ![A batch job](docs/screenshots/batch-job.png)
 
-**Missing tags:** tags, series and performers the model was confident about that aren't in Stash
-yet, ranked by how many waiting images each holds up, ready to create, alias or hide.
+**Missing Tags:** The Missing Tags page allows the user to quickly review 
+tags, series, and performers the model was confident about that aren't in Stash
+yet, ranked by how many waiting images each holds up, ready to create, alias, or hide.
 
 ![The missing tags page](docs/screenshots/missing-tags.png)
 
