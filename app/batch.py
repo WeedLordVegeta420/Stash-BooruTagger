@@ -90,7 +90,7 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
                                                    "alias": it["name"], "display": name, "score": score})
                 elif score >= review_at and rules.review_new:
                     plan["reasons"].append(f"New performer: {name} ({_pct(score)})")
-                    plan["missing"].append({"kind": "performer", "name": name})
+                    plan["missing"].append({"kind": "performer", "name": name, "booru": it["name"]})
         else:
             series = it["category"] == "copyright"
             if it["match_id"]:
@@ -101,7 +101,7 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
                     plan["new_tags"].append({"name": name, "series": series, "score": score, "booru": it["name"]})
                 elif score >= need and rules.review_new:
                     plan["reasons"].append(f"New {'series ' if series else ''}tag: {name} ({_pct(score)})")
-                    plan["missing"].append({"kind": "series" if series else "tag", "name": name})
+                    plan["missing"].append({"kind": "series" if series else "tag", "name": name, "booru": it["name"]})
     added = sum(len(plan[k]) for k in ("tags", "new_tags", "performers", "new_performers"))
     confident += added
     if rules.review_min_confident and confident < rules.review_min_confident:

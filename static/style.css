@@ -225,3 +225,19 @@ a.button.primary { background: var(--accent); color: #fff; border-color: var(--a
 button.link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: underline; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 2px transparent; } }
 #new-job.flash { animation: flash 1.6s ease-out; border-radius: 6px; }
+
+/* ---- missing-tag manager ---- */
+.missing-main { max-width: 1400px; width: 100%; margin: 0 auto; }
+.toolbar { flex-wrap: wrap; gap: 10px; }
+.missing-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.missing-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.missing-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.missing-table tr.handled td { opacity: .6; }
+.missing-table .num { text-align: right; width: 120px; }
+.missing-table .bl-bar { margin-top: 4px; }
+.mname { font-weight: 600; }
+.mcount { font-variant-numeric: tabular-nums; }
+.samples { display: flex; gap: 4px; }
+.samples img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; background: #0c0e11; display: block; }
+.small-btn { padding: 2px 9px; font-size: 12px; }
+.alias-form input { width: 220px; padding: 3px 6px; }

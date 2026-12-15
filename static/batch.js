@@ -290,7 +290,9 @@ function renderJob() {
       barList(isDry(j) ? "Tags that would be auto-applied most" : "Most auto-applied tags", top, j.processed)),
     createdCard(j),
     missing.length ? el("p", { class: "muted small" },
-      "Missing tags are queued instead of created. Create the common ones in Stash (or alias them), add unwanted ones to Never suggest in Settings, or set an auto-create threshold.") : null,
+      "Missing tags are queued instead of created. ",
+      j.waiting ? el("a", { href: `/missing?job=${j.id}` }, "Manage this job's missing tags") : "Manage them on the Missing tags page",
+      ": create them in Stash, alias them to existing tags, or hide them. Or set an auto-create threshold.") : null,
     j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
       el("pre", { class: "log" }, j.log.join("\n"))) : null,
     renderResults(j));

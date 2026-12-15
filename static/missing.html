@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missing tags · Stash BooruTagger</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="batch-page">
+<header>
+  <h1>Stash BooruTagger · Missing tags</h1>
+  <span id="summary" class="muted small"></span>
+  <div class="spacer"></div>
+  <a href="/batch" class="button">Batch jobs</a>
+  <a href="/" class="button">← Back to tagging</a>
+</header>
+
+<main class="batch-main missing-main">
+  <div class="card">
+    <p class="muted small" style="margin:0 0 8px">
+      Tags, series and performers the model was confident about that aren't in Stash, so images
+      using them were queued for review instead of tagged. Ranked by how many waiting images each
+      holds up. <b>Create</b> adds it to Stash (tags get their Danbooru description), <b>Alias</b>
+      makes it match an existing tag or performer from now on, <b>Hide</b> adds it to Never suggest.
+      Changes apply to later jobs and to suggestions in the tagger.
+    </p>
+    <div class="row toolbar">
+      <label class="inline small">Images waiting in <select id="scope"></select></label>
+      <label class="inline small">Show <select id="show">
+        <option value="missing">Still missing</option>
+        <option value="all">All</option>
+        <option value="handled">Handled (in Stash or hidden)</option>
+      </select></label>
+      <label class="inline small">Kind <select id="kind">
+        <option value="">All</option>
+        <option value="tag">Tags</option>
+        <option value="series">Series</option>
+        <option value="performer">Performers</option>
+      </select></label>
+      <input id="filter" type="search" placeholder="Filter by name…">
+      <div class="spacer"></div>
+      <span id="sel-count" class="muted small"></span>
+      <button id="bulk-create" type="button" class="primary" disabled>Create selected</button>
+      <button id="bulk-hide" type="button" disabled>Hide selected</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <table class="missing-table">
+      <thead>
+        <tr>
+          <th><input id="check-all" type="checkbox" title="Select all shown"></th>
+          <th>Name</th>
+          <th>Kind</th>
+          <th class="num">Waiting images</th>
+          <th>Examples</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" class="muted" hidden></p>
+  </div>
+</main>
+
+<datalist id="alias-options"></datalist>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/missing.js"></script>
+</body>
+</html>

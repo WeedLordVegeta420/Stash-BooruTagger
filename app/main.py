@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import batch, danbooru, db, media, taggers
+from . import batch, danbooru, db, media, missing, taggers
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -385,6 +385,47 @@ def batch_defaults():
     from dataclasses import asdict as _asdict
     return {"rules": _asdict(batch.Rules()), "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
             "device": taggers.loaded_device(), "db": db.stats()}
+
+
+class MissingItem(BaseModel):
+    kind: str
+    name: str
+    booru: str | None = None
+
+
+class MissingAction(BaseModel):
+    items: list[MissingItem]
+    target_id: str | None = None  # for alias
+
+
+@app.get("/missing")
+def missing_page():
+    return FileResponse(ROOT / "static" / "missing.html")
+
+
+@app.get("/api/missing")
+def missing_list(job: int | None = None):
+    data = missing.collect(job)
+    missing.with_state(data["items"], stash())
+    return data
+
+
+@app.post("/api/missing/{action}")
+def missing_action(action: str, body: MissingAction):
+    items = [i.model_dump() for i in body.items if i.kind in missing.KINDS]
+    if not items:
+        raise HTTPException(400, "Nothing selected")
+    if action == "create":
+        return {"results": missing.create(stash(), items)}
+    if action == "alias":
+        if len(items) != 1 or not body.target_id:
+            raise HTTPException(400, "Alias one entry to one existing tag or performer")
+        return {"results": [missing.alias(stash(), items[0], body.target_id)]}
+    if action == "hide":
+        return {"hidden": missing.hide(items)}
+    if action == "unhide":
+        return {"unhidden": missing.unhide(items)}
+    raise HTTPException(404, "Unknown action")
 
 
 @app.get("/api/review/jobs")

@@ -158,6 +158,36 @@ class StashClient:
                      {"id": performer_id})["findPerformer"]
         return None if p is None else any(p.values())
 
+    def add_tag_alias(self, tag_id: str, alias: str) -> dict:
+        t = self.gql("query($id: ID!) { findTag(id: $id) { id name aliases } }", {"id": tag_id})["findTag"]
+        if t is None:
+            raise StashError(f"Tag {tag_id} no longer exists")
+        aliases = t.get("aliases") or []
+        if alias.lower() != t["name"].lower() and alias.lower() not in (a.lower() for a in aliases):
+            self.gql("mutation($i: TagUpdateInput!) { tagUpdate(input: $i) { id } }",
+                     {"i": {"id": tag_id, "aliases": aliases + [alias]}})
+        entry = {"id": t["id"], "name": t["name"]}
+        with self._tags_lock:
+            if self._tag_index is not None:
+                self._tag_index.setdefault(alias.strip().lower(), entry)
+        return entry
+
+    def add_performer_alias(self, performer_id: str, alias: str) -> dict:
+        p = self.gql("query($id: ID!) { findPerformer(id: $id) { id name disambiguation alias_list } }",
+                     {"id": performer_id})["findPerformer"]
+        if p is None:
+            raise StashError(f"Performer {performer_id} no longer exists")
+        aliases = p.get("alias_list") or []
+        if alias.lower() not in (a.lower() for a in aliases) and alias.lower() != p["name"].lower():
+            self.gql("mutation($i: PerformerUpdateInput!) { performerUpdate(input: $i) { id } }",
+                     {"i": {"id": performer_id, "alias_list": aliases + [alias]}})
+        entry = {"id": p["id"], "name": p["name"], "disambiguation": p.get("disambiguation") or ""}
+        with self._tags_lock:
+            if self._perf_index is not None:
+                for key in (alias.strip().lower(), alias.replace("_", " ").strip().lower()):
+                    self._perf_index.setdefault(key, []).insert(0, entry)
+        return entry
+
     def destroy_tag(self, tag_id: str) -> None:
         self.gql("mutation($id: ID!) { tagDestroy(input: {id: $id}) }", {"id": tag_id})
         with self._tags_lock:

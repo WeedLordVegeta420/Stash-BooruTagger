@@ -104,6 +104,22 @@ applied get an **auto** badge. Saving an image (even without changes) takes it o
 of every job; the Batch page marks it *reviewed*. Predictions are saved, so queued images open
 without running the model again.
 
+### Missing tags
+
+**Missing tags** (`/missing`, linked from the Batch page) lists the tags, series and performers the
+model was confident about that aren't in Stash, which is the main reason images get queued. They're
+ranked by how many images still waiting for review need them (each image counted once, across all
+jobs or one job), with example images that open in the review queue. For each:
+
+- **Create** adds it to Stash: tags with their Danbooru description, series under the series parent
+  tag, characters as performers (with the model's tag as an alias).
+- **Alias…** adds it as an alias of an existing tag (by name) or performer (by the model's
+  character tag), so it matches that tag/performer from now on.
+- **Hide** adds it to *Never suggest* (Unhide takes it back off).
+
+Select several to create or hide them at once. Changes apply to later jobs and to the tagger's
+suggestions; the reasons already recorded for queued images don't change.
+
 Clips without a generated thumbnail (Stash then serves the video itself) are tagged and shown from a
 single frame grabbed with ffmpeg (from PATH, or the ffmpeg Stash is configured with).
 
