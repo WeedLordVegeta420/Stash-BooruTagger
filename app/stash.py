@@ -66,6 +66,18 @@ class StashClient:
             raise StashError(f"Failed to download {url}: HTTP {r.status_code}")
         return r.content, r.headers.get("content-type", "application/octet-stream")
 
+    def fetch_if_image(self, url: str) -> tuple[bytes, str] | None:
+        """Download url only if it is an image (Stash serves the video itself as the
+        "thumbnail" of clips that have no generated thumbnail)."""
+        r = self.open_stream(url)
+        try:
+            ctype = r.headers.get("content-type", "")
+            if not ctype.startswith("image/"):
+                return None
+            return r.read(), ctype
+        finally:
+            r.close()
+
     def open_stream(self, url: str, range_header: str | None = None) -> httpx.Response:
         """Start a streamed GET; the caller must close the response."""
         headers = {"Range": range_header} if range_header else {}
@@ -82,8 +94,8 @@ class StashClient:
     def version(self) -> str:
         return self.gql("{ version { version } }")["version"]["version"]
 
-    def find_images(self, page: int, per_page: int, mode: str, query: str, sort: str, direction: str,
-                    exclude_tag_id: str | None = None) -> dict:
+    @staticmethod
+    def image_filter(mode: str, exclude_tag_id: str | None = None) -> dict:
         image_filter: dict = {}
         if mode == "untagged":
             image_filter["tag_count"] = {"value": 0, "modifier": "EQUALS"}
@@ -91,6 +103,28 @@ class StashClient:
             image_filter["organized"] = False
         if exclude_tag_id:
             image_filter["tags"] = {"value": [exclude_tag_id], "modifier": "EXCLUDES", "depth": 0}
+        return image_filter
+
+    def find_images_after(self, after_id: int, per_page: int, mode: str, query: str,
+                          exclude_tag_id: str | None = None) -> list[dict]:
+        """Next images by ascending id (keyset paging: resumable, and unaffected by
+        images leaving the filter as they get tagged)."""
+        image_filter = self.image_filter(mode, exclude_tag_id)
+        image_filter["id"] = {"value": after_id, "modifier": "GREATER_THAN"}
+        filt = {"page": 1, "per_page": per_page, "sort": "id", "direction": "ASC"}
+        if query:
+            filt["q"] = query
+        data = self.gql(
+            f"""query($f: FindFilterType, $i: ImageFilterType) {{
+                  findImages(filter: $f, image_filter: $i) {{ images {{ {IMAGE_FIELDS} }} }}
+                }}""",
+            {"f": filt, "i": image_filter},
+        )
+        return data["findImages"]["images"]
+
+    def find_images(self, page: int, per_page: int, mode: str, query: str, sort: str, direction: str,
+                    exclude_tag_id: str | None = None) -> dict:
+        image_filter = self.image_filter(mode, exclude_tag_id)
         filt = {"page": page, "per_page": per_page, "sort": sort, "direction": direction}
         if query:
             filt["q"] = query

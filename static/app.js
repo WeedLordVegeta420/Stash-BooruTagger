@@ -139,6 +139,11 @@ async function saveSettings() {
 }
 
 // ---------------------------------------------------------------- image list
+// The Batch page starts from whatever list is shown here.
+function updateBatchLink() {
+  $("batch-link").href = "/batch?" + new URLSearchParams({ mode: $("mode").value, q: $("search").value.trim() });
+}
+
 function listParams() {
   return new URLSearchParams({
     page: state.list.page,
@@ -151,6 +156,7 @@ function listParams() {
 }
 
 async function loadList(selectFirst = false) {
+  updateBatchLink();
   const grid = $("grid");
   grid.replaceChildren(el("div", { class: "muted" }, el("span", { class: "spinner" }), " Loading…"));
   state.anchor = -1;
@@ -859,4 +865,13 @@ function wire() {
     return;
   }
   await loadList();
+  // /?image=123 (links from batch results) opens that image directly.
+  const imageId = new URLSearchParams(location.search).get("image");
+  if (imageId) {
+    try {
+      select([await api(`/api/image/${imageId}`)]);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
 })();

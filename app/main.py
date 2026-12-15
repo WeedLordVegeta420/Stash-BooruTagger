@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 import io
-import re
 import threading
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Request
@@ -14,18 +13,19 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import danbooru, db, taggers
+from . import batch, danbooru, db, media, taggers
 from .config import ROOT, get_settings, save_settings
+from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
 
-app = FastAPI(title="Stash BooruTagger")
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    batch.runner.start()
+    yield
 
-# Tags whose underscores are part of the face, not word separators.
-KAOMOJI = {
-    "0_0", "(o)_(o)", "+_+", "+_-", "._.", "<o>_<o>", "<|>_<|>", "=_=", ">_<", "3_3", "6_9", ">_o",
-    "@_@", "^_^", "o_o", "u_u", "x_x", "|_|", "||_||",
-}
+
+app = FastAPI(title="Stash BooruTagger", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 _client_lock = threading.Lock()
 _client: StashClient | None = None
@@ -52,67 +52,15 @@ async def stash_error(_: Request, exc: StashError):
     return JSONResponse({"detail": str(exc)}, status_code=502)
 
 
-def display_name(model_tag: str, category: str) -> str:
-    s = get_settings()
-    name = model_tag
-    if category == taggers.RATING:
-        name = "rating:" + name.removeprefix("rating:")
-    if s.underscores_to_spaces and name not in KAOMOJI and len(name) > 3:
-        name = name.replace("_", " ")
-    if s.title_case and name not in KAOMOJI:
-        name = " ".join(w[:1].upper() + w[1:] for w in name.split(" "))
-    return s.tag_prefix + name
-
-
-def _title(words: str) -> str:
-    """'frozen (disney)' -> 'Frozen (Disney)'; only first letters change."""
-    return re.sub(r"(^|[\s(])([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), words)
-
-
-def character_name(model_tag: str) -> tuple[str, str]:
-    """'rem_(re:zero)' -> ('Rem', 're:zero'); 'hatsune_miku' -> ('Hatsune Miku', '')."""
-    m = re.match(r"^(.+?)_\(([^()]+)\)$", model_tag)
-    base, qualifier = (m.group(1), m.group(2)) if m else (model_tag, "")
-    return _title(base.replace("_", " ").strip()), qualifier.replace("_", " ").strip()
-
-
-def perf_label(p: dict) -> str:
-    return f'{p["name"]} ({p["disambiguation"]})' if p.get("disambiguation") else p["name"]
-
-
-def fingerprint(image: dict) -> str:
-    """Identifies the file's content, so saved predictions are redone when the file changes."""
-    vf = (image.get("visual_files") or [{}])[0]
-    for fp in vf.get("fingerprints") or []:
-        if fp.get("type") in ("md5", "oshash") and fp.get("value"):
-            return f'{fp["type"]}:{fp["value"]}'
-    return f'{vf.get("path")}|{vf.get("size")}|{vf.get("mod_time")}'
-
-
-def is_clip(image: dict) -> bool:
-    files = image.get("visual_files") or []
-    return bool(files) and files[0].get("__typename") == "VideoFile"
-
-
-def image_summary(img: dict) -> dict:
-    vf = (img.get("visual_files") or [{}])[0]
-    return {
-        "id": img["id"],
-        "title": img.get("title") or (vf.get("path") or "").replace("\\", "/").rsplit("/", 1)[-1],
-        "organized": img.get("organized", False),
-        "tags": img.get("tags") or [],
-        "performers": [{"id": p["id"], "name": perf_label(p)} for p in img.get("performers") or []],
-        "width": vf.get("width"),
-        "height": vf.get("height"),
-        "path": vf.get("path"),
-        "is_clip": is_clip(img),
-    }
-
-
 # ---- pages / settings ------------------------------------------------------
 @app.get("/")
 def index():
     return FileResponse(ROOT / "static" / "index.html")
+
+
+@app.get("/batch")
+def batch_page():
+    return FileResponse(ROOT / "static" / "batch.html")
 
 
 @app.get("/api/settings")
@@ -208,8 +156,21 @@ def image_file(image_id: str, request: Request, kind: str = "image"):
         headers["Cache-Control"] = "private, max-age=3600"
         return StreamingResponse(_iter_and_close(upstream), status_code=upstream.status_code, headers=headers,
                                  media_type=upstream.headers.get("content-type", "application/octet-stream"))
-    data, ctype = stash().fetch_bytes(img["paths"][key])
-    if key == "thumbnail" and len(data) > 300_000:
+    with _thumb_lock:
+        cached = _thumbs.get(image_id)
+    if cached is not None:
+        return Response(cached, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+    found = stash().fetch_if_image(img["paths"]["thumbnail"])
+    if found is None:
+        # A clip without a generated thumbnail: Stash serves the video, so grab a frame instead.
+        try:
+            data, ctype = media.video_frame(stash(), img["paths"]["image"]), "image/jpeg"
+        except Exception as e:  # noqa: BLE001 - no ffmpeg / unreadable video
+            raise HTTPException(404, f"No thumbnail: {e}")
+        force_small = True
+    else:
+        (data, ctype), force_small = found, False
+    if force_small or len(data) > 300_000:
         small = _small_thumbnail(image_id, data)
         if small is not None:
             data, ctype = small, "image/jpeg"
@@ -239,8 +200,8 @@ def predict(image_id: str, body: PredictRequest):
     preds = None if body.refresh else db.get_prediction(model, image_id, fp)
     if preds is None:
         # Image "clips" (mp4/webm) can't be read by PIL: tag their thumbnail instead.
-        data, _ = stash().fetch_bytes(img["paths"]["thumbnail" if is_clip(img) else "image"])
         try:
+            data = media.fetch_still(stash(), img)
             preds = taggers.predict_bytes(model, data)
         except RuntimeError as e:
             raise HTTPException(500, str(e))
@@ -249,87 +210,8 @@ def predict(image_id: str, body: PredictRequest):
         db.put_predictions(model, [(image_id, fp, preds)])
 
     image = image_summary(img)
-    on_image = {t["id"] for t in image["tags"]}
-    perfs_on_image = {p["id"] for p in image["performers"]}
-    blacklist = {b.lower() for b in s.blacklist}
-    out = []
-    seen = set()
-    for p in preds:
-        if p["category"] == taggers.RATING and not s.include_ratings:
-            continue
-        if p["category"] == taggers.CHARACTER and not s.include_characters:
-            continue
-        if p["name"].lower() in blacklist or p["name"].replace("_", " ").lower() in blacklist:
-            continue
-        if p["category"] == taggers.CHARACTER:
-            # Characters become performers in Stash.
-            name, qualifier = character_name(p["name"])
-            existing = stash().lookup_performer(name, qualifier, p["name"])
-            item = {
-                **p, "kind": "performer",
-                "display": perf_label(existing) if existing else (f"{name} ({qualifier})" if qualifier else name),
-                "match_id": existing["id"] if existing else None,
-                "on_image": bool(existing and existing["id"] in perfs_on_image),
-                "new_name": name, "new_disambiguation": qualifier,
-                "threshold": s.character_threshold,
-            }
-        else:
-            name = display_name(p["name"], p["category"])
-            existing = stash().lookup_tag(name)
-            item = {
-                **p, "kind": "tag",
-                "display": existing["name"] if existing else name,
-                "match_id": existing["id"] if existing else None,
-                "on_image": bool(existing and existing["id"] in on_image),
-                "threshold": s.threshold,
-            }
-        key = (item["kind"], item["match_id"] or item["display"].lower())
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(item)
-    if s.suggest_series:
-        out = add_series(out, preds, s, on_image, seen)
+    out = match_predictions(preds, image, s, stash())
     return {"model": model, "image": image, "predictions": out, "device": taggers.loaded_device()}
-
-
-SERIES_LOOKUP_MIN = 0.25  # only look up series for characters at least this likely
-
-
-def add_series(out: list[dict], preds: list[dict], s, on_image: set[str], seen: set) -> list[dict]:
-    """Add series (copyright) suggestions for the detected characters, via Danbooru."""
-    chars = [p for p in preds if p["category"] == taggers.CHARACTER and p["score"] >= SERIES_LOOKUP_MIN][:5]
-    if not chars:
-        return out
-    with ThreadPoolExecutor(max_workers=len(chars)) as ex:
-        found = list(ex.map(lambda p: danbooru.series_for(p["name"]), chars))
-    blacklist = {b.lower().replace(" ", "_") for b in s.blacklist}
-    series: dict[tuple, dict] = {}
-    for char, entries in zip(chars, found):
-        for entry in entries or []:
-            if entry["name"].lower() in blacklist:
-                continue
-            candidates = danbooru.series_name_candidates(entry["name"])
-            existing = next((t for t in map(stash().lookup_tag, (s.tag_prefix + c for c in candidates)) if t), None)
-            name = s.tag_prefix + (_title(candidates[-1]) if s.title_case else candidates[-1])
-            key = ("tag", existing["id"] if existing else name.lower())
-            if key in seen and key not in series:
-                continue  # the model suggested this tag directly
-            item = series.get(key)
-            if item is None or char["score"] > item["score"]:
-                series[key] = item = {
-                    "name": entry["name"], "category": "copyright", "kind": "tag", "score": char["score"],
-                    "display": existing["name"] if existing else name,
-                    "match_id": existing["id"] if existing else None,
-                    "on_image": bool(existing and existing["id"] in on_image),
-                    "threshold": s.character_threshold,
-                    "via": [], "frequency": entry["frequency"],
-                }
-            item["via"].append(char["name"])
-    if not series:
-        return out
-    seen.update(series)
-    return sorted(out + list(series.values()), key=lambda p: -p["score"])
 
 
 class NewPerformer(BaseModel):
@@ -472,3 +354,60 @@ def search_performers(q: str = "", limit: int = 15):
 @app.post("/api/tags/refresh")
 def refresh_tags():
     return {"tags": len(stash().tag_index(refresh=True)), "performers": len(stash().performer_index(refresh=True))}
+
+
+# ---- batch jobs ----------------------------------------------------------------
+class JobRequest(BaseModel):
+    mode: str = "dry_run"
+    filter_mode: str = "untagged"
+    q: str = ""
+    model: str | None = None
+    rules: dict = {}
+    max_images: int | None = None
+
+
+@app.get("/api/batch/defaults")
+def batch_defaults():
+    from dataclasses import asdict as _asdict
+    return {"rules": _asdict(batch.Rules()), "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
+            "device": taggers.loaded_device(), "db": db.stats()}
+
+
+@app.get("/api/jobs")
+def jobs():
+    return batch.list_jobs()
+
+
+@app.post("/api/jobs")
+def create_job(body: JobRequest):
+    try:
+        job_id = batch.create_job(body.mode, body.filter_mode, body.q.strip(), body.model or get_settings().model,
+                                  body.rules, body.max_images)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return batch.job_row(job_id)
+
+
+@app.get("/api/jobs/{job_id}")
+def job(job_id: int):
+    row = batch.job_row(job_id)
+    if not row:
+        raise HTTPException(404, "No such job")
+    return row
+
+
+@app.post("/api/jobs/{job_id}/{action}")
+def job_action(job_id: int, action: str):
+    if action not in ("pause", "resume", "cancel"):
+        raise HTTPException(404, "Unknown action")
+    try:
+        return batch.set_status(job_id, action)
+    except KeyError:
+        raise HTTPException(404, "No such job")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/jobs/{job_id}/items")
+def job_items(job_id: int, status: str | None = None, limit: int = 40, offset: int = 0):
+    return batch.job_items(job_id, status or None, min(limit, 200), offset)

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch jobs · Stash BooruTagger</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="batch-page">
+<header>
+  <h1>Stash BooruTagger · Batch jobs</h1>
+  <span id="device" class="status"></span>
+  <span id="dbinfo" class="muted small"></span>
+  <div class="spacer"></div>
+  <a href="/" class="button">← Back to tagging</a>
+</header>
+
+<div class="batch-layout">
+  <aside class="batch-side">
+    <form id="new-job" class="card">
+      <h2>New job</h2>
+      <label>Images
+        <select name="filter_mode">
+          <option value="untagged">Images with no tags</option>
+          <option value="unorganized">Not organized</option>
+          <option value="unmarked" id="opt-unmarked">Without the marker tag</option>
+          <option value="all">All images</option>
+        </select>
+      </label>
+      <label>Search path / title (optional) <input name="q" type="search"></label>
+      <label>Model <select name="model"></select></label>
+      <fieldset>
+        <legend>Mode</legend>
+        <label class="inline"><input type="radio" name="mode" value="dry_run" checked> Dry run: write nothing, show what would happen</label>
+        <label class="inline muted"><input type="radio" name="mode" value="auto_review" disabled> Auto-apply + review queue <span class="small">(coming next)</span></label>
+        <label class="inline muted"><input type="radio" name="mode" value="auto_only" disabled> Auto-apply only <span class="small">(coming next)</span></label>
+      </fieldset>
+      <label>Limit (blank = every matching image) <input name="max_images" type="number" min="1" value="200"></label>
+      <details open>
+        <summary>Rules</summary>
+        <div class="rules">
+          <label>Auto-apply existing tags at ≥ <input name="auto_threshold" type="number" step="0.01" min="0" max="1"></label>
+          <label>Auto-apply existing performers (and their series) at ≥ <input name="auto_character_threshold" type="number" step="0.01" min="0" max="1"></label>
+          <label>Auto-create missing tags / performers at ≥ <input name="auto_create_threshold" type="number" step="0.01" min="0" max="1" placeholder="never"></label>
+          <label>Queue if fewer confident tags than <input name="review_min_confident" type="number" min="0" step="1"></label>
+          <label class="inline"><input name="review_new" type="checkbox"> Queue when a confident tag or likely performer doesn't exist in Stash</label>
+          <label class="inline"><input name="review_uncertain_characters" type="checkbox"> Queue when a character is likely but below the auto threshold</label>
+        </div>
+      </details>
+      <p id="estimate" class="muted small"></p>
+      <div class="row">
+        <button type="submit" class="primary">Start job</button>
+        <span id="form-msg" class="muted small"></span>
+      </div>
+    </form>
+
+    <div class="card">
+      <h2>Jobs</h2>
+      <ul id="jobs" class="job-list"></ul>
+    </div>
+  </aside>
+
+  <main id="job-view" class="batch-main">
+    <div class="empty muted">Start a job, or pick one from the list.</div>
+  </main>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/batch.js"></script>
+</body>
+</html>

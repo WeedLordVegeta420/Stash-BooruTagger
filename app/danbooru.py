@@ -4,17 +4,20 @@ from __future__ import annotations
 import json
 import re
 import threading
-from collections import OrderedDict
+import time
 from urllib.parse import quote
 
 import httpx
 
+from . import db
+
 WIKI_URL = "https://danbooru.donmai.us/wiki_pages/{}.json"
 PAGE_URL = "https://danbooru.donmai.us/wiki_pages/{}"
 MAX_CHARS = 900
+DAY = 86400
+WIKI_MAX_AGE = 30 * DAY          # re-fetch wiki summaries after this long
+WIKI_MISSING_MAX_AGE = 7 * DAY   # tags without a wiki page are re-checked sooner
 
-_cache: OrderedDict[str, dict | None] = OrderedDict()
-_lock = threading.Lock()
 _http = httpx.Client(timeout=8, headers={"User-Agent": "Stash-BooruTagger/1.0"}, follow_redirects=True)
 
 
@@ -50,87 +53,127 @@ def dtext_to_text(body: str) -> str:
 
 
 def wiki(name: str) -> dict | None:
-    """{'text', 'url'} for a tag's wiki page, or None if there is none."""
+    """{'text', 'url'} for a tag's wiki page, or None if there is none (saved in the database)."""
     key = booru_name(name)
     if not key:
         return None
-    with _lock:
-        if key in _cache:
-            return _cache[key]
+    saved = db.get_wiki(key)
+    if saved is not None:
+        page, fetched = saved
+        if time.time() - fetched < (WIKI_MAX_AGE if page else WIKI_MISSING_MAX_AGE):
+            return page
+    if not _throttle():
+        return saved[0] if saved else None  # backing off after a rate limit: use what we have
     try:
         r = _http.get(WIKI_URL.format(quote(key, safe="")))
+        _note_response(r)
     except httpx.HTTPError:
-        return None  # network trouble: don't cache, try again next time
-    result = None
+        return saved[0] if saved else None  # network trouble: keep the old answer, retry later
     if r.status_code == 200:
         data = r.json()
         text = "" if data.get("is_deleted") else dtext_to_text(data.get("body") or "")
-        if text:
-            result = {"text": text, "url": PAGE_URL.format(quote(key, safe=""))}
-    elif r.status_code != 404:
-        return None
-    with _lock:
-        _cache[key] = result
-        while len(_cache) > 2000:
-            _cache.popitem(last=False)
-    return result
+        page = {"text": text, "url": PAGE_URL.format(quote(key, safe=""))} if text else None
+    elif r.status_code == 404:
+        page = None
+    else:
+        return saved[0] if saved else None
+    db.put_wiki(key, page)
+    return page
 
 
 # ---- character -> series (copyright) --------------------------------------
 RELATED_URL = "https://danbooru.donmai.us/related_tag.json"
 # A series is suggested when it is on at least this share of the character's posts.
 SERIES_MIN_FREQUENCY = 0.6
+SERIES_MAX_AGE = 90 * DAY        # Danbooru's character -> series links rarely change
+SERIES_EMPTY_MAX_AGE = 14 * DAY  # "no series found" is re-checked sooner (new characters)
 
-_series_lock = threading.Lock()
-_series: dict[str, list[dict]] | None = None
+_migrate_lock = threading.Lock()
+_migrated = False
+_throttle_lock = threading.Lock()
+_last_request = 0.0
+_cooldown_until = 0.0
+MIN_INTERVAL = 1.0      # seconds between Danbooru API calls (batch jobs can ask for many)
+DEFAULT_COOLDOWN = 60   # seconds to back off after HTTP 429 when no Retry-After is given
 
 
-def _series_path():
-    from .config import MODELS_DIR
+def rate_limited_for() -> float:
+    """Seconds left in a Danbooru rate-limit back-off (0 when calls are allowed)."""
+    return max(0.0, _cooldown_until - time.monotonic())
 
-    return MODELS_DIR / "danbooru_series.json"
+
+def _throttle() -> bool:
+    """Space out API calls. False while backing off after a 429 (caller should skip the call)."""
+    global _last_request
+    with _throttle_lock:
+        now = time.monotonic()
+        if now < _cooldown_until:
+            return False
+        wait = _last_request + MIN_INTERVAL - now
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.monotonic()
+        return True
 
 
-def _load_series() -> dict[str, list[dict]]:
-    global _series
-    if _series is None:
-        path = _series_path()
+def _note_response(r: httpx.Response) -> None:
+    global _cooldown_until
+    if r.status_code == 429:
         try:
-            _series = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            delay = float(r.headers.get("retry-after") or DEFAULT_COOLDOWN)
+        except ValueError:
+            delay = DEFAULT_COOLDOWN
+        with _throttle_lock:
+            _cooldown_until = time.monotonic() + delay
+
+
+def _import_json_cache() -> None:
+    """One-time move of the old models/danbooru_series.json cache into the database."""
+    global _migrated
+    with _migrate_lock:
+        if _migrated:
+            return
+        _migrated = True
+        from .config import MODELS_DIR
+
+        path = MODELS_DIR / "danbooru_series.json"
+        if not path.exists():
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            db.put_series({k: v for k, v in data.items() if isinstance(v, list)}, fetched=path.stat().st_mtime)
         except (OSError, ValueError):
-            _series = {}
-    return _series
+            return  # unreadable: leave it, lookups simply happen again
+        path.unlink(missing_ok=True)
 
 
 def series_for(character: str) -> list[dict] | None:
     """[{'name': 'the_legend_of_korra', 'frequency': 0.99}, ...] for a Danbooru character
-    tag, most likely first. None if Danbooru could not be reached (not cached)."""
+    tag, most likely first (saved in the database). None if Danbooru could not be reached
+    and nothing was saved before."""
+    _import_json_cache()
     key = booru_name(character)
-    with _series_lock:
-        cached = _load_series().get(key)
-    if cached is not None:
-        return cached
+    saved = db.get_series(key)
+    if saved is not None:
+        entries, fetched = saved
+        if time.time() - fetched < (SERIES_MAX_AGE if entries else SERIES_EMPTY_MAX_AGE):
+            return entries
+    if not _throttle():
+        return saved[0] if saved else None  # backing off after a rate limit: use what we have
     try:
         r = _http.get(RELATED_URL, params={"query": key, "category": "copyright", "limit": 10})
+        _note_response(r)
         r.raise_for_status()
         related = r.json().get("related_tags") or []
     except (httpx.HTTPError, ValueError):
-        return None
+        return saved[0] if saved else None
     result = [
         {"name": t["tag"]["name"], "frequency": round(float(t.get("frequency") or 0), 4)}
         for t in related
         if (t.get("frequency") or 0) >= SERIES_MIN_FREQUENCY and not t["tag"].get("is_deprecated")
     ]
     result.sort(key=lambda t: -t["frequency"])
-    with _series_lock:
-        data = _load_series()
-        data[key] = result
-        try:
-            path = _series_path()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data, indent=0, sort_keys=True), encoding="utf-8")
-        except OSError:
-            pass
+    db.put_series({key: result})
     return result
 
 

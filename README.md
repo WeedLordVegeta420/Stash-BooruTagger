@@ -36,7 +36,7 @@ Open **Settings** in the app (saved to `config.json`; see `config.example.json`)
 | Underscores → spaces, Title Case, Tag prefix | How model tags (`long_hair`) map to Stash tag names. Existing Stash tags are matched case-insensitively by name **and alias**, so you can alias e.g. `Long Hair` to `long_hair`. |
 | Create missing tags | Create tags in Stash that don't exist yet; otherwise they are skipped. |
 | Suggest characters / Create missing performers | Character tags from the model become **performers**. `rem_(re:zero)` is matched case-insensitively against performer names, aliases and "Name (Disambiguation)"; the series picks between same-named performers. New ones are created as `Rem`, disambiguation `re:zero`, with `rem_(re:zero)` as an alias. |
-| Suggest series tags / Parent tag for new series tags | For each detected character the app asks Danbooru which series (copyright) tags are on ≥ 60% of that character's posts (`korra` → *The Legend of Korra*), and suggests them with the character's confidence and threshold. Names are matched to Stash with a leading "The" or a "(series)" suffix dropped, so *Legend of Korra* matches. Lookups are cached in `models/danbooru_series.json`. New series tags can be created under a parent tag such as *Copyright*. Add a series' Danbooru name (e.g. `avatar_legends`) to *Never suggest* to hide it. |
+| Suggest series tags / Parent tag for new series tags | For each detected character the app asks Danbooru which series (copyright) tags are on ≥ 60% of that character's posts (`korra` → *The Legend of Korra*), and suggests them with the character's confidence and threshold. Names are matched to Stash with a leading "The" or a "(series)" suffix dropped, so *Legend of Korra* matches. Lookups are saved in the database (refreshed after 90 days; "no series" after 14). New series tags can be created under a parent tag such as *Copyright*. Add a series' Danbooru name (e.g. `avatar_legends`) to *Never suggest* to hide it. |
 | Marker tag | Tag added to every image you save (e.g. `AI Tagged`), handy for filtering. |
 | Never suggest | Model tags to hide (e.g. `simple_background`). |
 
@@ -61,6 +61,31 @@ adds a range). The selection is shown as tiles and the model runs on every image
   each image keeps its other tags. A ticked suggestion that some images already have is added to the rest.
 - `Esc` drops back to the first image; clicking a tile opens that image on its own.
 
+## Batch jobs
+
+**Batch** in the header opens `/batch`, pre-filled with the list you were looking at. A job runs the
+model over every matching image in the background (one job at a time; it survives restarts and comes
+back paused), going through images in ascending id order so it can resume and isn't thrown off as
+images leave the filter.
+
+- **Dry run** writes nothing: every image is recorded with what the rules *would* do. (Auto-apply
+  modes and the review queue come in the next phases.)
+- **Rules** (frozen with the job): existing tags are applied at ≥ 0.85, existing performers and their
+  series at ≥ 0.95, missing tags/performers are created at ≥ the auto-create threshold (default never).
+  An image is queued for review when a confident tag (≥ its auto threshold) or a likely performer
+  (≥ the character threshold) doesn't exist in Stash, a character is likely but below the auto
+  threshold, or it has fewer confident tags than the minimum.
+- The job page shows progress, speed and time left, why images were queued, the most common missing
+  tags/performers (create or alias them in Stash, blacklist them, or set an auto-create threshold),
+  the tags applied most, an activity log, and every image's planned changes. Clicking a result opens
+  it in the tagger (`/?image=<id>`).
+- Throughput: saved predictions are reused (no download). Fresh images ran at ~20–25 images/s on an
+  RTX 3080, limited by Stash downloads and first-time Danbooru series lookups (1 per second, with a
+  back-off when Danbooru rate-limits).
+
+Clips without a generated thumbnail (Stash then serves the video itself) are tagged and shown from a
+single frame grabbed with ffmpeg (from PATH, or the ffmpeg Stash is configured with).
+
 ## Models
 
 | Model | Notes |
@@ -78,5 +103,8 @@ and shows the device next to the suggestions (e.g. "GPU (CUDA)"). WD ViT v3 on a
 
 Predictions are saved in `data/boorutagger.db` (SQLite, ~0.8 KB per image), keyed by model and the
 file's MD5, so reopening an image is instant and a replaced file is re-tagged.
+The same database keeps batch jobs and the Danbooru series lookups and wiki summaries (wiki
+refreshed after 30 days; missing pages re-checked after 7). When Danbooru is unreachable or
+rate-limiting, older saved answers are used.
 
 Image "clips" (mp4/webm images in Stash) are tagged from their thumbnail.

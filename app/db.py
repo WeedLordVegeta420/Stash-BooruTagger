@@ -35,7 +35,14 @@ CREATE TABLE IF NOT EXISTS jobs (
     max_images     INTEGER,                -- NULL = no limit
     cursor_last_id INTEGER NOT NULL DEFAULT 0,
     total_estimate INTEGER,
-    error          TEXT
+    error          TEXT,
+    processed      INTEGER NOT NULL DEFAULT 0,
+    applied        INTEGER NOT NULL DEFAULT 0,   -- dry run: would be applied
+    queued         INTEGER NOT NULL DEFAULT 0,
+    skipped        INTEGER NOT NULL DEFAULT 0,
+    failed         INTEGER NOT NULL DEFAULT 0,
+    run_seconds    REAL NOT NULL DEFAULT 0,      -- time spent running (excludes pauses)
+    stats_json     TEXT                          -- top tags etc.
 );
 
 CREATE TABLE IF NOT EXISTS job_items (
@@ -46,10 +53,24 @@ CREATE TABLE IF NOT EXISTS job_items (
     added_tag_ids       TEXT,              -- JSON list: tags this job added (for undo)
     added_performer_ids TEXT,              -- JSON list: performers this job added (for undo)
     error               TEXT,
+    plan                TEXT,              -- JSON: what the rules decided (also for dry runs)
     processed_at        REAL NOT NULL,
     PRIMARY KEY (job_id, image_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
+
+CREATE TABLE IF NOT EXISTS danbooru_series (
+    character TEXT PRIMARY KEY,    -- Danbooru character tag, e.g. rem_(re:zero)
+    series    TEXT NOT NULL,       -- JSON: [{"name": ..., "frequency": ...}], [] = none found
+    fetched   REAL NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS danbooru_wiki (
+    tag     TEXT PRIMARY KEY,      -- Danbooru tag name
+    text    TEXT,                  -- plain-text summary; NULL = no wiki page
+    url     TEXT,
+    fetched REAL NOT NULL
+) WITHOUT ROWID;
 """
 
 _local = threading.local()
@@ -74,8 +95,25 @@ def conn() -> sqlite3.Connection:
         with _init_lock:
             if not _initialised:
                 c.executescript(SCHEMA)
+                _migrate(c)
                 _initialised = True
     return c
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    """Add columns introduced after a database was created."""
+    wanted = {
+        "jobs": {"processed": "INTEGER NOT NULL DEFAULT 0", "applied": "INTEGER NOT NULL DEFAULT 0",
+                 "queued": "INTEGER NOT NULL DEFAULT 0", "skipped": "INTEGER NOT NULL DEFAULT 0",
+                 "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
+                 "stats_json": "TEXT"},
+        "job_items": {"plan": "TEXT"},
+    }
+    for table, cols in wanted.items():
+        have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+        for name, decl in cols.items():
+            if name not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
 
 # ---- predictions ---------------------------------------------------------------
@@ -125,6 +163,32 @@ def put_predictions(model: str, items: list[tuple[str, str, list[dict]]]) -> Non
     except BaseException:
         c.execute("ROLLBACK")
         raise
+
+
+# ---- Danbooru caches -------------------------------------------------------------
+def get_series(character: str) -> tuple[list[dict], float] | None:
+    row = conn().execute("SELECT series, fetched FROM danbooru_series WHERE character = ?", (character,)).fetchone()
+    return (json.loads(row["series"]), row["fetched"]) if row else None
+
+
+def put_series(entries: dict[str, list[dict]], fetched: float | None = None) -> None:
+    now = fetched or time.time()
+    conn().executemany("INSERT OR REPLACE INTO danbooru_series (character, series, fetched) VALUES (?, ?, ?)",
+                       [(k, json.dumps(v), now) for k, v in entries.items()])
+
+
+def get_wiki(tag: str) -> tuple[dict | None, float] | None:
+    """((text, url) or None for "no page", fetched) — or None if never looked up."""
+    row = conn().execute("SELECT text, url, fetched FROM danbooru_wiki WHERE tag = ?", (tag,)).fetchone()
+    if row is None:
+        return None
+    page = {"text": row["text"], "url": row["url"]} if row["text"] is not None else None
+    return page, row["fetched"]
+
+
+def put_wiki(tag: str, page: dict | None) -> None:
+    conn().execute("INSERT OR REPLACE INTO danbooru_wiki (tag, text, url, fetched) VALUES (?, ?, ?, ?)",
+                   (tag, page["text"] if page else None, page["url"] if page else None, time.time()))
 
 
 def stats() -> dict:

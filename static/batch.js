@@ -1,0 +1,311 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const state = { settings: null, defaults: null, jobs: [], selected: null, job: null, tab: "queued", items: [], offset: 0 };
+const ACTIVE = new Set(["pending", "running"]);
+
+// ---------------------------------------------------------------- helpers
+async function api(path, opts = {}) {
+  const init = { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers || {}) } };
+  if (init.body && typeof init.body !== "string") init.body = JSON.stringify(init.body);
+  const r = await fetch(path, init);
+  const body = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error((body && body.detail) || body || `HTTP ${r.status}`);
+  return body;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) e.append(c);
+  return e;
+}
+
+let toastTimer;
+function toast(msg, isErr = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (isErr ? " err" : "");
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : 3000);
+}
+
+const fmt = (n) => (n ?? 0).toLocaleString();
+const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(0)}%` : "–");
+function duration(sec) {
+  if (sec == null || !isFinite(sec)) return "–";
+  sec = Math.round(sec);
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${sec % 60}s`;
+  return `${sec}s`;
+}
+const FILTER_LABELS = { untagged: "no tags", unorganized: "not organized", unmarked: "without marker tag", all: "all images" };
+const filterLabel = (f) => FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}”` : "");
+const isDry = (job) => job.mode === "dry_run";
+const STATUS_LABELS = (job) => isDry(job)
+  ? { applied: "Would auto-apply", queued: "Would queue for review", skipped: "Nothing to do", failed: "Failed" }
+  : { applied: "Auto-applied", queued: "Queued for review", skipped: "Nothing to do", failed: "Failed" };
+
+// ---------------------------------------------------------------- new job form
+function fillForm() {
+  const f = $("new-job");
+  const params = new URLSearchParams(location.search);
+  f.filter_mode.value = params.get("mode") || "untagged";
+  f.q.value = params.get("q") || "";
+  f.model.value = state.settings.model;
+  const r = state.defaults.rules;
+  for (const [k, v] of Object.entries(r)) {
+    const input = f.elements[k];
+    if (!input) continue;
+    if (input.type === "checkbox") input.checked = !!v;
+    else input.value = v ?? "";
+  }
+  const marker = state.settings.marker_tag;
+  $("opt-unmarked").disabled = !marker;
+  $("opt-unmarked").textContent = marker ? `Without the "${marker}" tag` : "Without the marker tag (set one in Settings)";
+  if (!marker && f.filter_mode.value === "unmarked") f.filter_mode.value = "untagged";
+}
+
+let estimateTimer;
+function updateEstimate() {
+  clearTimeout(estimateTimer);
+  estimateTimer = setTimeout(async () => {
+    const f = $("new-job");
+    const params = new URLSearchParams({ mode: f.filter_mode.value, q: f.q.value.trim(), per_page: 1 });
+    try {
+      const res = await api("/api/images?" + params);
+      const limit = parseInt(f.max_images.value, 10);
+      const n = limit > 0 ? Math.min(limit, res.count) : res.count;
+      const done = state.jobs.filter((j) => j.rate && j.processed > 300);
+      const rate = done.length ? done[0].rate : null;
+      $("estimate").textContent = `${fmt(res.count)} images match; this job will process ${fmt(n)}.` +
+        (rate ? ` At the last job's ${rate.toFixed(1)} images/s that is about ${duration(n / rate)}` +
+                " (images with saved predictions are much faster)." : "");
+    } catch (e) {
+      $("estimate").textContent = e.message;
+    }
+  }, 300);
+}
+
+async function submitJob(e) {
+  e.preventDefault();
+  const f = $("new-job");
+  const rules = {};
+  for (const k of Object.keys(state.defaults.rules)) {
+    const input = f.elements[k];
+    rules[k] = input.type === "checkbox" ? input.checked : input.value;
+  }
+  const limit = parseInt(f.max_images.value, 10);
+  $("form-msg").textContent = "Starting…";
+  try {
+    const job = await api("/api/jobs", { method: "POST", body: {
+      mode: f.mode.value, filter_mode: f.filter_mode.value, q: f.q.value, model: f.model.value,
+      rules, max_images: limit > 0 ? limit : null,
+    } });
+    $("form-msg").textContent = "";
+    await loadJobs();
+    selectJob(job.id);
+  } catch (err) {
+    $("form-msg").textContent = err.message;
+  }
+}
+
+// ---------------------------------------------------------------- job list
+async function loadJobs() {
+  state.jobs = await api("/api/jobs");
+  $("jobs").replaceChildren(...state.jobs.map((j) => el("li", {
+      class: "job-row" + (j.id === state.selected ? " active" : ""), onclick: () => selectJob(j.id),
+    },
+    el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, j.status),
+      el("span", { class: "muted small" }, isDry(j) ? "dry run" : j.mode.replace("_", " "))),
+    el("div", { class: "muted small" }, `${filterLabel(j.filter)} · ${fmt(j.processed)} / ${fmt(j.target)}`))));
+  if (!state.jobs.length) $("jobs").append(el("li", { class: "muted small" }, "No jobs yet."));
+}
+
+// ---------------------------------------------------------------- job view
+async function selectJob(id) {
+  state.selected = id;
+  state.tab = "queued";
+  state.items = [];
+  state.offset = 0;
+  await refreshJob(true);
+  loadJobs();
+}
+
+async function refreshJob(reloadItems = false) {
+  if (!state.selected) return;
+  const before = state.job?.status;
+  state.job = await api(`/api/jobs/${state.selected}`);
+  renderJob();
+  if (reloadItems || (before && ACTIVE.has(before) && !ACTIVE.has(state.job.status))) loadItems(true);
+}
+
+async function action(what) {
+  try {
+    await api(`/api/jobs/${state.selected}/${what}`, { method: "POST" });
+    await refreshJob();
+    loadJobs();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function statBlock(label, value, sub, cls = "") {
+  return el("div", { class: "stat " + cls }, el("div", { class: "stat-value" }, value), el("div", { class: "stat-label" }, label),
+    sub ? el("div", { class: "muted small" }, sub) : null);
+}
+
+function barList(title, entries, total, fmtName = (k) => k, max = 12) {
+  if (!entries.length) return null;
+  const top = entries.slice(0, max);
+  const peak = Math.max(...top.map(([, v]) => v));
+  return el("div", { class: "card" }, el("h2", {}, title),
+    el("ul", { class: "barlist" }, top.map(([k, v]) => el("li", {},
+      el("span", { class: "bl-name" }, fmtName(k)),
+      el("span", { class: "bl-bar" }, el("span", { style: `width:${(v / peak) * 100}%` })),
+      el("span", { class: "bl-val" }, total ? `${fmt(v)} · ${pct(v, total)}` : fmt(v))))));
+}
+
+function renderJob() {
+  const j = state.job;
+  const labels = STATUS_LABELS(j);
+  const target = j.target || 0;
+  const progress = target ? Math.min(1, j.processed / target) : 0;
+  const buttons = [];
+  if (j.status === "running" || j.status === "pending") buttons.push(el("button", { type: "button", onclick: () => action("pause") }, "Pause"));
+  if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
+  if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
+
+  const r = j.rules;
+  const ruleText = [
+    `existing tags ≥ ${r.auto_threshold}`, `performers ≥ ${r.auto_character_threshold}`,
+    r.auto_create_threshold != null ? `create missing ≥ ${r.auto_create_threshold}` : "never create",
+    r.review_min_confident ? `queue if < ${r.review_min_confident} confident` : null,
+  ].filter(Boolean).join(" · ");
+
+  const stats = j.stats || {};
+  const reasons = Object.entries(stats.reasons || {}).sort((a, b) => b[1] - a[1]);
+  const top = Object.entries(stats.top || {}).sort((a, b) => b[1] - a[1]);
+  const missing = Object.entries(stats.missing || {}).sort((a, b) => b[1] - a[1]);
+
+  $("job-view").replaceChildren(
+    el("div", { class: "card job-head" },
+      el("div", { class: "row" },
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, j.status),
+        j.phase ? el("span", { class: "muted small" }, j.phase) : null,
+        el("div", { class: "spacer" }), ...buttons),
+      el("div", { class: "muted small" },
+        `${isDry(j) ? "Dry run (nothing is written to Stash)" : j.mode.replace("_", " ")} · ${filterLabel(j.filter)} · model ${j.model} · started ${new Date(j.created * 1000).toLocaleString()}`),
+      el("div", { class: "muted small" }, "Rules: " + ruleText),
+      j.error ? el("div", { class: "err-text" }, j.error) : null,
+      el("div", { class: "progress" }, el("span", { style: `width:${progress * 100}%` })),
+      el("div", { class: "row small" },
+        el("span", {}, `${fmt(j.processed)} of ${fmt(target)} images (${pct(j.processed, target)})`),
+        el("span", { class: "muted" }, j.rate ? `${j.rate.toFixed(1)} images/s` : ""),
+        el("span", { class: "muted" }, ACTIVE.has(j.status) && j.eta_seconds != null ? `about ${duration(j.eta_seconds)} left` : ""),
+        el("span", { class: "muted" }, `running time ${duration(j.run_seconds)}`))),
+    el("div", { class: "stats" },
+      statBlock(labels.applied, fmt(j.applied), pct(j.applied, j.processed), "ok"),
+      statBlock(labels.queued, fmt(j.queued), pct(j.queued, j.processed), "warn"),
+      statBlock(labels.skipped, fmt(j.skipped), pct(j.skipped, j.processed)),
+      statBlock(labels.failed, fmt(j.failed), pct(j.failed, j.processed), j.failed ? "bad" : "")),
+    el("div", { class: "batch-columns" },
+      barList("Why images were queued", reasons, j.queued),
+      barList("Most common missing tags / performers", missing, null,
+        (k) => { const [kind, ...rest] = k.split(":"); return `${rest.join(":")} (${kind})`; }, 15),
+      barList(isDry(j) ? "Tags that would be auto-applied most" : "Most auto-applied tags", top, j.processed)),
+    missing.length ? el("p", { class: "muted small" },
+      "Missing tags are queued instead of created. Create the common ones in Stash (or alias them), add unwanted ones to Never suggest in Settings, or set an auto-create threshold.") : null,
+    j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
+      el("pre", { class: "log" }, j.log.join("\n"))) : null,
+    renderResults(j));
+}
+
+// ---------------------------------------------------------------- results
+function renderResults(j) {
+  const labels = STATUS_LABELS(j);
+  const tabs = ["queued", "applied", "skipped", "failed"].map((st) => el("button", {
+    type: "button", class: "tab" + (state.tab === st ? " active" : ""),
+    onclick: () => { state.tab = st; loadItems(true); },
+  }, `${labels[st]} (${fmt(j[st])})`));
+  const box = el("div", { class: "card", id: "results" },
+    el("div", { class: "row" }, el("h2", {}, "Results"), el("div", { class: "spacer" }),
+      el("button", { type: "button", onclick: () => loadItems(true) }, "Refresh")),
+    el("div", { class: "tabs" }, tabs),
+    el("div", { class: "results", id: "result-grid" }, state.items.map(resultCard)),
+    state.items.length && state.items.length % 40 === 0
+      ? el("button", { type: "button", onclick: () => loadItems(false) }, "Load more") : null);
+  if (!state.items.length) box.querySelector("#result-grid").append(el("p", { class: "muted small" }, "Nothing here (yet)."));
+  return box;
+}
+
+async function loadItems(reset) {
+  if (!state.selected) return;
+  if (reset) {
+    state.items = [];
+    state.offset = 0;
+  }
+  const res = await api(`/api/jobs/${state.selected}/items?` + new URLSearchParams({ status: state.tab, limit: 40, offset: state.offset }));
+  state.items.push(...res.items);
+  state.offset += res.items.length;
+  const old = $("results");
+  if (old && state.job) old.replaceWith(renderResults(state.job));
+}
+
+function chip(text, cls, title) {
+  return el("span", { class: "chip " + cls, title }, text);
+}
+
+function resultCard(it) {
+  const p = it.plan || {};
+  const chips = [
+    ...(p.performers || []).map((x) => chip(x.name, "perf added", `Performer · ${(x.score * 100).toFixed(0)}%`)),
+    ...(p.new_performers || []).map((x) => chip(x.display || x.name, "perf new", `New performer · ${(x.score * 100).toFixed(0)}%`)),
+    ...(p.tags || []).map((x) => chip(x.name, "added", `${(x.score * 100).toFixed(0)}%`)),
+    ...(p.new_tags || []).map((x) => chip(x.name, "new", `New ${x.series ? "series " : ""}tag · ${(x.score * 100).toFixed(0)}%`)),
+  ];
+  return el("div", { class: "result" },
+    el("a", { href: `/?image=${it.image_id}`, title: "Open in the tagger" },
+      el("img", { src: `/api/image/${it.image_id}/file?kind=thumbnail`, loading: "lazy", alt: "" })),
+    el("div", { class: "result-body" },
+      el("div", { class: "row small" }, el("a", { href: `/?image=${it.image_id}` }, `#${it.image_id}`),
+        el("a", { class: "muted", href: `${state.settings.stash_url}/images/${it.image_id}`, target: "_blank", rel: "noopener" }, "Stash ↗")),
+      it.error ? el("div", { class: "err-text small" }, it.error) : null,
+      it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null,
+      chips.length ? el("div", { class: "chips" }, chips) : (it.error ? null : el("span", { class: "muted small" }, "No tags to apply"))));
+}
+
+// ---------------------------------------------------------------- init
+async function init() {
+  const [settings, defaults, models, status] = await Promise.all([
+    api("/api/settings"), api("/api/batch/defaults"), api("/api/models"), api("/api/status").catch(() => ({})),
+  ]);
+  state.settings = settings;
+  state.defaults = defaults;
+  $("new-job").model.replaceChildren(...models.map((m) => el("option", { value: m.key }, m.label)));
+  const dev = status.device || defaults.device;
+  $("device").textContent = dev ? `Model on ${dev}` : "Model not loaded yet";
+  $("device").className = "status " + (dev && dev.startsWith("GPU") ? "ok" : "");
+  if (defaults.db) $("dbinfo").textContent = `${fmt(defaults.db.predictions)} saved predictions · ${(defaults.db.bytes / 1e6).toFixed(1)} MB`;
+  fillForm();
+  const f = $("new-job");
+  f.addEventListener("submit", submitJob);
+  for (const name of ["filter_mode", "q", "max_images"]) f.elements[name].addEventListener("input", updateEstimate);
+  await loadJobs();
+  updateEstimate();
+  const running = state.jobs.find((j) => ACTIVE.has(j.status)) || state.jobs[0];
+  if (running) selectJob(running.id);
+  setInterval(() => {
+    if (state.job && ACTIVE.has(state.job.status)) refreshJob().catch(() => {});
+  }, 2000);
+  setInterval(() => loadJobs().catch(() => {}), 5000);
+}
+
+init().catch((e) => toast(e.message, true));
