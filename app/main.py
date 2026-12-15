@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import batch, config, danbooru, db, feedback, media, missing, taggers
+from . import __version__, batch, config, danbooru, db, feedback, media, missing, taggers
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -24,7 +24,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Stash BooruTagger", lifespan=lifespan)
+app = FastAPI(title="Stash BooruTagger", version=__version__, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 _client_lock = threading.Lock()
@@ -93,7 +93,8 @@ def models():
 
 @app.get("/api/status")
 def status():
-    extra = {"url": get_settings().stash_url, "device": taggers.loaded_device(), "db": db.stats()}
+    extra = {"app_version": __version__, "url": get_settings().stash_url, "device": taggers.loaded_device(),
+             "db": db.stats()}
     try:
         return {"ok": True, "version": stash().version(), **extra}
     except StashError as e:

@@ -203,3 +203,11 @@ def test_settings_report_environment_overrides(api, monkeypatch):
     # The page sends env_overrides back with the form: it's ignored, and the URL stays the env's.
     saved = api.post("/api/settings", json={**body, "threshold": 0.4, "stash_url": "http://typed:1"}).json()
     assert saved["stash_url"] == "http://stash:9999" and saved["threshold"] == 0.4
+
+
+def test_status_reports_the_app_version(api, stash):
+    from app import __version__, danbooru
+    body = api.get("/api/status").json()
+    assert body["app_version"] == __version__ and body["ok"] is True
+    # The tests swap Danbooru's client out (no network): read the real one's header from the source.
+    assert 'f"Stash-BooruTagger/{__version__}"' in open(danbooru.__file__, encoding="utf-8").read()

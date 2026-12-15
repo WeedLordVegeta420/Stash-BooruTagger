@@ -26,6 +26,7 @@ input:disabled, select:disabled, textarea:disabled {
 }
 h1 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
 .brand-icon { flex: none; }
+.app-version { font-size: 12px; font-weight: 400; color: var(--muted); }
 h2 { font-size: 14px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }

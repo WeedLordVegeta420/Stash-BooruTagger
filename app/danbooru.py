@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import db
+from . import __version__, db
 
 WIKI_URL = "https://danbooru.donmai.us/wiki_pages/{}.json"
 PAGE_URL = "https://danbooru.donmai.us/wiki_pages/{}"
@@ -18,7 +18,7 @@ DAY = 86400
 WIKI_MAX_AGE = 30 * DAY          # re-fetch wiki summaries after this long
 WIKI_MISSING_MAX_AGE = 7 * DAY   # tags without a wiki page are re-checked sooner
 
-_http = httpx.Client(timeout=8, headers={"User-Agent": "Stash-BooruTagger/1.0"}, follow_redirects=True)
+_http = httpx.Client(timeout=8, headers={"User-Agent": f"Stash-BooruTagger/{__version__}"}, follow_redirects=True)
 
 
 def booru_name(name: str) -> str:

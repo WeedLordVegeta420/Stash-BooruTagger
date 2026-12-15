@@ -7,34 +7,10 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
-### Added
-
-- Docker support: a `Dockerfile` (CPU, or NVIDIA GPU with `REQUIREMENTS=requirements-gpu.txt`),
-  `docker-compose.yml` and a `docker-compose.gpu.yml` overlay. The app is published on 127.0.0.1
-  only, keeps its settings and database in a `/data` volume and models in `/models`, and runs as
-  an unprivileged user (`PUID` / `PGID`, default 1000). ffmpeg is included.
-- A GitHub Actions workflow that runs the tests and publishes the CPU and GPU images to the GitHub
-  Container Registry for each version tag.
-- *Blur all images* setting: an NSFW filter that blurs every image and video in the app, e.g. for
-  screenshots. Off by default.
-- *Random* order on the tagging page keeps the same shuffle across pages, refreshes and visits
-  (a seeded sort); a 🔀 button shuffles again. The next page now loads in the background in
-  Random order too.
-- An app icon (a blue tag with a #): the favicon and header logo on every page, the README logo,
-  and an icon for iPhone and iPad home-screen bookmarks.
-- README screenshots of the Tagging, Batch job and Missing tags pages, and `tools/screenshots.mjs`
-  to retake them with images and names blurred.
-- *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when the
-  app reaches it at an address the browser can't, as in Docker.
-
-### Changed
-
-- Settings fixed by `STASH_URL`, `STASH_API_KEY` or `STASH_PUBLIC_URL` are shown as fixed on the
-  Settings page and are no longer written into `config.json` when other settings are saved.
-
 ## [0.1.0] - 2026-12-15
 
-First public release. Tested with Python 3.14 and Stash v0.32 (see the README's *Requirements*).
+First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see the README's
+*Requirements*).
 
 ### Tagging page
 
@@ -53,6 +29,8 @@ First public release. Tested with Python 3.14 and Stash v0.32 (see the README's 
   can go under a parent tag.
 - New tags get their Danbooru wiki summary and a link as their Stash description.
 - Hover cards show a tag's or performer's Stash or Danbooru description.
+- *Blur all images*: an NSFW filter that blurs every image and video in the app, e.g. for
+  screenshots. Off by default.
 - Image ratings (5 stars, 10 stars or a decimal), a marker tag added to every saved image, a
   *Never suggest* list, and an option to mark images organized.
 - Tag several images at once (Ctrl+click and Shift+click): shared suggestions ranked by their lowest
@@ -61,7 +39,8 @@ First public release. Tested with Python 3.14 and Stash v0.32 (see the README's 
   with ffmpeg.
 - The image list: untagged, not organized, without the marker tag, all, or a batch job's review
   queue. Search by path or title, a Stash library folder picker, sort with a direction toggle,
-  30/60/100 images a page and a page jump. The filters are remembered.
+  30/60/100 images a page and a page jump. The filters are remembered. *Random* order keeps the
+  same shuffle across pages and visits; 🔀 shuffles again.
 - The list loads its images before their total, and the next page is loaded in the background.
   The next image is also pre-tagged.
 - Keyboard shortcuts: `Ctrl+Enter` saves and moves on, `→` skips, `←` goes back, `Esc` leaves
@@ -109,10 +88,24 @@ First public release. Tested with Python 3.14 and Stash v0.32 (see the README's 
 
 - `run.ps1` creates the virtual environment, installs dependencies, switches between the CPU and
   GPU builds, and warns when the app is opened to the network.
-- `STASH_URL` / `STASH_API_KEY` environment variables override the settings file.
+- Docker: a `Dockerfile` (CPU, or NVIDIA GPU with `REQUIREMENTS=requirements-gpu.txt`),
+  `docker-compose.yml` and a `docker-compose.gpu.yml` overlay. The app is published on 127.0.0.1
+  only, keeps its settings and database in a `/data` volume and models in `/models`, and runs as
+  an unprivileged user (`PUID` / `PGID`, default 1000). ffmpeg is included.
+- Ready-made Docker images (CPU and GPU) on the GitHub Container Registry, published by a GitHub
+  Actions workflow that runs the tests first.
+- `STASH_URL`, `STASH_API_KEY` and `STASH_PUBLIC_URL` environment variables override the settings
+  file; the Settings page shows them as fixed, and they're never written into it.
+- *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when
+  the app reaches it at an address the browser can't, as in Docker.
+- The app's version is shown in the tagging page's header.
+- Dependencies are capped below their next major versions.
+- An app icon (a blue tag with a #): the favicon and header logo on every page, and an icon for
+  iPhone and iPad home-screen bookmarks.
 - A test suite (pytest) that needs no Stash, models, GPU or network, run with `test.ps1`.
-- MIT license. README sections on local-only use, privacy (what's sent to Hugging Face and
-  Danbooru), backups and the app's own database, and the models' sources and licenses.
+- MIT license. README with screenshots (taken with `tools/screenshots.mjs`, which blurs images and
+  names), and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
+  own database, and the models' sources and licenses.
 
 [Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/releases/tag/v0.1.0

@@ -69,6 +69,7 @@ async function checkStatus() {
   const s = $("status");
   try {
     const st = await api("/api/status");
+    $("app-version").textContent = st.app_version ? `v${st.app_version}` : "";
     s.textContent = st.ok ? `Stash ${st.version}` : "Not connected";
     s.className = "status " + (st.ok ? "ok" : "err");
     s.title = st.ok ? st.url : st.error;

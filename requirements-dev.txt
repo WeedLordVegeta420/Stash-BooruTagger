@@ -1,2 +1,2 @@
 # Test tools (install on top of requirements.txt or requirements-gpu.txt)
-pytest>=8.0
+pytest>=8.0,<10
