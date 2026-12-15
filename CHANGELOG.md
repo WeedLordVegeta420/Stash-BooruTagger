@@ -20,6 +20,8 @@ breaking changes; they'll be called out here.
 - *Random* order on the tagging page keeps the same shuffle across pages, refreshes and visits
   (a seeded sort); a 🔀 button shuffles again. The next page now loads in the background in
   Random order too.
+- An app icon (a blue tag with a #): the favicon and header logo on every page, the README logo,
+  and an icon for iPhone and iPad home-screen bookmarks.
 - *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when the
   app reaches it at an address the browser can't, as in Docker.
 

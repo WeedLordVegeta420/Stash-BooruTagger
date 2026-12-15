@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Stash BooruTagger: a tag with a # (booru tags), in the app's accent blue. -->
+  <path d="M4 16 L11.5 7 H26 Q28 7 28 9 V23 Q28 25 26 25 H11.5 Z M12.8 16 a1.8 1.8 0 1 0 -3.6 0 a1.8 1.8 0 1 0 3.6 0 Z" fill="#4f8cff" fill-rule="evenodd"/>
+  <path d="M18 11.5 L17 20.5 M22.5 11.5 L21.5 20.5 M15 14 H25 M14.5 18 H24.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+</svg>

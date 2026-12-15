@@ -1,4 +1,4 @@
-# Stash BooruTagger
+# <img src="static/favicon.svg" alt="" width="36" height="36" align="top"> Stash BooruTagger
 
 A locally hosted web app that pulls images from a [Stash](https://stashapp.cc) instance,
 suggests Danbooru-style tags with an AI tagger (like the

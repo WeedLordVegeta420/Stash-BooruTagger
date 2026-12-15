@@ -24,7 +24,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 input:disabled, select:disabled, textarea:disabled {
   opacity: .45; cursor: not-allowed; border-style: dashed; background: var(--panel); color: var(--muted);
 }
-h1 { font-size: 17px; margin: 0; }
+h1 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.brand-icon { flex: none; }
 h2 { font-size: 14px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
@@ -309,5 +310,6 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .bulk-bar { gap: 10px; margin-bottom: 8px; }
 .missing-table td:last-child > .row { flex-wrap: nowrap; }
 
-/* "Blur all images" setting (static/blur.js). clip-path keeps the blur inside each image's box. */
-html.blur-images img, html.blur-images video { filter: blur(60px); clip-path: inset(0); }
+/* "Blur all images" setting (static/blur.js). clip-path keeps the blur inside each image's box;
+   the app's own icon in the header is left sharp. */
+html.blur-images img:not(.brand-icon), html.blur-images video { filter: blur(60px); clip-path: inset(0); }
