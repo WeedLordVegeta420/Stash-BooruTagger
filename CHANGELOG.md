@@ -7,6 +7,10 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+A new Tag details page, and simpler updating.
+
 ### Added
 
 - `run.ps1 -Update` updates the app and starts it: with `git pull` in a git clone, or by unpacking
@@ -15,7 +19,8 @@ breaking changes; they'll be called out here.
   performers, one at a time with keyboard shortcuts, or many at once with Auto-fill (after a
   preview). Descriptions come from the Danbooru wiki (performers only once Danbooru confirms the
   character, following renamed tags); images from your own library, by highest model confidence or
-  at random with a shuffle, shown as they'll be cropped. Existing descriptions and images are never replaced.
+  at random with a shuffle, shown as they'll be cropped. Existing descriptions and images are never
+  replaced.
 
 ### Changed
 
@@ -126,5 +131,6 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/releases/tag/v0.1.0
