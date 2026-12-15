@@ -161,143 +161,103 @@ the Settings page shows them as fixed, and they're never written into it.
 
 ## Using it
 
-1. Pick a list on the left: *Images with no tags*, *Not organized*, or *All*, plus search/sort.
-   The 📁 button next to the search box (here and on the Batch page) browses Stash's library
-   folders; picking one fills the box with the folder's path in quotes (e.g. `"Z:\Pics\Artist\"`),
-   which matches the images in that folder and its subfolders.
-   The list shows 30, 60 or 100 images a page (chosen next to the pager). Its total is counted
-   separately, since counting is the slow half of Stash's query: the images show first, and the
-   total follows (kept for a minute and lowered as saved images leave the list). The next page is
-   loaded in the background, so moving on to it (from a page's last image, or with ›) is instant.
-   A background page loaded within the last minute is used as it is; an older one is shown at once
-   and checked with Stash, which updates it if the list changed. Not for *Date updated* order, nor
-   for › after saved images left a filtered list (the next page number has shifted then).
-   *Random* order keeps the same shuffle from page to page and across visits; 🔀 next to it
-   shuffles again.
-2. Click an image. The model runs (the next image is pre-tagged in the background).
-3. Tick or untick suggestions. Badges show **on image**, **new** (will be created) and
-   character/rating tags. Remove existing tags with ×, or add tags by hand (autocompletes from Stash).
-4. **Save & next** (`Ctrl+Enter`) replaces the image's tags with what's shown under *On image*.
-   `→` skips and `←` goes back.
+1. Pick a list on the left (*Images with no tags*, *Not organized*, *All images*, or a batch job's
+   *Review queue*) and optionally search by path or title. 📁 picks a Stash library folder.
+   Choose 30, 60 or 100 images per page; the next page loads in the background. *Random* keeps
+   its order across pages; 🔀 shuffles again.
+2. Click an image. The model runs, and the next image is pre-tagged in the background.
+3. Tick or untick suggestions. Badges mark tags already **on image**, **new** ones (created on save)
+   and character, series and rating tags. Remove existing tags with ×, or add tags by hand
+   (autocompleted from Stash).
+4. **Save & next** (`Ctrl+Enter`) saves the image's tags. `→` skips and `←` goes back.
+
+Image clips (mp4/webm) are tagged from their thumbnail, or from a frame taken with ffmpeg when
+Stash has no thumbnail for them.
 
 ### Tagging several images at once
 
-Ctrl+click thumbnails to add/remove them, or Shift+click to select a range (Ctrl+Shift+click
-adds a range). The selection is shown as tiles and the model runs on every image.
+Ctrl+click thumbnails to add or remove them, or Shift+click to select a range. The model runs on
+every selected image.
 
-- **Shared suggestions** lists only tags/performers suggested for *every* selected image, ranked by
-  their **lowest** confidence across the selection (hover a row to see the highest too).
-- Existing tags show how many of the selected images have them (e.g. `Ponytail 2/5`).
-- Saving **adds** the ticked items to every selected image and removes only what you removed with ×;
-  each image keeps its other tags. A ticked suggestion that some images already have is added to the rest.
-- `Esc` drops back to the first image; clicking a tile opens that image on its own.
-
-## Batch jobs
-
-**Batch** in the header opens `/batch`, pre-filled with the list you were looking at. A job runs the
-model over every matching image in the background (one job at a time; it survives restarts and comes
-back paused), going through images in ascending id order so it can resume and isn't thrown off as
-images leave the filter.
-
-- **Modes**
-  - **Dry run** writes nothing: every image is recorded with what the rules *would* do.
-  - **Auto-apply + review queue** writes images that pass the rules and leaves the rest untouched,
-    queued for review inside the app (no review tag is added in Stash).
-  - **Auto-apply only** writes every image's confident tags and queues nothing.
-  Writing only ever *adds* tags/performers (plus the marker tag, also on images with nothing to
-  add, so the "without marker tag" filter skips them next time); it never removes anything or
-  changes *organized*. Writing modes ask for confirmation first.
-- **Undo job** removes exactly the tags/performers the job added to each image (ones already on an
-  image are kept) and can also delete the tags/performers it created if nothing uses them any more.
-- **Retry failed** re-processes a job's failed images. If Stash refuses 10 writes in a row the job
-  pauses (the rest of that page is marked failed): fix Stash, Retry failed, then Resume.
-- **Re-check queue** runs the job's rules again on the images still waiting for review, against Stash
-  as it is now: tags, aliases and performers you've added since, plus your current *Never suggest*
-  list and Tag accuracy rules (the job's thresholds and naming stay as they were). Images that now
-  pass are written like the rest of the job (and Undo job covers them); the others stay queued with
-  up-to-date reasons, and the job's "why queued" / "missing" lists are recounted over what's still
-  waiting. Saved predictions are reused; a file changed since the job is tagged again, and an image
-  deleted from Stash leaves the queue. Available on done, paused or cancelled jobs (pause a running
-  job first). It can be paused, resumed (also after a restart) or cancelled, which returns the job
-  to the status it had.
-- **Rules** (frozen with the job): existing tags are applied at ≥ 0.85, existing performers and their
-  series at ≥ 0.95, missing tags/performers are created at ≥ the auto-create threshold (default never).
-  An image is queued for review when a confident tag (≥ its auto threshold) or a likely performer
-  (≥ the character threshold) doesn't exist in Stash, a character is likely but below the auto
-  threshold, or it has fewer confident tags than the minimum.
-- The job page shows progress, speed and time left, why images were queued, the most common missing
-  tags/performers (create or alias them in Stash, blacklist them, or set an auto-create threshold),
-  the tags applied most, an activity log, and every image's planned changes. Clicking a result opens
-  it in the tagger (`/?image=<id>`).
-- Throughput: saved predictions are reused (no download). Fresh images ran at ~20–25 images/s on an
-  RTX 3080, limited by Stash downloads and first-time Danbooru series lookups (1 per second, with a
-  back-off when Danbooru rate-limits).
-
-### Review queue
-
-Images a job queued are kept in the app (nothing is added to them in Stash). On the tagging page,
-pick **Review queue** in the list filter, then *All jobs* (writing jobs that haven't been undone)
-or one job (also dry runs); **Review N waiting** on a job's Batch page opens the same list.
-Selecting a queued image shows why it was queued, and suggestions the job's rules would have
-applied get an **auto** badge. Saving an image (even without changes) takes it out of the queue
-of every job; the Batch page marks it *reviewed*. Predictions are saved, so queued images open
-without running the model again.
-
-**Re-check** next to the job picker re-checks the queue shown (see *Re-check queue* above): one job,
-or *All jobs*, which re-checks every writing job with images waiting. An image waiting in several
-jobs is re-checked once, by the newest of them (your latest rules). Jobs that are running, being
-undone or retrying failed images are left out and named; pause a running job to include it.
-
-### Missing tags
-
-**Missing tags** (`/missing`, linked from the Batch page) lists the tags, series and performers the
-model was confident about that aren't in Stash, which is the main reason images get queued. They're
-ranked by how many images still waiting for review need them (each image counted once, across all
-jobs or one job), with example images that open in the review queue. For each:
-
-- **Create** adds it to Stash: tags with their Danbooru description, series under the series parent
-  tag, characters as performers (with the model's tag as an alias).
-- **Alias…** adds it as an alias of an existing tag (by name) or performer (by the model's
-  character tag), so it matches that tag/performer from now on.
-- **Hide** adds it to *Never suggest* (Unhide takes it back off).
-
-When you handle the last open entry and the list becomes empty, the page offers to re-check the
-images waiting for review in the jobs shown (all jobs here includes dry runs), so the ones you
-unblocked get tagged without opening each of them.
-
-The list is shown 25, 50 or 100 entries a page (filters are applied before paging), and ticked
-entries stay selected across pages, so you can select several to create or hide them at once.
-Building the list means reading every waiting image's plan, so the server keeps it for up to a
-minute: a running job's new pages or your reviews refresh it once it's 15 seconds old, deleting or
-undoing a job refreshes it at once, and create / alias / hide always show immediately. Changes apply to later jobs and to the tagger's
-suggestions; images already queued are updated when you **Re-check queue** on their job.
+- **Shared suggestions** lists only what was suggested for *every* selected image, ranked by its
+  lowest confidence.
+- Existing tags show how many of the images have them (e.g. `Ponytail 2/5`).
+- Saving **adds** the ticked items to every image and removes only what you removed with ×; each
+  image keeps its other tags.
+- `Esc` goes back to one image; clicking a tile opens that image on its own.
 
 ### Tag accuracy (learning from your reviews)
 
-Every save in the tagger records, per image and model, which suggestions you kept, which ticked
-ones you unticked, which below-threshold ones you ticked, which existing tags you removed (e.g.
-after a batch job applied them) and which tags you added by hand that the model didn't suggest.
-Suggestions left unticked below their threshold aren't recorded. Hovering a suggestion shows how
-often you kept it.
+Every save records which suggestions you kept, dropped or added by hand. Hovering a suggestion shows
+how often you've kept it.
 
-**Accuracy** (`/accuracy`) shows, per tag, how often you kept it and the confidence ranges where you
-kept or dropped it. Once a tag has at least 10 kept-or-dropped saves it recommends one change, which
-is only made when you click **Apply**:
+**Accuracy** (`/accuracy`) shows, per tag, how often you kept it and at what confidence. Once a tag
+has at least 10 saves it recommends one change, made only when you click **Apply**:
 
 - **Never suggest**: dropped at least 80% of the time.
 - **Raise its threshold**: to the lowest value at which you kept at least 90% of what passes.
 - **Lower its threshold**: you often ticked it below its threshold.
 - **Don't auto-apply**: dropped or removed at least 3 times (30%) even at ≥ 0.85 confidence.
 
-Tags you keep adding by hand are listed as model blind spots. A tag's own threshold (per model) is
-used to pre-tick it in the tagger and is an extra bar for batch jobs, which auto-apply only at or
-above both it and the job's threshold; "no auto-apply" tags are never applied by jobs. Thresholds
-can also be set or reset by hand on the page.
+Tags you keep adding by hand are listed as model blind spots. A tag's own threshold pre-ticks it in
+the tagger and is an extra bar for batch jobs; "don't auto-apply" tags are never applied by jobs.
+Thresholds can also be set or reset by hand on the page.
 
-When a job writes an image, that image also leaves the review queue of older jobs.
+## Batch jobs
 
-Clips without a generated thumbnail (Stash then serves the video itself) are tagged and shown from a
-single frame grabbed with ffmpeg (from PATH, or the ffmpeg Stash is configured with).
+**Batch** in the header opens `/batch`, pre-filled with the list you were looking at. A job runs the
+model over every matching image in the background, one job at a time. It survives restarts and comes
+back paused.
+
+- **Modes**
+  - **Dry run** writes nothing and shows what the rules *would* do.
+  - **Auto-apply + review queue** writes images that pass the rules and queues the rest for review
+    in the app (nothing is added to them in Stash).
+  - **Auto-apply only** writes every image's confident tags and queues nothing.
+
+  Jobs only ever *add* tags and performers, never remove anything, and ask for confirmation before
+  writing. The marker tag, if set, goes on every image a job processes, so the "without marker tag"
+  list skips them next time.
+- **Rules**, fixed when the job starts:
+  - Applied automatically: existing tags at ≥ 0.85 confidence, existing performers and their series
+    at ≥ 0.95. Missing tags and performers are created only at or above the auto-create threshold
+    (default: never).
+  - Queued for review: a confident tag or likely performer that isn't in Stash yet, a likely
+    character below the auto-apply threshold, or fewer confident tags than the minimum.
+- **Undo job** removes exactly what the job added, and can delete the tags and performers it created
+  if nothing else uses them.
+- **Retry failed** processes a job's failed images again. A job pauses itself if Stash refuses 10
+  writes in a row: fix Stash, then Retry failed and Resume.
+
+The job page shows progress, why images were queued, the most common missing tags and the tags
+applied most (see the [screenshot](#screenshots)). Click a result to open it in the tagger.
+
+### Review queue
+
+To review queued images, pick **Review queue** in the tagging page's list, then *All jobs* or one
+job, or click **Review N waiting** on a job's Batch page. Each image shows why it was queued, and
+suggestions the job would have applied are marked **auto**. Saving an image, even unchanged, takes it
+out of every job's queue, and an image a newer job writes leaves older jobs' queues too.
+
+**Re-check** (on the Batch page, or next to the job picker) runs a job's rules again on its waiting
+images, against Stash as it is now: tags, aliases and performers you've added since, and your
+current *Never suggest* list and tag thresholds. Images that now pass are written, and the rest stay
+queued with updated reasons. Pause a running job before re-checking it; *All jobs* re-checks every
+writing job with images waiting.
+
+### Missing tags
+
+**Missing tags** (`/missing`) lists the tags, series and performers the model was confident about
+that aren't in Stash, the main reason images get queued. They're ranked by how many waiting images
+each holds up, with example images. For each:
+
+- **Create** adds it to Stash: tags with their Danbooru description, series under the series parent
+  tag, characters as performers.
+- **Alias…** makes it match an existing tag or performer from now on.
+- **Hide** adds it to *Never suggest*.
+
+Tick several to create or hide them at once; ticks are kept across pages. When the list becomes
+empty, the page offers to re-check the waiting images, so the ones you unblocked get tagged.
 
 ## Your data and privacy
 
@@ -361,7 +321,7 @@ GPU (NVIDIA): run `.\run.ps1 -Gpu` once (or manually: `pip uninstall -y onnxrunt
 `onnxruntime-gpu` with the CUDA/cuDNN libraries from pip (~1.6 GB, no system CUDA install needed).
 `onnxruntime-directml` works for other DirectX 12 GPUs on Windows. The app picks the GPU automatically
 and shows the device next to the suggestions (e.g. "GPU (CUDA)"). WD ViT v3 on an RTX 3080 takes
-~13 ms per image in batches of 8, versus ~410 ms on CPU.
+~13 ms per image in batches of 8, versus ~410 ms on CPU. Batch jobs run at about 20–25 new images a second on the same card.
 
 Predictions are saved in `data/boorutagger.db` (SQLite, ~0.8 KB per image), keyed by model and the
 file's MD5, so reopening an image is instant and a replaced file is re-tagged.
