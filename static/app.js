@@ -155,8 +155,35 @@ function listParams() {
   });
 }
 
+// The list filters (and page) are remembered across refreshes and visits to the Batch page.
+const LIST_PREFS_KEY = "boorutagger.list";
+
+function saveListPrefs() {
+  try {
+    localStorage.setItem(LIST_PREFS_KEY, JSON.stringify({
+      mode: $("mode").value, q: $("search").value, sort: $("sort").value,
+      direction: $("direction").value, page: state.list.page,
+    }));
+  } catch { /* storage unavailable (private mode): just don't remember */ }
+}
+
+function restoreListPrefs() {
+  let prefs;
+  try {
+    prefs = JSON.parse(localStorage.getItem(LIST_PREFS_KEY) || "null");
+  } catch { prefs = null; }
+  if (!prefs) return;
+  // Only accept values the dropdowns still offer.
+  for (const [id, value] of [["mode", prefs.mode], ["sort", prefs.sort], ["direction", prefs.direction]]) {
+    if ([...$(id).options].some((o) => o.value === value)) $(id).value = value;
+  }
+  if (typeof prefs.q === "string") $("search").value = prefs.q;
+  if (Number.isInteger(prefs.page) && prefs.page > 0) state.list.page = prefs.page;
+}
+
 async function loadList(selectFirst = false) {
   updateBatchLink();
+  saveListPrefs();
   const grid = $("grid");
   grid.replaceChildren(el("div", { class: "muted" }, el("span", { class: "spinner" }), " Loading…"));
   state.anchor = -1;
@@ -168,6 +195,12 @@ async function loadList(selectFirst = false) {
     grid.replaceChildren(el("div", { class: "muted" }, e.message));
     state.list.images = [];
     return;
+  }
+  // A remembered page can be past the end once the list has shrunk: go to the last page.
+  const lastPage = Math.max(1, Math.ceil(state.list.count / state.list.perPage));
+  if (!state.list.images.length && state.list.page > lastPage) {
+    state.list.page = lastPage;
+    return loadList(selectFirst);
   }
   renderList();
   if (selectFirst) {
@@ -856,6 +889,7 @@ function wire() {
 
 (async function init() {
   wire();
+  restoreListPrefs(); // before loadSettings(), which drops the marker filter if no marker tag is set
   await loadModels();
   await loadSettings();
   const ok = await checkStatus();
