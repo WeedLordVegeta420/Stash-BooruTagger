@@ -3,7 +3,10 @@
 #   .\run.ps1                 start (first run installs the CPU build)
 #   .\run.ps1 -Gpu            use the NVIDIA GPU build (requirements-gpu.txt, ~1.6 GB of CUDA libraries)
 #   .\run.ps1 -Cpu            switch back to the CPU build
-#   .\run.ps1 -Port 8080 -HostAddress 0.0.0.0
+#   .\run.ps1 -Port 8080
+#
+# The app has no login and full access to your Stash: keep the default host address 127.0.0.1
+# (this computer only). Another -HostAddress, e.g. 0.0.0.0, opens it to your whole network.
 #
 # -Gpu / -Cpu only reinstall when the other build is installed; once switched, plain .\run.ps1 keeps it.
 param(
@@ -48,5 +51,9 @@ elseif ($Cpu -and (Test-Package "onnxruntime-gpu")) {
     Invoke-Pip install -r requirements.txt
 }
 
+if ($HostAddress -notin @("127.0.0.1", "localhost", "::1")) {
+    Write-Warning ("Listening on $HostAddress : anyone who can reach this address can change your Stash " +
+                   "tags with no password. Use the default 127.0.0.1 unless you trust your whole network.")
+}
 Write-Host "Stash BooruTagger: http://${HostAddress}:${Port}"
 & $python -m uvicorn app.main:app --host $HostAddress --port $Port

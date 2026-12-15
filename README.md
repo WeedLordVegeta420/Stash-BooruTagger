@@ -5,12 +5,30 @@ suggests Danbooru-style tags with an AI tagger (like the
 [DeepDanbooru Space](https://huggingface.co/spaces/hysts/DeepDanbooru)), lets you confirm
 which tags are right, and writes them back to the image in Stash.
 
+> **Local use only.** The app has no login: anyone who can open it can change tags in your Stash
+> (using the API key saved in its settings), run and undo batch jobs, and browse your Stash library's
+> folder names. Run it on the same computer you use it from, at the default `127.0.0.1`.
+
+## Requirements
+
+- **Python 3.14** (tested with 3.14.3). Earlier versions back to 3.10 may work but haven't been tested.
+- **Stash v0.32** (tested with a v0.32.0 development build). The app talks to Stash's GraphQL API,
+  which can change between releases, so older or newer versions may not work fully.
+- Windows for the `run.ps1` / `test.ps1` scripts; other systems can use the manual setup below.
+- Optional: an NVIDIA GPU for much faster tagging (see [Models](#models)).
+
 ## Quick start (Windows)
 
 ```powershell
-.\run.ps1                # optional: -Port 8080 -HostAddress 0.0.0.0
+.\run.ps1                # optional: -Port 8080
 .\run.ps1 -Gpu           # NVIDIA GPU build (requirements-gpu.txt); -Cpu switches back
 ```
+
+> **About `-HostAddress`.** `run.ps1` listens on `127.0.0.1` (this computer only) unless you pass
+> `-HostAddress`. Setting it to `0.0.0.0` or a network address makes the app reachable by every
+> device on your network, with full access to your Stash and no password. Don't, unless you
+> trust everything on that network; never expose it to the internet (port forwarding, a reverse
+> proxy without its own login, or a tunnel).
 
 If PowerShell blocks scripts, run `powershell -ExecutionPolicy Bypass -File run.ps1` instead.
 Then open <http://127.0.0.1:7860>. The first run creates `.venv`, installs dependencies,
@@ -180,7 +198,55 @@ When a job writes an image, that image also leaves the review queue of older job
 Clips without a generated thumbnail (Stash then serves the video itself) are tagged and shown from a
 single frame grabbed with ffmpeg (from PATH, or the ffmpeg Stash is configured with).
 
+## Your data and privacy
+
+Your images never leave your computer: they're read from Stash and tagged locally. The app only
+contacts these outside services:
+
+| Service | What is sent | When | Turn it off |
+|---|---|---|---|
+| Hugging Face (huggingface.co) | Model file requests | Once per model, the first time it's used (then kept in `models/`) | Download once, then work offline |
+| Danbooru (danbooru.donmai.us) | Tag names, e.g. `long_hair` | When the app creates a tag, to fetch its wiki description | *Settings → Danbooru wiki descriptions for new tags* |
+| Danbooru | Character tag names, e.g. `rem_(re:zero)` | When a character is detected, to find its series | *Settings → Suggest series tags* |
+
+Danbooru answers are saved in the app's database, so each name is only looked up once in a while.
+Nothing identifying you or your library (file names, paths, image counts) is sent anywhere. The
+`huggingface_hub` library may send anonymous usage statistics on download; set the environment
+variable `HF_HUB_DISABLE_TELEMETRY=1` to stop it.
+
+## Back up before batch jobs
+
+A batch job can change thousands of images in Stash in one go. The app keeps an undo log for every
+job, but **back up Stash's database before your first large job** (in Stash: *Settings → Tasks →
+Backup*), and after changing rules or thresholds you haven't tried on a small job first.
+
+### The app's own database
+
+BooruTagger keeps its own data apart from Stash, in `data/boorutagger.db` (SQLite):
+
+- saved predictions (so reopening an image is instant),
+- batch jobs, with their review queues and undo logs,
+- what you've accepted and rejected in reviews, which the *Tag accuracy* page learns from,
+- the Danbooru series and wiki answers.
+
+Settings, including the Stash API key in plain text, are in `config.json`. Neither file is shared or
+committed to git. To back them up, stop the app and copy `config.json` and the `data/` folder
+(including any `boorutagger.db-wal` / `-shm` files next to the database). Deleting `data/` doesn't
+touch the tags in Stash, but loses the review queues, the ability to undo past jobs and the
+learned thresholds. Downloaded models are in `models/` and can be re-downloaded at any time.
+
 ## Models
+
+The models are downloaded from Hugging Face the first time each is used; they aren't part of this
+repository and keep their own licenses:
+
+| Model | Source | License |
+|---|---|---|
+| WD v3 taggers by SmilingWolf | [SmilingWolf on Hugging Face](https://huggingface.co/SmilingWolf) | Apache-2.0 |
+| DeepDanbooru (KichangKim) | [public-data/DeepDanbooru](https://huggingface.co/public-data/DeepDanbooru), from [KichangKim/DeepDanbooru](https://github.com/KichangKim/DeepDanbooru) | MIT |
+
+The tag names come from Danbooru, and model predictions can be wrong or offensive: review
+before saving, or use a batch job's review queue.
 
 | Model | Notes |
 |---|---|
@@ -216,3 +282,12 @@ The suite needs no Stash, model download, GPU or network: each test gets its own
 and config in a temporary folder, Danbooru answers are stubbed, and `tests/conftest.py` provides an
 in-memory Stash (the real `StashClient` code runs against it) and a fake model. Batch jobs are run
 end to end (write, undo, retry, pause, review queue) synchronously.
+
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md) for what each release added or changed.
+
+## License
+
+[MIT](LICENSE). The models the app downloads have their own licenses (see [Models](#models)).
+This project isn't affiliated with Stash, Danbooru, Hugging Face or the model authors.
