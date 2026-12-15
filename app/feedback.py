@@ -149,8 +149,8 @@ def _raise_to(decided: list[tuple[float, bool]], current: float) -> float | None
     if it cuts out at least two rejections and keeps at least three."""
     scored = sorted((sc, kept) for sc, kept in decided if sc is not None)
     for i, (t, _) in enumerate(scored):
-        if t <= current + 0.05:
-            continue
+        if t <= current + 0.05 or (i and scored[i - 1][0] == t):
+            continue  # a threshold can't split decisions that had the same score
         above = scored[i:]
         kept = sum(k for _, k in above)
         cut = sum(not kp for sc, kp in scored[:i] if sc >= current)  # rejections it would prevent

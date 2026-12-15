@@ -295,12 +295,18 @@ class StashClient:
         """Find a performer for a character. `qualifier` is the series from a booru
         name such as rem_(re:zero); it is used to choose between same-named performers."""
         index = self.performer_index()
+
+        def distinct(key: str) -> list[dict]:
+            return list({h["id"]: h for h in index.get(key.strip().lower()) or []}.values())
+
+        # An exact key (the model's tag as an alias, or "Name (Series)") counts only when it names
+        # one performer: a tag without a series, e.g. "saber", is just the name of several.
         exact = [k for k in (raw, raw.replace("_", " "), f"{name} ({qualifier})" if qualifier else "") if k]
         for key in exact:
-            hits = index.get(key.strip().lower())
-            if hits:
+            hits = distinct(key)
+            if len(hits) == 1:
                 return hits[0]
-        hits = index.get(name.strip().lower()) or []
+        hits = distinct(name)
         if len(hits) == 1:
             return hits[0]
         q = qualifier.lower().replace("_", " ")

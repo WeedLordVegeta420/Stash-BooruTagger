@@ -1,0 +1,157 @@
+"""HTTP endpoints the UI calls (app/main.py), with the fake Stash and fake model."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import batch, config, db, feedback
+from app.main import app
+from app.matching import fingerprint
+from conftest import WIKI, pred
+
+M = "wd-vit-tagger-v3"
+
+
+@pytest.fixture
+def api(stash, model):
+    return TestClient(app)  # not used as a context manager: the batch runner thread stays off
+
+
+# ---- settings ---------------------------------------------------------------------
+def test_api_key_is_never_sent_back_and_blank_keeps_it(api):
+    r = api.post("/api/settings", json={"stash_api_key": "secret", "threshold": 0.4})
+    assert r.json()["has_api_key"] is True and "stash_api_key" not in r.json()
+    api.post("/api/settings", json={"stash_api_key": "", "threshold": 0.5})
+    assert config.get_settings().stash_api_key == "secret"
+    api.post("/api/settings", json={"clear_api_key": True})
+    assert config.get_settings().stash_api_key == ""
+
+
+def test_unknown_model_rejected(api):
+    assert api.post("/api/settings", json={"model": "nope"}).status_code == 400
+
+
+# ---- tagging ------------------------------------------------------------------------
+def test_predict_matches_and_saves_predictions(api, stash, model):
+    smile = stash.add_tag("smile")
+    stash.add_image(1)
+    model.preds["1"] = [pred("smile", 0.9), pred("cat_ears", 0.5)]
+    body = api.post("/api/image/1/predict", json={}).json()
+    assert [(p["display"], p["match_id"]) for p in body["predictions"]] == [("smile", smile), ("cat ears", None)]
+    assert body["review"] is None
+    assert db.get_prediction(M, "1", fingerprint(stash.get_image("1"))) == model.preds["1"]
+    api.post("/api/image/1/predict", json={})
+    assert model.downloads == ["1"]  # second time from the database
+    api.post("/api/image/1/predict", json={"refresh": True})
+    assert model.downloads == ["1", "1"]
+
+
+def test_predict_shows_why_an_image_was_queued(api, stash, model):
+    stash.add_tag("smile")
+    stash.add_image(1)
+    model.preds["1"] = [pred("smile", 0.9), pred("cat_ears", 0.9)]
+    job_id = batch.create_job("auto_review", "all", "", M, {"review_min_confident": 0}, None)
+    batch.runner._run(job_id)
+    body = api.post("/api/image/1/predict", json={}).json()
+    assert body["review"]["reasons"] == ["New tag: cat ears (90%)"]
+    assert {p["display"]: p.get("auto", False) for p in body["predictions"]} == {"smile": True, "cat ears": False}
+
+
+def test_review_list(api, stash, model):
+    for i in (1, 2):
+        stash.add_image(i)
+        model.preds[str(i)] = [pred("cat_ears", 0.9)]
+    batch.runner._run(batch.create_job("auto_review", "all", "", M, {"review_min_confident": 0}, None))
+    body = api.get("/api/images", params={"mode": "review"}).json()
+    assert body["count"] == 2 and [im["id"] for im in body["images"]] == ["1", "2"]
+
+
+def test_save_adds_creates_removes_and_records(api, stash, settings):
+    settings(marker_tag="AI Tagged", series_parent_tag="Copyright")
+    old, keep = stash.add_tag("old"), stash.add_tag("keep")
+    stash.add_image(1, tags=[old, keep])
+    stash.add_image(2, tags=[keep])
+    WIKI["cat_ears"] = {"text": "Cat ears.", "url": "https://d/cat_ears"}
+    r = api.post("/api/images/save", json={
+        "image_ids": ["1", "2"], "new_tags": ["cat ears", "Re:Zero"], "series_tags": ["Re:Zero"],
+        "tag_sources": {"cat ears": "cat_ears"}, "remove_tag_ids": [old, keep], "add_tag_ids": [keep],
+        "new_performers": [{"name": "Rem", "disambiguation": "re:zero", "alias": "rem_(re:zero)"}],
+        "set_rating": True, "rating100": 80,
+        "model": M, "feedback": [{"kind": "tag", "tag": "cat_ears", "image_id": "1", "score": 0.9,
+                                  "decision": "accepted"}],
+    })
+    assert r.status_code == 200
+    for i in (1, 2):
+        assert stash.tag_names(i) == {"keep", "cat ears", "Re:Zero", "AI Tagged"}  # "keep" is never removed
+        assert stash.performer_names(i) == {"Rem"}
+        assert stash.images[str(i)]["rating100"] == 80
+    assert stash.tags[stash.tag_id("cat ears")]["description"].startswith("Cat ears.")
+    assert stash.tags[stash.tag_id("Re:Zero")]["parent_ids"] == [stash.tag_id("Copyright")]
+    assert stash.tags[stash.tag_id("AI Tagged")]["description"] is None
+    assert sorted(r.json()["created"])[0].startswith("AI Tagged")
+    assert feedback.history(M, [("tag", "cat_ears")]) == {"tag:cat_ears": {"kept": 1, "dropped": 0}}
+
+
+def test_save_skips_new_tags_when_creation_is_off_but_still_adds_the_marker(api, stash, settings):
+    settings(marker_tag="AI Tagged", create_missing_tags=False, create_missing_performers=False)
+    stash.add_image(1)
+    body = api.post("/api/images/save", json={"image_ids": ["1"], "new_tags": ["cat ears"],
+                                              "new_performers": [{"name": "Rem"}]}).json()
+    assert body["skipped"] == ["cat ears", "Rem"]
+    assert stash.tag_names(1) == {"AI Tagged"}
+
+
+def test_save_takes_images_out_of_the_review_queue(api, stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    batch.runner._run(batch.create_job("auto_review", "all", "", M, {"review_min_confident": 0}, None))
+    assert batch.review_page(None, 1, 10)[0] == 1
+    api.post("/api/images/save", json={"image_ids": ["1"]})
+    assert batch.review_page(None, 1, 10)[0] == 0
+
+
+def test_save_needs_images(api):
+    assert api.post("/api/images/save", json={"image_ids": []}).status_code == 400
+
+
+def test_stash_errors_become_502(api, stash):
+    r = api.get("/api/image/404")
+    assert r.status_code == 502 and "not found" in r.json()["detail"]
+
+
+# ---- jobs, missing, accuracy ------------------------------------------------------------
+def test_job_endpoints(api, stash, model):
+    stash.add_image(1)
+    r = api.post("/api/jobs", json={"mode": "dry_run", "filter_mode": "all"})
+    job = r.json()
+    assert r.status_code == 200 and job["status"] == "pending" and job["total_estimate"] == 1
+    assert api.post("/api/jobs", json={"mode": "bogus"}).status_code == 400
+    assert api.post(f"/api/jobs/{job['id']}/undo").status_code == 400
+    assert api.post(f"/api/jobs/{job['id']}/explode").status_code == 404
+    assert api.get("/api/jobs/999").status_code == 404
+    assert api.delete(f"/api/jobs/{job['id']}").status_code == 409  # still pending
+    assert api.post(f"/api/jobs/{job['id']}/cancel").json()["status"] == "cancelled"
+    assert api.delete(f"/api/jobs/{job['id']}").status_code == 200
+
+
+def test_missing_endpoints(api, stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    batch.runner._run(batch.create_job("auto_review", "all", "", M, {"review_min_confident": 0}, None))
+    item = api.get("/api/missing").json()["items"][0]
+    assert item["name"] == "cat ears"
+    assert api.post("/api/missing/create", json={"items": []}).status_code == 400
+    assert api.post("/api/missing/alias", json={"items": [item]}).status_code == 400
+    assert api.post("/api/missing/hide", json={"items": [item]}).json() == {"hidden": 1}
+    assert api.post("/api/missing/create", json={"items": [item]}).json()["results"][0]["ok"]
+
+
+def test_accuracy_apply(api):
+    ok = {"model": M, "key": "tag:smile"}
+    assert api.post("/api/accuracy/apply", json={**ok, "action": "threshold", "value": 0.7}).json() == {"ok": True}
+    assert config.get_settings().tag_rules == {M: {"tag:smile": {"threshold": 0.7}}}
+    api.post("/api/accuracy/apply", json={**ok, "action": "reset"})
+    assert config.get_settings().tag_rules == {}
+    assert api.post("/api/accuracy/apply", json={**ok, "action": "threshold"}).status_code == 400
+    assert api.post("/api/accuracy/apply", json={**ok, "key": "studio:x", "action": "never"}).status_code == 400
+    assert api.post("/api/accuracy/apply", json={**ok, "model": "nope", "action": "never"}).status_code == 400
+    api.post("/api/accuracy/apply", json={**ok, "action": "never"})
+    assert config.get_settings().blacklist == ["smile"]

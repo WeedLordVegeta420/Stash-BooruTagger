@@ -757,8 +757,9 @@ class Runner:
                     ctx.counts["processed"] += 1
                 ctx.counts[r["status"]] += 1
                 plan = r.get("plan") or {}
-                for t in plan.get("tags", []) + plan.get("new_tags", []):
-                    ctx.top[t["name"]] += 1
+                if r["status"] == "applied":
+                    for t in plan.get("tags", []) + plan.get("new_tags", []):
+                        ctx.top[t["name"]] += 1
                 if r["status"] == "queued":
                     ctx.reasons.update({_reason_kind(x) for x in r["reasons"]})
                     ctx.missing.update(f'{m["kind"]}:{m["name"]}' for m in plan.get("missing", []))

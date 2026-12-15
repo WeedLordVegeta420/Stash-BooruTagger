@@ -174,3 +174,15 @@ refreshed after 30 days; missing pages re-checked after 7). When Danbooru is unr
 rate-limiting, older saved answers are used.
 
 Image "clips" (mp4/webm images in Stash) are tagged from their thumbnail.
+
+## Tests
+
+```powershell
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest
+```
+
+The suite needs no Stash, model download, GPU or network: each test gets its own SQLite database
+and config in a temporary folder, Danbooru answers are stubbed, and `tests/conftest.py` provides an
+in-memory Stash (the real `StashClient` code runs against it) and a fake model. Batch jobs are run
+end to end (write, undo, retry, pause, review queue) synchronously.
