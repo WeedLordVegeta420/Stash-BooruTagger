@@ -170,6 +170,15 @@ class StashClient:
             if self._perf_index is not None:
                 self._perf_index = {k: [p for p in v if p["id"] != performer_id] for k, v in self._perf_index.items()}
 
+    def get_images(self, ids: list[str]) -> list[dict]:
+        """Several images by id, in the order given (deleted ones are left out)."""
+        if not ids:
+            return []
+        data = self.gql(f"query($ids: [ID!]) {{ findImages(ids: $ids, filter: {{per_page: -1}}) {{ images {{ {IMAGE_FIELDS} }} }} }}",
+                        {"ids": ids})
+        found = {img["id"]: img for img in data["findImages"]["images"]}
+        return [found[i] for i in ids if i in found]
+
     def get_image(self, image_id: str) -> dict:
         data = self.gql(
             f"query($id: ID!) {{ findImage(id: $id) {{ {IMAGE_FIELDS} }} }}", {"id": image_id}

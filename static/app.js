@@ -144,6 +144,35 @@ function updateBatchLink() {
   $("batch-link").href = "/batch?" + new URLSearchParams({ mode: $("mode").value, q: $("search").value.trim() });
 }
 
+const isReview = () => $("mode").value === "review";
+const MODE_NAMES = { dry_run: "dry run", auto_review: "auto-apply + review", auto_only: "auto-apply only" };
+
+// The review queue: images batch jobs queued, waiting until they are saved here.
+async function loadReviewJobs(wanted) {
+  const sel = $("review-job");
+  let data;
+  try {
+    data = await api("/api/review/jobs");
+  } catch {
+    data = { all: 0, jobs: [] };
+  }
+  const keep = wanted ?? sel.value;
+  sel.replaceChildren(
+    el("option", { value: "" }, `All jobs (${data.all.toLocaleString()} waiting)`),
+    ...data.jobs.map((j) => el("option", { value: String(j.id) },
+      `Job #${j.id} · ${MODE_NAMES[j.mode] || j.mode} · ${j.waiting.toLocaleString()} waiting`)));
+  if ([...sel.options].some((o) => o.value === String(keep ?? ""))) sel.value = String(keep ?? "");
+  $("mode-review").textContent = `Review queue (${data.all.toLocaleString()})`;
+}
+
+function updateListControls() {
+  const review = isReview();
+  $("review-job").hidden = !review;
+  // The queue is listed in image-id order from the app's database: no search or sort.
+  for (const id of ["search", "sort", "direction"]) $(id).disabled = review;
+  $("search").placeholder = review ? "Search isn't available for the review queue" : "Search path / title…";
+}
+
 function listParams() {
   return new URLSearchParams({
     page: state.list.page,
@@ -152,6 +181,7 @@ function listParams() {
     q: $("search").value.trim(),
     sort: $("sort").value,
     direction: $("direction").value,
+    ...(isReview() && $("review-job").value ? { job: $("review-job").value } : {}),
   });
 }
 
@@ -162,7 +192,7 @@ function saveListPrefs() {
   try {
     localStorage.setItem(LIST_PREFS_KEY, JSON.stringify({
       mode: $("mode").value, q: $("search").value, sort: $("sort").value,
-      direction: $("direction").value, page: state.list.page,
+      direction: $("direction").value, page: state.list.page, reviewJob: $("review-job").value,
     }));
   } catch { /* storage unavailable (private mode): just don't remember */ }
 }
@@ -178,10 +208,12 @@ function restoreListPrefs() {
     if ([...$(id).options].some((o) => o.value === value)) $(id).value = value;
   }
   if (typeof prefs.q === "string") $("search").value = prefs.q;
+  if (typeof prefs.reviewJob === "string") state.wantedReviewJob = prefs.reviewJob;
   if (Number.isInteger(prefs.page) && prefs.page > 0) state.list.page = prefs.page;
 }
 
 async function loadList(selectFirst = false) {
+  updateListControls();
   updateBatchLink();
   saveListPrefs();
   const grid = $("grid");
@@ -276,7 +308,7 @@ function select(images, keepChoices = false) {
   }
   $("empty").hidden = true;
   $("editor").hidden = false;
-  state.work = { images: new Map(state.sel.map((img) => [img.id, img])), preds: new Map(), errors: new Map() };
+  state.work = { images: new Map(state.sel.map((img) => [img.id, img])), preds: new Map(), errors: new Map(), review: new Map() };
   const all = state.sel;
   const organized = all.every((img) => img.organized) || state.settings.mark_organized;
   $("organized").checked = state.organizedInitial = organized;
@@ -419,7 +451,8 @@ async function fetchPrediction(img, refresh) {
   const model = $("model").value;
   const key = `${model}:${img.id}`;
   if (!refresh && predCache.has(key)) return predCache.get(key);
-  const res = await api(`/api/image/${img.id}/predict`, { method: "POST", body: { model, refresh } });
+  const reviewJob = isReview() && $("review-job").value ? parseInt($("review-job").value, 10) : null;
+  const res = await api(`/api/image/${img.id}/predict`, { method: "POST", body: { model, refresh, review_job: reviewJob } });
   predCache.set(key, res);
   if (predCache.size > 400) predCache.delete(predCache.keys().next().value);
   return res;
@@ -446,6 +479,7 @@ async function runPredictions(refresh) {
       work.images.set(img.id, res.image);
       Object.assign(img, res.image); // keep list/thumbnail data fresh
       work.preds.set(img.id, res.predictions);
+      if (res.review) work.review.set(img.id, res.review);
       if (res.device) state.device = res.device;
     } catch (e) {
       if (token !== state.token) return;
@@ -490,7 +524,8 @@ function computeView() {
       const scores = maps.map((m) => m.get(key)?.score);
       if (scores.some((s) => s === undefined)) continue; // not suggested for every image
       const onCount = p.match_id ? existing[p.kind].get(p.match_id)?.count || 0 : 0;
-      suggestions.push({ ...p, key, score: Math.min(...scores), maxScore: Math.max(...scores), onCount, onAll: onCount === n });
+      const auto = maps.every((m) => m.get(key)?.auto);
+      suggestions.push({ ...p, key, auto, score: Math.min(...scores), maxScore: Math.max(...scores), onCount, onAll: onCount === n });
     }
     suggestions.sort((a, b) => b.score - a.score);
   }
@@ -531,6 +566,7 @@ function suggestionRow(it, n) {
   if (it.onAll) kinds.push(el("span", { class: "tagkind on" }, n > 1 ? "on all" : "on image"));
   else if (it.onCount) kinds.push(el("span", { class: "tagkind on" }, `on ${it.onCount}/${n}`));
   else if (!it.match_id) kinds.push(el("span", { class: "tagkind new" }, "new"));
+  if (it.auto && !it.onAll) kinds.push(el("span", { class: "tagkind auto" }, "auto"));
   const pct = (x) => `${(x * 100).toFixed(0)}%`;
   const meta = [
     `Model tag: ${it.name}`,
@@ -541,6 +577,7 @@ function suggestionRow(it, n) {
       : null,
     it.onCount && !it.onAll ? `On ${it.onCount} of ${n} images; ticking adds it to the rest` : null,
     !it.match_id ? `Not in Stash yet: will be created as a new ${it.kind}` : null,
+    it.auto ? "The batch job's rules would have applied this automatically" : null,
   ];
   return el("li", { class: checked ? "" : "unchecked", onclick: () => toggle(it),
       ...hoverAttrs(it.kind, it.match_id, it.name, it.display, meta) },
@@ -609,8 +646,29 @@ function chipsFor(kind, view, plan) {
   return chips;
 }
 
+function renderReviewBox() {
+  const box = $("review-box");
+  const reviews = [...state.work.review.entries()];
+  if (!reviews.length) {
+    box.hidden = true;
+    return;
+  }
+  const n = state.sel.length;
+  const counts = new Map();
+  for (const [, r] of reviews) for (const reason of r.reasons) counts.set(reason, (counts.get(reason) || 0) + 1);
+  const jobs = [...new Set(reviews.map(([, r]) => r.job_id))];
+  box.hidden = false;
+  box.replaceChildren(
+    el("h2", {}, n > 1 ? `Queued for review: ${reviews.length} of ${n} images` : "Queued for review",
+      el("a", { class: "muted small", href: `/batch?job=${jobs[0]}` }, ` · job ${jobs.map((j) => "#" + j).join(", ")}`)),
+    el("ul", { class: "reasons" }, [...counts].map(([reason, c]) =>
+      el("li", {}, reason, n > 1 ? el("span", { class: "muted" }, ` (${c} image${c > 1 ? "s" : ""})`) : null))),
+    el("div", { class: "muted small" }, "Suggestions marked auto would have been applied by the job. Saving removes the image from the queue."));
+}
+
 function renderTags() {
   if (!state.work) return;
+  renderReviewBox();
   const view = computeView();
   const plan = pending(view);
   const count = (kind) => {
@@ -801,6 +859,7 @@ async function save() {
     if (res.created.length) msg += `; created ${res.created.join(", ")}`;
     if (res.skipped.length) msg += `; skipped ${res.skipped.join(", ")}`;
     toast(msg);
+    if (isReview()) loadReviewJobs();
     await next();
   } catch (e) {
     toast("Save failed: " + e.message, true);
@@ -844,7 +903,7 @@ function wire() {
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layoutTiles); }).observe($("tiles"));
   $("open-settings").onclick = openSettings;
   $("settings-save").onclick = saveSettings;
-  for (const id of ["mode", "sort", "direction"]) $(id).onchange = () => { state.list.page = 1; loadList(); };
+  for (const id of ["mode", "sort", "direction", "review-job"]) $(id).onchange = () => { state.list.page = 1; predCache.clear(); loadList(); };
   let t;
   $("search").oninput = () => { clearTimeout(t); t = setTimeout(() => { state.list.page = 1; loadList(); }, 350); };
   $("prev-page").onclick = () => { state.list.page--; loadList(); };
@@ -890,6 +949,14 @@ function wire() {
 (async function init() {
   wire();
   restoreListPrefs(); // before loadSettings(), which drops the marker filter if no marker tag is set
+  // /?mode=review&job=5 (from the Batch page) opens that job's review queue.
+  const params = new URLSearchParams(location.search);
+  if (params.get("mode") === "review") {
+    $("mode").value = "review";
+    state.wantedReviewJob = params.get("job") || "";
+    state.list.page = 1;
+  }
+  await loadReviewJobs(state.wantedReviewJob);
   await loadModels();
   await loadSettings();
   const ok = await checkStatus();

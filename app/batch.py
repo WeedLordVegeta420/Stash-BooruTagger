@@ -179,6 +179,9 @@ def _job_dict(row) -> dict:
         d.update(live)
     if d.get("rate") and target:
         d["eta_seconds"] = max(0, target - d["processed"]) / d["rate"]
+    d["waiting"] = db.conn().execute(
+        "SELECT COUNT(*) FROM job_items WHERE job_id = ? AND status = 'queued' AND reviewed IS NULL", (d["id"],)
+    ).fetchone()[0] if d["queued"] else 0
     return d
 
 
@@ -188,14 +191,75 @@ def job_items(job_id: int, status: str | None, limit: int, offset: int) -> dict:
         where += " AND status = ?"
         args.append(status)
     rows = db.conn().execute(
-        f"SELECT image_id, status, reasons, plan, error, processed_at FROM job_items WHERE {where} "
+        f"SELECT image_id, status, reasons, plan, error, processed_at, reviewed FROM job_items WHERE {where} "
         f"ORDER BY processed_at DESC, CAST(image_id AS INTEGER) DESC LIMIT ? OFFSET ?",
         (*args, limit, offset),
     ).fetchall()
     return {"items": [{
-        "image_id": r["image_id"], "status": r["status"], "error": r["error"],
+        "image_id": r["image_id"], "status": r["status"], "error": r["error"], "reviewed": r["reviewed"],
         "reasons": json.loads(r["reasons"] or "[]"), "plan": json.loads(r["plan"] or "{}"),
     } for r in rows]}
+
+
+# ---- review queue ------------------------------------------------------------------
+# Queued images wait here (never in Stash) until they are saved in the tagger. "All jobs"
+# means the writing jobs; a dry run's queue is only shown when that job is picked.
+def _queue_where(job_id: int | None) -> tuple[str, list]:
+    where = "i.status = 'queued' AND i.reviewed IS NULL"
+    if job_id:
+        return where + " AND i.job_id = ?", [job_id]
+    return where + " AND j.mode != 'dry_run' AND j.status != 'undone'", []
+
+
+def review_page(job_id: int | None, page: int, per_page: int) -> tuple[int, list[str]]:
+    where, args = _queue_where(job_id)
+    base = f"FROM job_items i JOIN jobs j ON j.id = i.job_id WHERE {where}"
+    count = db.conn().execute(f"SELECT COUNT(DISTINCT i.image_id) {base}", args).fetchone()[0]
+    rows = db.conn().execute(
+        f"SELECT DISTINCT i.image_id {base} ORDER BY CAST(i.image_id AS INTEGER) LIMIT ? OFFSET ?",
+        (*args, per_page, (max(page, 1) - 1) * per_page)).fetchall()
+    return count, [r[0] for r in rows]
+
+
+def review_jobs() -> dict:
+    """Jobs with images still waiting for review."""
+    rows = db.conn().execute(
+        """SELECT j.id, j.mode, j.created, COUNT(*) AS waiting FROM job_items i JOIN jobs j ON j.id = i.job_id
+           WHERE i.status = 'queued' AND i.reviewed IS NULL AND j.status != 'undone'
+           GROUP BY j.id ORDER BY j.id DESC""").fetchall()
+    total = review_page(None, 1, 0)[0]
+    return {"all": total, "jobs": [dict(r) for r in rows]}
+
+
+def review_info(image_id: str, job_id: int | None = None) -> dict | None:
+    """Why the image was queued, and what the rules would have applied (newest job first)."""
+    where, args = _queue_where(job_id)
+    row = db.conn().execute(
+        f"""SELECT i.job_id, j.mode, i.reasons, i.plan FROM job_items i JOIN jobs j ON j.id = i.job_id
+            WHERE i.image_id = ? AND {where} ORDER BY i.job_id DESC LIMIT 1""", (image_id, *args)).fetchone()
+    if row is None:
+        return None
+    return {"job_id": row["job_id"], "mode": row["mode"], "reasons": json.loads(row["reasons"] or "[]"),
+            "plan": json.loads(row["plan"] or "{}")}
+
+
+def mark_auto(predictions: list[dict], plan: dict) -> None:
+    """Flag the suggestions the job's rules would have applied by themselves."""
+    ids = {("tag", t["id"]) for t in plan.get("tags", [])} | {("performer", p["id"]) for p in plan.get("performers", [])}
+    names = {("tag", t["name"]) for t in plan.get("new_tags", [])} | \
+            {("performer", p.get("display") or p["name"]) for p in plan.get("new_performers", [])}
+    for p in predictions:
+        if (p["kind"], p.get("match_id")) in ids or (not p.get("match_id") and (p["kind"], p["display"]) in names):
+            p["auto"] = True
+
+
+def mark_reviewed(image_ids: list[str]) -> int:
+    if not image_ids:
+        return 0
+    cur = db.conn().execute(
+        f"UPDATE job_items SET reviewed = ? WHERE status = 'queued' AND reviewed IS NULL "
+        f"AND image_id IN ({','.join('?' * len(image_ids))})", (time.time(), *image_ids))
+    return cur.rowcount
 
 
 TERMINAL = ("done", "cancelled", "paused", "failed")

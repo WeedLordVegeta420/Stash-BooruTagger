@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS job_items (
     error               TEXT,
     plan                TEXT,              -- JSON: what the rules decided (also for dry runs)
     processed_at        REAL NOT NULL,
+    reviewed            REAL,              -- when a queued image was saved in the tagger
     PRIMARY KEY (job_id, image_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
@@ -108,13 +109,15 @@ def _migrate(c: sqlite3.Connection) -> None:
                  "queued": "INTEGER NOT NULL DEFAULT 0", "skipped": "INTEGER NOT NULL DEFAULT 0",
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
                  "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0"},
-        "job_items": {"plan": "TEXT"},
+        "job_items": {"plan": "TEXT", "reviewed": "REAL"},
     }
     for table, cols in wanted.items():
         have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
         for name, decl in cols.items():
             if name not in have:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+    # Created after the columns exist (the review queue looks items up by image).
+    c.execute("CREATE INDEX IF NOT EXISTS job_items_image ON job_items(image_id)")
 
 
 # ---- predictions ---------------------------------------------------------------

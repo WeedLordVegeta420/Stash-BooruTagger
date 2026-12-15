@@ -200,6 +200,7 @@ function renderJob() {
   if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
   if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
   if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
+  if (j.waiting && j.status !== "undone") buttons.unshift(el("a", { class: "button primary", href: `/?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)} waiting`));
   if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
 
   const r = j.rules;
@@ -304,6 +305,7 @@ function chip(text, cls, title) {
 
 function resultCard(it) {
   const p = it.plan || {};
+  const open = it.status === "queued" ? `/?mode=review&job=${state.selected}&image=${it.image_id}` : `/?image=${it.image_id}`;
   const chips = [
     ...(p.performers || []).map((x) => chip(x.name, "perf added", `Performer · ${(x.score * 100).toFixed(0)}%`)),
     ...(p.new_performers || []).map((x) => chip(x.display || x.name, "perf new", `New performer · ${(x.score * 100).toFixed(0)}%`)),
@@ -311,10 +313,11 @@ function resultCard(it) {
     ...(p.new_tags || []).map((x) => chip(x.name, "new", `New ${x.series ? "series " : ""}tag · ${(x.score * 100).toFixed(0)}%`)),
   ];
   return el("div", { class: "result" },
-    el("a", { href: `/?image=${it.image_id}`, title: "Open in the tagger" },
+    el("a", { href: open, title: "Open in the tagger" },
       el("img", { src: `/api/image/${it.image_id}/file?kind=thumbnail`, loading: "lazy", alt: "" })),
     el("div", { class: "result-body" },
-      el("div", { class: "row small" }, el("a", { href: `/?image=${it.image_id}` }, `#${it.image_id}`),
+      el("div", { class: "row small" }, el("a", { href: open }, `#${it.image_id}`),
+        it.reviewed ? el("span", { class: "tagkind on" }, "reviewed") : null,
         el("a", { class: "muted", href: `${state.settings.stash_url}/images/${it.image_id}`, target: "_blank", rel: "noopener" }, "Stash ↗")),
       it.error ? el("div", { class: "err-text small" }, it.error) : null,
       it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null,
@@ -339,7 +342,8 @@ async function init() {
   for (const name of ["filter_mode", "q", "max_images"]) f.elements[name].addEventListener("input", updateEstimate);
   await loadJobs();
   updateEstimate();
-  const running = state.jobs.find((j) => ACTIVE.has(j.status)) || state.jobs[0];
+  const wanted = parseInt(new URLSearchParams(location.search).get("job"), 10);
+  const running = state.jobs.find((j) => j.id === wanted) || state.jobs.find((j) => ACTIVE.has(j.status)) || state.jobs[0];
   if (running) selectJob(running.id);
   setInterval(() => {
     if (state.job && ACTIVE.has(state.job.status)) refreshJob().catch(() => {});

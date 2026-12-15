@@ -93,6 +93,16 @@ images leave the filter.
   RTX 3080, limited by Stash downloads and first-time Danbooru series lookups (1 per second, with a
   back-off when Danbooru rate-limits).
 
+### Review queue
+
+Images a job queued are kept in the app (nothing is added to them in Stash). On the tagging page,
+pick **Review queue** in the list filter, then *All jobs* (writing jobs that haven't been undone)
+or one job (also dry runs); **Review N waiting** on a job's Batch page opens the same list.
+Selecting a queued image shows why it was queued, and suggestions the job's rules would have
+applied get an **auto** badge. Saving an image (even without changes) takes it out of the queue
+of every job; the Batch page marks it *reviewed*. Predictions are saved, so queued images open
+without running the model again.
+
 Clips without a generated thumbnail (Stash then serves the video itself) are tagged and shown from a
 single frame grabbed with ffmpeg (from PATH, or the ffmpeg Stash is configured with).
 

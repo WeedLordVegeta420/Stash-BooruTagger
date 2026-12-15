@@ -101,7 +101,10 @@ def status():
 # ---- images ------------------------------------------------------------------
 @app.get("/api/images")
 def list_images(page: int = 1, per_page: int = 40, mode: str = "untagged", q: str = "",
-                sort: str = "created_at", direction: str = "DESC"):
+                sort: str = "created_at", direction: str = "DESC", job: int | None = None):
+    if mode == "review":  # images batch jobs queued for review (kept in the app, not in Stash)
+        count, ids = batch.review_page(job, page, per_page)
+        return {"count": count, "images": [image_summary(i) for i in stash().get_images(ids)]}
     exclude = None
     if mode == "unmarked":
         marker = get_settings().marker_tag
@@ -187,6 +190,7 @@ def _iter_and_close(upstream):
 class PredictRequest(BaseModel):
     model: str | None = None
     refresh: bool = False
+    review_job: int | None = None  # reviewing this job's queue (else: any writing job)
 
 
 @app.post("/api/image/{image_id}/predict")
@@ -211,7 +215,12 @@ def predict(image_id: str, body: PredictRequest):
 
     image = image_summary(img)
     out = match_predictions(preds, image, s, stash())
-    return {"model": model, "image": image, "predictions": out, "device": taggers.loaded_device()}
+    review = batch.review_info(image_id, body.review_job)
+    if review:
+        # "auto" = the job's own decision, even if a different model is selected now.
+        batch.mark_auto(out, review.pop("plan"))
+    return {"model": model, "image": image, "predictions": out, "device": taggers.loaded_device(),
+            "review": review}
 
 
 class NewPerformer(BaseModel):
@@ -280,6 +289,7 @@ def save(body: SaveRequest):
     remove_perfs = [p for p in dict.fromkeys(body.remove_performer_ids) if p not in performer_ids]
     images = client.bulk_update_images(body.image_ids, tag_ids, remove_tags, performer_ids, remove_perfs,
                                        body.organized)
+    batch.mark_reviewed(body.image_ids)  # saved in the tagger: no longer waiting for review
     return {"images": [image_summary(i) for i in images], "created": created, "skipped": skipped}
 
 
@@ -371,6 +381,11 @@ def batch_defaults():
     from dataclasses import asdict as _asdict
     return {"rules": _asdict(batch.Rules()), "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
             "device": taggers.loaded_device(), "db": db.stats()}
+
+
+@app.get("/api/review/jobs")
+def review_jobs():
+    return batch.review_jobs()
 
 
 @app.get("/api/jobs")

@@ -192,3 +192,11 @@ h2.big { font-size: 18px; color: var(--text); text-transform: none; letter-spaci
 .jstatus.undo_pending, .jstatus.undoing { color: var(--warn); border-color: var(--warn); }
 .chip.deleted { text-decoration: line-through; opacity: .6; }
 button.danger { border-color: var(--bad); color: var(--bad); }
+
+/* ---- review queue ---- */
+.tagkind.auto { color: var(--good); border-color: var(--good); }
+.review-box { border: 1px solid var(--warn); border-radius: 8px; background: rgba(240, 180, 60, .06); }
+.review-box h2 a { text-transform: none; letter-spacing: 0; font-weight: normal; }
+.review-box .reasons { margin: 4px 0 6px; }
+#review-job { max-width: 100%; }
+a.button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }

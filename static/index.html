@@ -26,7 +26,9 @@
         <option value="unorganized">Not organized</option>
         <option value="unmarked" id="mode-unmarked" hidden>Without the marker tag</option>
         <option value="all">All images</option>
+        <option value="review" id="mode-review">Review queue (batch jobs)</option>
       </select>
+      <select id="review-job" title="Whose queued images to review" hidden></select>
       <input id="search" type="search" placeholder="Search path / title…">
       <div class="row">
         <select id="sort">
@@ -76,6 +78,7 @@
       </section>
 
       <section class="tags">
+        <div id="review-box" class="block review-box" hidden></div>
         <div class="block">
           <h2>Performers <span id="perf-count" class="muted"></span></h2>
           <div id="current-perfs" class="chips"></div>
