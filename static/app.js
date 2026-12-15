@@ -83,6 +83,7 @@ async function checkStatus() {
 
 async function loadSettings() {
   state.settings = await api("/api/settings");
+  applyBlur(state.settings.blur_images);
   state.threshold = state.settings.threshold;
   $("threshold").value = state.threshold;
   $("threshold-val").textContent = state.threshold.toFixed(2);

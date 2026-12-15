@@ -128,3 +128,8 @@ def test_queue_version_counts_major_changes_separately():
     db.queue_changed()
     db.queue_changed(major=True)
     assert db.queue_version() == (v + 2, major + 1)
+
+
+def test_blur_images_defaults_off_and_saves():
+    assert config.get_settings().blur_images is False
+    assert config.save_settings({"blur_images": True}).blur_images is True

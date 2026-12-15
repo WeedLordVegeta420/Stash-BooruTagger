@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stash BooruTagger</title>
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
 </head>
 <body>
 <header>
@@ -171,6 +172,8 @@
       </select></label>
     <label class="inline"><input name="create_missing_tags" type="checkbox"> Create tags that don't exist in Stash yet</label>
     <label class="inline"><input name="mark_organized" type="checkbox"> Tick "Mark organized" by default</label>
+    <label class="inline" title="Blurs every image and video on all pages, e.g. for screenshots. Tagging is unaffected.">
+      <input name="blur_images" type="checkbox"> Blur all images (NSFW filter, for screenshots)</label>
     <label>Tag prefix <input name="tag_prefix" placeholder="e.g. booru: (optional)"></label>
     <label>Marker tag: added to every image saved through this app
       <input name="marker_tag" placeholder="e.g. BooruTagged (optional; leave blank for none)"></label>

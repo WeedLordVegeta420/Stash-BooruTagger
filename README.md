@@ -141,6 +141,7 @@ the Settings page shows them as fixed, and they're never written into it.
 | Suggest series tags / Parent tag for new series tags | For each detected character the app asks Danbooru which series (copyright) tags are on ≥ 60% of that character's posts (`korra` → *The Legend of Korra*), and suggests them with the character's confidence and threshold. Names are matched to Stash with a leading "The" or a "(series)" suffix dropped, so *Legend of Korra* matches. Lookups are saved in the database (refreshed after 90 days; "no series" after 14). New series tags can be created under a parent tag such as *Copyright*. Add a series' Danbooru name (e.g. `avatar_legends`) to *Never suggest* to hide it. |
 | Marker tag | Tag added to every image you save (e.g. `AI Tagged`), handy for filtering. |
 | Never suggest | Model tags to hide (e.g. `simple_background`). |
+| Blur all images | Blurs every image and video on every page (an NSFW filter), e.g. for screenshots for documentation or support. Off by default; tagging works the same. |
 
 ## Using it
 

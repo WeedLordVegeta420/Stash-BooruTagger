@@ -17,5 +17,6 @@
   "danbooru_descriptions": true,
   "suggest_series": true,
   "series_parent_tag": "",
+  "blur_images": false,
   "blacklist": []
 }

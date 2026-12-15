@@ -308,3 +308,6 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .missing-pager { border-top: none; padding-top: 12px; }
 .bulk-bar { gap: 10px; margin-bottom: 8px; }
 .missing-table td:last-child > .row { flex-wrap: nowrap; }
+
+/* "Blur all images" setting (static/blur.js). clip-path keeps the blur inside each image's box. */
+html.blur-images img, html.blur-images video { filter: blur(60px); clip-path: inset(0); }

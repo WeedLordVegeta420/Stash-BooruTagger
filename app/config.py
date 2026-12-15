@@ -54,6 +54,8 @@ class Settings:
     # How ratings are entered in the tagger: stars5 | stars10 | decimal (0.0-10.0).
     # Stash always stores rating100 (0-100); 5 stars = 20 each, 10 stars = 10 each.
     rating_system: str = "decimal"
+    # Blur every image and video in the app (an NSFW filter, e.g. for screenshots).
+    blur_images: bool = False
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
     # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
     tag_rules: dict = field(default_factory=dict)

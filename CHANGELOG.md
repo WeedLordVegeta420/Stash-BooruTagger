@@ -15,6 +15,8 @@ breaking changes; they'll be called out here.
   an unprivileged user (`PUID` / `PGID`, default 1000). ffmpeg is included.
 - A GitHub Actions workflow that runs the tests and publishes the CPU and GPU images to the GitHub
   Container Registry for each version tag.
+- *Blur all images* setting: an NSFW filter that blurs every image and video in the app, e.g. for
+  screenshots. Off by default.
 - *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when the
   app reaches it at an address the browser can't, as in Docker.
 
