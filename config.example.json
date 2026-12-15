@@ -13,5 +13,6 @@
   "create_missing_tags": true,
   "mark_organized": false,
   "marker_tag": "",
+  "danbooru_descriptions": true,
   "blacklist": []
 }

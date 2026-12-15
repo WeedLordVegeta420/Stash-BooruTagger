@@ -37,6 +37,9 @@ class Settings:
     mark_organized: bool = False
     # Optional tag added to every image you save, e.g. "AI Tagged".
     marker_tag: str = ""
+    # Hover cards fall back to the Danbooru wiki when Stash has no description
+    # (sends the tag name to danbooru.donmai.us).
+    danbooru_descriptions: bool = True
     # Model tag names that are never suggested.
     blacklist: list[str] = field(default_factory=list)
 

@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import taggers
+from . import danbooru, taggers
 from .config import ROOT, get_settings, save_settings
 from .stash import StashClient, StashError
 
@@ -349,6 +349,52 @@ def save(body: SaveRequest):
     images = client.bulk_update_images(body.image_ids, tag_ids, remove_tags, performer_ids, remove_perfs,
                                        body.organized)
     return {"images": [image_summary(i) for i in images], "created": created, "skipped": skipped}
+
+
+def _custom_image(path: str | None) -> bool:
+    # Stash returns a generated placeholder (…&default=true) when nothing was uploaded.
+    return bool(path) and "default=true" not in path
+
+
+@app.get("/api/info")
+def info(kind: str = "tag", id: str = "", booru: str = "", name: str = ""):
+    """Hover-card data: Stash description/image, else the Danbooru wiki summary."""
+    out = {"name": name, "description": "", "source": None, "image": None, "aliases": [], "url": None}
+    if id:
+        client = stash()
+        details = client.performer_details(id) if kind == "performer" else client.tag_details(id)
+        if details:
+            if kind == "performer":
+                out["name"] = perf_label(details)
+                out["description"] = (details.get("details") or "").strip()
+                out["aliases"] = details.get("alias_list") or []
+            else:
+                out["name"] = details["name"]
+                out["description"] = (details.get("description") or "").strip()
+                out["aliases"] = details.get("aliases") or []
+            if out["description"]:
+                out["source"] = "stash"
+            if _custom_image(details.get("image_path")):
+                out["image"] = f"/api/info/image?kind={kind}&id={id}"
+            if kind == "tag":
+                out["url"] = f"{get_settings().stash_url}/tags/{id}"
+            else:
+                out["url"] = f"{get_settings().stash_url}/performers/{id}"
+    if not out["description"] and get_settings().danbooru_descriptions:
+        wiki = danbooru.wiki(booru or name)
+        if wiki:
+            out.update(description=wiki["text"], source="danbooru", danbooru_url=wiki["url"])
+    return out
+
+
+@app.get("/api/info/image")
+def info_image(kind: str, id: str):
+    client = stash()
+    details = client.performer_details(id) if kind == "performer" else client.tag_details(id)
+    if not details or not _custom_image(details.get("image_path")):
+        raise HTTPException(404, "No image")
+    data, ctype = client.fetch_bytes(details["image_path"])
+    return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/tags/search")

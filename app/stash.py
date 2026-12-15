@@ -102,6 +102,16 @@ class StashClient:
         )
         return data["findImages"]
 
+    def tag_details(self, tag_id: str) -> dict | None:
+        return self.gql("query($id: ID!) { findTag(id: $id) { id name description image_path aliases } }",
+                        {"id": tag_id})["findTag"]
+
+    def performer_details(self, performer_id: str) -> dict | None:
+        return self.gql(
+            "query($id: ID!) { findPerformer(id: $id) { id name disambiguation details image_path alias_list } }",
+            {"id": performer_id},
+        )["findPerformer"]
+
     def get_image(self, image_id: str) -> dict:
         data = self.gql(
             f"query($id: ID!) {{ findImage(id: $id) {{ {IMAGE_FIELDS} }} }}", {"id": image_id}

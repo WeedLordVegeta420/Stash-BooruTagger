@@ -483,13 +483,21 @@ function toggle(it) {
 function suggestionRow(it, n) {
   const checked = isChecked(it);
   const kinds = [];
-  if (it.kind === "performer") kinds.push(el("span", { class: "tagkind performer", title: "Character → Stash performer" }, "performer"));
+  if (it.kind === "performer") kinds.push(el("span", { class: "tagkind performer" }, "performer"));
   else if (it.category === "rating") kinds.push(el("span", { class: "tagkind rating" }, "rating"));
   if (it.onAll) kinds.push(el("span", { class: "tagkind on" }, n > 1 ? "on all" : "on image"));
-  else if (it.onCount) kinds.push(el("span", { class: "tagkind on", title: "Ticked = add to the rest" }, `on ${it.onCount}/${n}`));
-  else if (!it.match_id) kinds.push(el("span", { class: "tagkind new", title: "Not in Stash yet" }, "new"));
-  const range = n > 1 ? ` — lowest ${(it.score * 100).toFixed(0)}%, highest ${(it.maxScore * 100).toFixed(0)}%` : "";
-  return el("li", { class: checked ? "" : "unchecked", onclick: () => toggle(it), title: `${it.display}  (model: ${it.name})${range}` },
+  else if (it.onCount) kinds.push(el("span", { class: "tagkind on" }, `on ${it.onCount}/${n}`));
+  else if (!it.match_id) kinds.push(el("span", { class: "tagkind new" }, "new"));
+  const pct = (x) => `${(x * 100).toFixed(0)}%`;
+  const meta = [
+    `Model tag: ${it.name}`,
+    n > 1 ? `Confidence: lowest ${pct(it.score)}, highest ${pct(it.maxScore)}` : `Confidence: ${pct(it.score)}`,
+    it.kind === "performer" ? "Character → Stash performer" : null,
+    it.onCount && !it.onAll ? `On ${it.onCount} of ${n} images; ticking adds it to the rest` : null,
+    !it.match_id ? `Not in Stash yet: will be created as a new ${it.kind}` : null,
+  ];
+  return el("li", { class: checked ? "" : "unchecked", onclick: () => toggle(it),
+      ...hoverAttrs(it.kind, it.match_id, it.name, it.display, meta) },
     el("input", { type: "checkbox", checked, tabindex: -1, onclick: (e) => e.preventDefault() }),
     el("span", { class: "name" }, it.display),
     el("span", { class: "row" }, kinds),
@@ -528,7 +536,7 @@ function chipsFor(kind, view, plan) {
     const partial = t.count < view.n;
     return el("span", {
         class: "chip" + (kind === "performer" ? " perf" : "") + (partial ? " partial" : "") + (removed ? " removed" : ""),
-        title: partial ? `On ${t.count} of ${view.n} selected images` : "",
+        ...hoverAttrs(kind, t.id, "", t.name, [partial ? `On ${t.count} of ${view.n} selected images` : null]),
       }, t.name, partial ? el("span", { class: "count" }, `${t.count}/${view.n}`) : null,
       el("button", {
         type: "button", title: removed ? "Keep" : view.n > 1 ? "Remove from all selected" : "Remove",
@@ -546,7 +554,8 @@ function chipsFor(kind, view, plan) {
   for (const a of plan.add.filter((a) => a.kind === kind)) {
     chips.push(el("span", {
         class: "chip added" + (a.match_id ? "" : " new"),
-        title: a.match_id ? (view.n > 1 ? "Will be added to every selected image" : "Will be added") : `Will be created in Stash as a new ${kind}`,
+        ...hoverAttrs(kind, a.match_id, a.alias || "", a.name,
+          [a.match_id ? (view.n > 1 ? "Will be added to every selected image" : "Will be added") : `Will be created in Stash as a new ${kind}`]),
       }, a.name,
       el("button", { type: "button", title: "Don't add", onclick: () => unAdd(a) }, "×")));
   }
@@ -626,6 +635,92 @@ function autocomplete() {
   }, 200);
 }
 
+// ---------------------------------------------------------------- hover cards
+// Elements with data-hover show a card with the Stash (or Danbooru wiki) description.
+function hoverAttrs(kind, id, booru, name, meta = []) {
+  return {
+    "data-hover": true, "data-kind": kind, "data-id": id || "", "data-booru": booru || "",
+    "data-name": name, "data-meta": meta.filter(Boolean).join("\n"),
+  };
+}
+
+const infoCache = new Map();
+let hoverTarget = null, hoverTimer = 0;
+
+function infoFor(d) {
+  const key = `${d.kind}:${d.id}:${d.booru || d.name}`;
+  if (!infoCache.has(key)) {
+    const params = new URLSearchParams({ kind: d.kind, id: d.id, booru: d.booru, name: d.name });
+    const p = api("/api/info?" + params).catch((e) => { infoCache.delete(key); throw e; });
+    infoCache.set(key, p);
+  }
+  return infoCache.get(key);
+}
+
+function hideCard() {
+  clearTimeout(hoverTimer);
+  hoverTarget = null;
+  $("hovercard").hidden = true;
+}
+
+function placeCard(target) {
+  const card = $("hovercard");
+  const r = target.getBoundingClientRect();
+  const w = card.offsetWidth, h = card.offsetHeight;
+  let left = r.left - w - 12;                       // the tag panel is on the right: prefer the left side
+  if (left < 8) left = Math.min(r.right + 12, innerWidth - w - 8);
+  const top = Math.max(8, Math.min(r.top, innerHeight - h - 8));
+  card.style.left = `${left}px`;
+  card.style.top = `${top}px`;
+}
+
+function renderCard(target, d, info, error) {
+  const card = $("hovercard");
+  const metaLines = d.meta ? d.meta.split("\n") : [];
+  let body;
+  if (error) body = el("p", { class: "hc-desc muted" }, "Couldn't load details: " + error);
+  else if (!info) body = el("p", { class: "hc-desc muted" }, el("span", { class: "spinner" }), " Loading…");
+  else body = [
+    info.image ? el("img", { class: "hc-img", src: info.image, alt: "", onload: () => hoverTarget === target && placeCard(target) }) : null,
+    info.description
+      ? el("p", { class: "hc-desc" }, info.description)
+      : el("p", { class: "hc-desc muted" }, state.settings.danbooru_descriptions
+          ? "No description in Stash or on the Danbooru wiki."
+          : "No description in Stash."),
+    info.source ? el("div", { class: "hc-source" }, info.source === "stash" ? "Description from Stash" : "Description from the Danbooru wiki") : null,
+    info.aliases?.length ? el("div", { class: "hc-meta" }, "Aliases: " + info.aliases.slice(0, 8).join(", ") + (info.aliases.length > 8 ? "…" : "")) : null,
+  ];
+  // replaceChildren() would stringify arrays and nulls, so flatten and drop empties first.
+  card.replaceChildren(...[
+    el("div", { class: "hc-head" }, el("strong", {}, info?.name || d.name), el("span", { class: "tagkind " + (d.kind === "performer" ? "performer" : "") }, d.kind)),
+    body,
+    metaLines.length ? el("div", { class: "hc-meta" }, metaLines.map((l) => el("div", {}, l))) : null,
+  ].flat().filter(Boolean));
+  card.hidden = false;
+  placeCard(target);
+}
+
+function showCard(target) {
+  const d = { ...target.dataset };
+  renderCard(target, d, null);
+  infoFor(d).then(
+    (info) => { if (hoverTarget === target) renderCard(target, d, info); },
+    (e) => { if (hoverTarget === target) renderCard(target, d, null, e.message); },
+  );
+}
+
+function wireHoverCards() {
+  document.addEventListener("mouseover", (e) => {
+    const t = e.target.closest?.("[data-hover]") || null;
+    if (t === hoverTarget) return;
+    hideCard();
+    if (!t) return;
+    hoverTarget = t;
+    hoverTimer = setTimeout(() => hoverTarget === t && showCard(t), 350);
+  });
+  for (const ev of ["mousedown", "keydown", "wheel"]) document.addEventListener(ev, hideCard, { passive: true, capture: true });
+}
+
 // ---------------------------------------------------------------- save / navigation
 async function save() {
   if (!state.work || $("save").disabled) return;
@@ -697,6 +792,7 @@ function prev() {
 
 // ---------------------------------------------------------------- wiring
 function wire() {
+  wireHoverCards();
   let raf = 0;
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layoutTiles); }).observe($("tiles"));
   $("open-settings").onclick = openSettings;
