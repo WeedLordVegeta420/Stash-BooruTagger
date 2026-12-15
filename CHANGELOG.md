@@ -102,9 +102,10 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
 - Dependencies are capped below their next major versions.
 - An app icon (a blue tag with a #): the favicon and header logo on every page, and an icon for
   iPhone and iPad home-screen bookmarks.
-- A test suite (pytest) that needs no Stash, models, GPU or network, run with `test.ps1`.
+- A test suite (pytest) that needs no Stash, models, GPU or network, run with `test.ps1`, and on
+  GitHub for every push (Python 3.10 and 3.14, Linux and Windows).
 - MIT license. README with screenshots (taken with `tools/screenshots.mjs`, which blurs images and
-  names), and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
+  names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
 [Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...HEAD

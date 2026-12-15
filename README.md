@@ -1,5 +1,7 @@
 # <img src="static/favicon.svg" alt="" width="36" height="36" align="top"> Stash BooruTagger
 
+[![Tests](https://github.com/WeedLordVegeta420/Stash-BooruTagger/actions/workflows/tests.yml/badge.svg)](https://github.com/WeedLordVegeta420/Stash-BooruTagger/actions/workflows/tests.yml)
+
 A locally hosted web app that uses an AI tagger to suggest Danbooru-style tags for [Stash](https://stashapp.cc) images.
 Supports manual workflows and automated batch jobs with options for reviewing tags before they are applied.
 
@@ -259,6 +261,47 @@ each holds up, with example images. For each:
 Tick several to create or hide them at once; ticks are kept across pages. When the list becomes
 empty, the page offers to re-check the waiting images, so the ones you unblocked get tagged.
 
+## Troubleshooting
+
+The status next to the title shows *Not connected* when the app can't reach Stash; hover over it to
+see why.
+
+**"Cannot reach Stash at …"**: check the Stash URL in Settings (including the port), and that
+Stash is running. In Docker, `localhost` is the container itself: set `STASH_URL` as described in
+[Docker](#docker), and use `http://host.docker.internal:9999` for a Stash that runs on the same
+computer outside Docker.
+
+**"Stash rejected the request: check the API key."**: Stash has a login, and the key is missing or
+wrong. Copy it from *Settings → Security* in Stash into the app's Settings (or `STASH_API_KEY`).
+
+**PowerShell won't run `run.ps1`**: run `powershell -ExecutionPolicy Bypass -File run.ps1`.
+
+**"Only one usage of each socket address" / "address already in use"**: another program uses port
+7860. Start the app on another port, e.g. `.\run.ps1 -Port 7861` (in Docker, change the first
+number in `ports`).
+
+**Tagging fails while the model downloads**: the first use of each model downloads it from Hugging
+Face (~380 MB for the default). Check your internet connection and try again; a finished download
+is kept in `models/`.
+
+**The suggestions say "CPU" although you have an NVIDIA GPU**: run `.\run.ps1 -Gpu` once to install
+the GPU build (in Docker, add `docker-compose.gpu.yml`). If it still says CPU, update the NVIDIA
+driver; the app falls back to the CPU when the GPU can't be used.
+
+**"This clip has no thumbnail and ffmpeg was not found"**: install ffmpeg and add it to `PATH`, or
+let Stash generate thumbnails for its clips. The Docker images include ffmpeg.
+
+**The image list is slow**: Stash takes a few seconds to list a very large library. The images show
+before the total is counted, and the next page loads in the background. Narrowing the list with a
+search or folder (📁) makes it faster.
+
+**No series suggestions or tag descriptions**: they come from Danbooru. When Danbooru is unreachable
+or rate-limiting, saved answers are used and new lookups wait; tagging still works without them.
+
+**A batch job is paused**: jobs come back paused after a restart, and pause themselves when Stash
+refuses 10 writes in a row. Click **Resume**; after a Stash problem, fix it first and click **Retry
+failed** for the images that failed.
+
 ## Your data and privacy
 
 Your images never leave your computer: they're read from Stash and tagged locally. The app only
@@ -344,6 +387,9 @@ The suite needs no Stash, model download, GPU or network: each test gets its own
 and config in a temporary folder, Danbooru answers are stubbed, and `tests/conftest.py` provides an
 in-memory Stash (the real `StashClient` code runs against it) and a fake model. Batch jobs are run
 end to end (write, undo, retry, pause, review queue) synchronously.
+
+GitHub runs the suite on every push and pull request: Python 3.10 and 3.14 on Linux, and 3.14 on
+Windows (`.github/workflows/tests.yml`).
 
 
 ### Screenshots
