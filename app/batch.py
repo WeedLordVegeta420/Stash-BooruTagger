@@ -178,6 +178,7 @@ def _job_dict(row) -> dict:
     frozen = json.loads(d.pop("rules_json"))
     d["rules"] = frozen["rules"]
     d["stats"] = json.loads(d.pop("stats_json") or "{}")
+    d["recheck"] = json.loads(d.pop("recheck_json") or "null")
     limits = [x for x in (d["max_images"], d["total_estimate"]) if x is not None]
     target = d["target"] = min(limits) if limits else None
     d["rate"] = d["processed"] / d["run_seconds"] if d["run_seconds"] > 0 else None
@@ -272,6 +273,7 @@ def mark_reviewed(image_ids: list[str]) -> int:
 
 
 TERMINAL = ("done", "cancelled", "paused", "failed")
+RECHECKABLE = ("done", "cancelled", "paused")
 
 
 def set_status(job_id: int, action: str, delete_created: bool = False) -> dict:
@@ -290,10 +292,17 @@ def set_status(job_id: int, action: str, delete_created: bool = False) -> dict:
     elif action == "cancel" and st in ("running", "pending", "paused"):
         if st == "running":
             runner.request("cancel")
+        elif job["recheck"]:  # cancelling a re-check gives the job back as it was
+            _update(job_id, status=job["recheck"]["return"], recheck_json=None)
         else:
             _update(job_id, status="cancelled")
-    elif action == "retry" and st in ("done", "cancelled", "paused") and job["failed"]:
+    elif action == "retry" and st in ("done", "cancelled", "paused") and job["failed"] and not job["recheck"]:
         _update(job_id, status="pending", retry_failed=1)
+        runner.wake()
+    elif action == "recheck" and st in RECHECKABLE and job["waiting"] and not job["retry_failed"]:
+        _update(job_id, status="pending", recheck_json=json.dumps(job["recheck"] or {
+            "started": time.time(), "return": st, "total": job["waiting"],
+            "counts": {"applied": 0, "queued": 0, "skipped": 0, "failed": 0, "gone": 0}}))
         runner.wake()
     elif action == "undo" and st in TERMINAL and job["mode"] != "dry_run":
         stats = job["stats"]
@@ -302,8 +311,14 @@ def set_status(job_id: int, action: str, delete_created: bool = False) -> dict:
         _update(job_id, status="undo_pending", stats_json=json.dumps(stats))
         runner.wake()
     else:
-        dry = action == "undo" and job["mode"] == "dry_run"
-        raise ValueError("A dry run wrote nothing, so there is nothing to undo" if dry else f"Can't {action} a {st} job")
+        if action == "undo" and job["mode"] == "dry_run":
+            raise ValueError("A dry run wrote nothing, so there is nothing to undo")
+        if action == "recheck" and st in RECHECKABLE:
+            raise ValueError("Finish retrying the failed images first" if job["retry_failed"]
+                             else "No images are waiting for review")
+        if action == "recheck" and st in ("running", "pending"):
+            raise ValueError("Pause the job to re-check its queue")
+        raise ValueError(f"Can't {action} a {st} job")
     return job_row(job_id)
 
 
@@ -345,6 +360,23 @@ def _reason_kind(reason: str) -> str:
     return reason.split(":", 1)[0] if ":" in reason else "Few confident tags"
 
 
+def _recount_queue(ctx: "_Ctx") -> None:
+    """Why queued / most common missing, over the images still waiting (each counted once)."""
+    c = db.conn()
+    waiting = "i.job_id = ? AND i.status = 'queued' AND i.reviewed IS NULL"
+    reasons: Counter = Counter()
+    kinds: dict[str, set] = {}
+    for image_id, reason in c.execute(
+            f"SELECT i.image_id, r.value FROM job_items i, json_each(i.reasons) r WHERE {waiting}", (ctx.job_id,)):
+        kinds.setdefault(image_id, set()).add(_reason_kind(reason))
+    for ks in kinds.values():
+        reasons.update(ks)
+    missing = Counter({f"{kind}:{name}": n for kind, name, n in c.execute(
+        f"""SELECT json_extract(m.value, '$.kind'), json_extract(m.value, '$.name'), COUNT(DISTINCT i.image_id)
+            FROM job_items i, json_each(i.plan, '$.missing') m WHERE {waiting} GROUP BY 1, 2""", (ctx.job_id,))})
+    ctx.reasons, ctx.missing = reasons, missing
+
+
 class WritePaused(Exception):
     """Stash keeps refusing writes: pause the job instead of failing every image."""
 
@@ -358,6 +390,8 @@ class _Ctx:
 
     def __init__(self, row, rules: Rules, s: Settings, client: StashClient, retry: bool):
         self.row, self.rules, self.s, self.client, self.retry = row, rules, s, client, retry
+        # Re-checking the review queue: {"started", "return" (status afterwards), "total", "counts"}.
+        self.recheck: dict | None = json.loads(row["recheck_json"]) if row["recheck_json"] else None
         self.job_id = row["id"]
         self.dry = row["mode"] == "dry_run"
         stats = json.loads(row["stats_json"] or "{}")
@@ -472,15 +506,20 @@ class Runner:
         rules = Rules.from_dict(frozen["rules"])
         # Naming/creation settings are frozen with the job; the connection comes from current settings.
         known = {f.name for f in fields(Settings)}
-        s = Settings(**{**asdict(get_settings()),
-                        **{k: v for k, v in frozen["settings"].items() if k in known},
-                        "stash_url": get_settings().stash_url, "stash_api_key": get_settings().stash_api_key})
+        now = get_settings()
+        live = {"stash_url": now.stash_url, "stash_api_key": now.stash_api_key}
+        if row["recheck_json"]:
+            # A re-check finishes the job with its own rules and naming, but what you've hidden
+            # or changed on the Tag accuracy page since must count.
+            live.update(blacklist=now.blacklist, tag_rules=now.tag_rules)
+        s = Settings(**{**asdict(now), **{k: v for k, v in frozen["settings"].items() if k in known}, **live})
         filt = json.loads(row["filter_json"])
         client = StashClient(s)
         ctx = _Ctx(row, rules, s, client, retry=bool(row["retry_failed"]))
         self._begin(job_id, ctx.counts["processed"])
         _update(job_id, status="running", error=None)
-        what = "Retrying failed images" if ctx.retry else "Started"
+        what = ("Re-checking the review queue" if ctx.recheck else
+                "Retrying failed images" if ctx.retry else "Started")
         self._say(f"{what}: job #{job_id} ({row['mode'].replace('_', ' ')}, model {row['model']})")
 
         self._set_phase("loading model")
@@ -492,14 +531,41 @@ class Runner:
         pages: deque[_Page] = deque()
         listed_cursor, listed_count, exhausted = ctx.cursor, ctx.counts["processed"], False
         retry_ids: list[str] = []
+        recheck_after = 0  # last image id listed for the re-check
         if ctx.retry:
             retry_ids = [r["image_id"] for r in db.conn().execute(
                 "SELECT image_id FROM job_items WHERE job_id = ? AND status = 'failed' ORDER BY CAST(image_id AS INTEGER)",
                 (job_id,))]
 
         def list_next() -> None:
-            nonlocal listed_cursor, listed_count, exhausted
+            nonlocal listed_cursor, listed_count, exhausted, recheck_after
             if exhausted:
+                return
+            if ctx.recheck:
+                # Images still waiting that this re-check hasn't done yet (processed_at is reset when an
+                # image is re-checked, so after a restart it carries on where it stopped).
+                ids = [r[0] for r in db.conn().execute(
+                    """SELECT image_id FROM job_items WHERE job_id = ? AND status = 'queued' AND reviewed IS NULL
+                       AND processed_at < ? AND CAST(image_id AS INTEGER) > ?
+                       ORDER BY CAST(image_id AS INTEGER) LIMIT ?""",
+                    (job_id, ctx.recheck["started"], recheck_after, PAGE_SIZE))]
+                if not ids:
+                    exhausted = True
+                    return
+                recheck_after = int(ids[-1])
+                try:
+                    images = client.get_images(ids)
+                except StashError as e:
+                    raise WritePaused(f"Couldn't read images from Stash: {e}. Resume to carry on with the re-check.")
+                found = {img["id"] for img in images}
+                gone = [{"image_id": i, "status": "skipped", "gone": True, "error": "No longer in Stash"}
+                        for i in ids if i not in found]
+                if gone:
+                    self._commit(ctx, gone, None)
+                if images:
+                    pages.append(self._submit(images, row["model"], client, tagger, pool))
+                else:
+                    list_next()
                 return
             if ctx.retry:
                 chunk, retry_ids[:] = retry_ids[:PAGE_SIZE], retry_ids[PAGE_SIZE:]
@@ -541,6 +607,13 @@ class Runner:
                 if req:
                     if pending_write:
                         pending_write.result()
+                    if ctx.recheck:
+                        # Paused: Resume carries on with the re-check. Cancelled: the job goes back as it was.
+                        if req == "pause":
+                            self._end_recheck(ctx, "paused", finished=False, keep=True)
+                        else:
+                            self._end_recheck(ctx, ctx.recheck["return"], finished=False)
+                        return
                     _update(job_id, status="paused" if req == "pause" else "cancelled",
                             **({"retry_failed": 0} if ctx.retry and req == "cancel" else {}))
                     self._say("Paused" if req == "pause" else "Cancelled")
@@ -553,7 +626,9 @@ class Runner:
                 pending_write = writer.submit(self._write_and_commit, ctx, page, results, timing)
             if pending_write:
                 pending_write.result()
-            if ctx.retry:
+            if ctx.recheck:
+                self._end_recheck(ctx, ctx.recheck["return"], finished=True)
+            elif ctx.retry:
                 finished = ctx.stats.get("finished")
                 _update(job_id, status="done" if finished else "paused", retry_failed=0)
                 self._say(f"Retry finished; {ctx.counts['failed']} still failed")
@@ -562,6 +637,13 @@ class Runner:
                 _update(job_id, status="done", stats_json=ctx.stats_json())
                 self._say(f"Finished: {ctx.counts['processed']} images")
         except WritePaused as e:
+            if pending_write:
+                try:
+                    pending_write.result()
+                except WritePaused:
+                    pass
+            if ctx.recheck:
+                self._end_recheck(ctx, "paused", finished=False, keep=True)
             _update(job_id, status="paused", error=str(e))
             self._say(f"Paused: {e}")
         finally:
@@ -671,7 +753,7 @@ class Runner:
         # 1. Work out each image's additions; tags/performers are looked up or created one at a time.
         todo = []
         for r in results:
-            if r["status"] not in ("applied", "skipped"):
+            if r["status"] not in ("applied", "skipped") or r.get("gone"):
                 continue
             plan, img = r["plan"], images[r["image_id"]]
             if r["status"] == "skipped":
@@ -736,10 +818,15 @@ class Runner:
         """Record a page's results and the job's progress in one transaction."""
         c = db.conn()
         prev = {}
-        if ctx.retry:
-            prev = {r["image_id"]: r["status"] for r in c.execute(
-                f"SELECT image_id, status FROM job_items WHERE job_id = ? AND image_id IN ({','.join('?' * len(results))})",
-                (ctx.job_id, *[r["image_id"] for r in results]))}
+        if ctx.retry or ctx.recheck:
+            rows = c.execute(
+                f"SELECT image_id, status, reviewed FROM job_items WHERE job_id = ? AND image_id IN ({','.join('?' * len(results))})",
+                (ctx.job_id, *[r["image_id"] for r in results])).fetchall()
+            prev = {r["image_id"]: r["status"] for r in rows}
+            if ctx.recheck:
+                # Saved in the tagger while this page was being re-checked: that review stands.
+                done = {r["image_id"] for r in rows if r["reviewed"] is not None}
+                results = [r for r in results if r["image_id"] not in done]
         c.execute("BEGIN")
         try:
             c.executemany(
@@ -760,6 +847,9 @@ class Runner:
                 if r["status"] == "applied":
                     for t in plan.get("tags", []) + plan.get("new_tags", []):
                         ctx.top[t["name"]] += 1
+                if ctx.recheck:
+                    ctx.recheck["counts"]["gone" if r.get("gone") else r["status"]] += 1
+                    continue  # the queue's reasons are recounted when the re-check ends
                 if r["status"] == "queued":
                     ctx.reasons.update({_reason_kind(x) for x in r["reasons"]})
                     ctx.missing.update(f'{m["kind"]}:{m["name"]}' for m in plan.get("missing", []))
@@ -772,7 +862,7 @@ class Runner:
                         f"""UPDATE job_items SET reviewed = ? WHERE status = 'queued' AND reviewed IS NULL
                             AND job_id != ? AND image_id IN ({','.join('?' * len(chunk))})""",
                         (time.time(), ctx.job_id, *chunk))
-            if page is not None and not ctx.retry:
+            if page is not None and not ctx.retry and not ctx.recheck:
                 ctx.cursor = int(page.images[-1]["id"])
             now = time.time()
             with self._lock:
@@ -780,9 +870,11 @@ class Runner:
             ctx.run_seconds += now - last
             c.execute(
                 """UPDATE jobs SET cursor_last_id = ?, processed = ?, applied = ?, queued = ?, skipped = ?,
-                   failed = ?, run_seconds = ?, stats_json = ?, updated = ? WHERE id = ?""",
+                   failed = ?, run_seconds = ?, stats_json = ?, updated = ?,
+                   recheck_json = COALESCE(?, recheck_json) WHERE id = ?""",
                 (ctx.cursor, ctx.counts["processed"], ctx.counts["applied"], ctx.counts["queued"],
-                 ctx.counts["skipped"], ctx.counts["failed"], ctx.run_seconds, ctx.stats_json(), now, ctx.job_id))
+                 ctx.counts["skipped"], ctx.counts["failed"], ctx.run_seconds, ctx.stats_json(), now,
+                 json.dumps(ctx.recheck) if ctx.recheck else None, ctx.job_id))
             c.execute("COMMIT")
         except BaseException:
             c.execute("ROLLBACK")
@@ -796,10 +888,25 @@ class Runner:
             self._say(f"Danbooru rate limit: series lookups paused for {danbooru.rate_limited_for():.0f}s "
                       "(images in the meantime get no series suggestions)")
         tally = Counter(r["status"] for r in results)
-        label = "to #" + page.images[-1]["id"] if not ctx.retry else "retried"
+        label = "re-checked" if ctx.recheck else "retried" if ctx.retry else "to #" + page.images[-1]["id"]
         self._say(f"{len(results)} images {label}: "
                   + ", ".join(f"{tally[k]} {k}" for k in ("applied", "queued", "skipped", "failed") if tally[k])
                   + (f" · {timing}" if timing else ""))
+
+    # ---- re-check ----------------------------------------------------------------
+    def _end_recheck(self, ctx: _Ctx, status: str, finished: bool, keep: bool = False) -> None:
+        """Recount why the remaining images wait, record the outcome and give the job its status
+        back. keep: the re-check was paused, and Resume carries on with it."""
+        _recount_queue(ctx)
+        counts = ctx.recheck["counts"]
+        summary = {**counts, "at": time.time(), "finished": finished}
+        ctx.stats["last_recheck"] = summary
+        _update(ctx.job_id, status=status, stats_json=ctx.stats_json(),
+                recheck_json=json.dumps(ctx.recheck) if keep else None)
+        word = "Re-check finished" if finished else "Re-check paused" if keep else "Re-check cancelled"
+        self._say(f"{word}: {counts['applied']} {'would be ' if ctx.dry else ''}applied, "
+                  f"{counts['skipped']} with nothing to add, {counts['queued']} still waiting, "
+                  f"{counts['gone']} no longer in Stash, {counts['failed']} failed")
 
     # ---- undo --------------------------------------------------------------------
     def _undo(self, job_id: int):

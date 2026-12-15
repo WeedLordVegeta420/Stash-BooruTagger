@@ -513,7 +513,7 @@ def job(job_id: int):
 
 @app.post("/api/jobs/{job_id}/{action}")
 def job_action(job_id: int, action: str, delete_created: bool = False):
-    if action not in ("pause", "resume", "cancel", "retry", "undo"):
+    if action not in ("pause", "resume", "cancel", "retry", "undo", "recheck"):
         raise HTTPException(404, "Unknown action")
     try:
         return batch.set_status(job_id, action, delete_created)

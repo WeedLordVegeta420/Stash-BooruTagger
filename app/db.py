@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     failed         INTEGER NOT NULL DEFAULT 0,
     run_seconds    REAL NOT NULL DEFAULT 0,      -- time spent running (excludes pauses)
     stats_json     TEXT,                         -- top tags, created tags/performers, undo info…
-    retry_failed   INTEGER NOT NULL DEFAULT 0    -- next run re-processes the failed images
+    retry_failed   INTEGER NOT NULL DEFAULT 0,   -- next run re-processes the failed images
+    recheck_json   TEXT                          -- re-check of the review queue in progress (see batch.py)
 );
 
 CREATE TABLE IF NOT EXISTS job_items (
@@ -149,7 +150,7 @@ def _migrate(c: sqlite3.Connection) -> None:
         "jobs": {"processed": "INTEGER NOT NULL DEFAULT 0", "applied": "INTEGER NOT NULL DEFAULT 0",
                  "queued": "INTEGER NOT NULL DEFAULT 0", "skipped": "INTEGER NOT NULL DEFAULT 0",
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
-                 "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0"},
+                 "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT"},
         "job_items": {"plan": "TEXT", "reviewed": "REAL"},
     }
     for table, cols in wanted.items():

@@ -56,6 +56,9 @@ const filterLabel = (f) => FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}�
 const isDry = (job) => job.mode === "dry_run";
 const MODE_LABELS = { dry_run: "dry run", auto_review: "auto-apply + review", auto_only: "auto-apply only" };
 const STATUS_TEXT = { undo_pending: "undo queued", undoing: "undoing" };
+const RECHECK_TEXT = { pending: "re-check queued", running: "re-checking", paused: "re-check paused" };
+const statusText = (j) => (j.recheck && RECHECK_TEXT[j.status]) || STATUS_TEXT[j.status] || j.status;
+const RECHECKABLE = new Set(["done", "cancelled", "paused"]);
 const STATUS_LABELS = (job) => isDry(job)
   ? { applied: "Would auto-apply", queued: "Would queue for review", skipped: "Nothing to add", failed: "Failed" }
   : { applied: "Auto-applied", queued: "Queued for review", skipped: "Nothing to add", failed: "Failed", undone: "Undone" };
@@ -174,12 +177,12 @@ async function loadJobs() {
   $("jobs").replaceChildren(...state.jobs.map((j) => el("li", {
       class: "job-row" + (j.id === state.selected ? " active" : ""), onclick: () => selectJob(j.id),
     },
-    el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, STATUS_TEXT[j.status] || j.status),
+    el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
       el("span", { class: "muted small" }, MODE_LABELS[j.mode])),
     el("div", { class: "muted small" }, `${filterLabel(j.filter)} · ${fmt(j.processed)} / ${fmt(j.target)}`))));
   if (!state.jobs.length) $("jobs").append(el("li", { class: "muted small" }, "No jobs yet."));
   const active = state.jobs.find((j) => ACTIVE.has(j.status));
-  $("jobs-hint").textContent = `${state.jobs.length}` + (active ? ` · #${active.id} ${STATUS_TEXT[active.status] || active.status}` : "");
+  $("jobs-hint").textContent = `${state.jobs.length}` + (active ? ` · #${active.id} ${statusText(active)}` : "");
 }
 
 // ---------------------------------------------------------------- job view
@@ -208,6 +211,12 @@ async function action(what) {
     const nCreated = Object.keys(created.tags || {}).length + Object.keys(created.performers || {}).length;
     if (!confirm(`Remove every tag and performer job #${j.id} added, from ${fmt(j.applied + j.skipped)} images? Tags that were already on an image before the job are kept.`)) return;
     if (nCreated && confirm(`The job created ${nCreated} tags/performers. Also delete the ones nothing else uses any more?\n\nOK = delete unused ones, Cancel = keep them.`)) query = "?delete_created=true";
+  }
+  if (what === "recheck") {
+    const j = state.job;
+    const write = isDry(j) ? "Nothing is written: images that now pass become “would auto-apply”."
+      : "Images that now pass are written to Stash like the rest of the job (Undo job removes them too).";
+    if (!confirm(`Re-check the ${fmt(j.waiting)} images waiting for review against Stash as it is now (tags and aliases you've added, Never suggest, Tag accuracy rules), with this job's rules?\n\n${write} The others stay queued with up-to-date reasons.`)) return;
   }
   try {
     await api(`/api/jobs/${state.selected}/${what}${query}`, { method: "POST" });
@@ -243,7 +252,9 @@ function renderJob() {
   if (j.status === "running" || j.status === "pending") buttons.push(el("button", { type: "button", onclick: () => action("pause") }, "Pause"));
   if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
   if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
-  if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
+  if (j.waiting && RECHECKABLE.has(j.status) && !j.recheck && !j.retry_failed) buttons.push(el("button", { type: "button", title: "Run this job's rules again on the images waiting for review, against Stash as it is now", onclick: () => action("recheck") }, "Re-check queue"));
+  else if (j.waiting && ["running", "pending"].includes(j.status) && !j.recheck) buttons.push(el("button", { type: "button", disabled: true, title: "Pause the job to re-check its queue" }, "Re-check queue"));
+  if (["done", "cancelled", "paused"].includes(j.status) && j.failed && !j.recheck) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
   if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", title: "Copy this job's settings into the New job form to adjust and start", onclick: () => runAgain(j) }, "Run again…"));
   if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", class: "danger", title: "Remove this job and its results from the app (nothing in Stash changes)", onclick: () => deleteJob(j) }, "Delete"));
   if (j.waiting && j.status !== "undone") buttons.unshift(el("a", { class: "button primary", href: `/?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)} waiting`));
@@ -264,7 +275,7 @@ function renderJob() {
   setChildren($("job-view"),
     el("div", { class: "card job-head" },
       el("div", { class: "row" },
-        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, STATUS_TEXT[j.status] || j.status),
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
         j.phase ? el("span", { class: "muted small" }, j.phase) : null,
         el("div", { class: "spacer" }), ...buttons),
       el("div", { class: "muted small" },
@@ -272,6 +283,9 @@ function renderJob() {
       el("div", { class: "muted small" }, "Rules: " + ruleText),
       j.error ? el("div", { class: "err-text" }, j.error) : null,
       j.stats?.undo ? el("div", { class: "muted" }, undoText(j.stats.undo)) : null,
+      j.recheck ? el("div", {}, recheckText(j, j.recheck.counts, `Re-check${j.status === "paused" ? " paused" : ""}: `)) : null,
+      !j.recheck && j.stats?.last_recheck ? el("div", { class: "muted" }, recheckText(j, j.stats.last_recheck,
+        `Last re-check (${new Date(j.stats.last_recheck.at * 1000).toLocaleString()}${j.stats.last_recheck.finished ? "" : ", stopped early"}): `)) : null,
       el("div", { class: "progress" }, el("span", { style: `width:${progress * 100}%` })),
       el("div", { class: "row small" },
         el("span", {}, `${fmt(j.processed)} of ${fmt(target)} images (${pct(j.processed, target)})`),
@@ -321,6 +335,19 @@ async function deleteJob(j) {
   await loadJobs();
   if (state.jobs.length) selectJob(state.jobs[0].id);
   else setChildren($("job-view"), el("div", { class: "empty" }, "No jobs yet. Start one on the left."));
+}
+
+function recheckText(j, c, prefix) {
+  const done = c.applied + c.skipped + c.queued + c.gone + c.failed;
+  const parts = [
+    `${fmt(c.applied)} ${isDry(j) ? "would be auto-applied" : "auto-applied"}`,
+    c.skipped ? `${fmt(c.skipped)} with nothing to add` : null,
+    `${fmt(c.queued)} still waiting`,
+    c.gone ? `${fmt(c.gone)} no longer in Stash` : null,
+    c.failed ? `${fmt(c.failed)} failed` : null,
+  ].filter(Boolean).join(" · ");
+  const of = j.recheck ? ` (${fmt(done)} of ${fmt(j.recheck.total)} images)` : "";
+  return prefix + parts + of;
 }
 
 function undoText(u) {

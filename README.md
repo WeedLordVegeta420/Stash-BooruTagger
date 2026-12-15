@@ -82,6 +82,15 @@ images leave the filter.
   image are kept) and can also delete the tags/performers it created if nothing uses them any more.
 - **Retry failed** re-processes a job's failed images. If Stash refuses 10 writes in a row the job
   pauses (the rest of that page is marked failed): fix Stash, Retry failed, then Resume.
+- **Re-check queue** runs the job's rules again on the images still waiting for review, against Stash
+  as it is now: tags, aliases and performers you've added since, plus your current *Never suggest*
+  list and Tag accuracy rules (the job's thresholds and naming stay as they were). Images that now
+  pass are written like the rest of the job (and Undo job covers them); the others stay queued with
+  up-to-date reasons, and the job's "why queued" / "missing" lists are recounted over what's still
+  waiting. Saved predictions are reused; a file changed since the job is tagged again, and an image
+  deleted from Stash leaves the queue. Available on done, paused or cancelled jobs (pause a running
+  job first). It can be paused, resumed (also after a restart) or cancelled, which returns the job
+  to the status it had.
 - **Rules** (frozen with the job): existing tags are applied at ≥ 0.85, existing performers and their
   series at ≥ 0.95, missing tags/performers are created at ≥ the auto-create threshold (default never).
   An image is queued for review when a confident tag (≥ its auto threshold) or a likely performer
@@ -123,7 +132,7 @@ entries stay selected across pages, so you can select several to create or hide 
 Building the list means reading every waiting image's plan, so the server keeps it for up to a
 minute: a running job's new pages or your reviews refresh it once it's 15 seconds old, deleting or
 undoing a job refreshes it at once, and create / alias / hide always show immediately. Changes apply to later jobs and to the tagger's
-suggestions; the reasons already recorded for queued images don't change.
+suggestions; images already queued are updated when you **Re-check queue** on their job.
 
 ### Tag accuracy (learning from your reviews)
 
