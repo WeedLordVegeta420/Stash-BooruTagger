@@ -38,7 +38,13 @@ yet, ranked by how many waiting images each holds up, ready to create, alias, or
 
 ## Quick start (Windows)
 
+Get the app with git rather than *Code → Download ZIP*: a clone updates with one `git pull`, and
+you can always see or undo what changed. Install [Git for Windows](https://git-scm.com/download/win)
+if you don't have it, then:
+
 ```powershell
+git clone https://github.com/WeedLordVegeta420/Stash-BooruTagger.git
+cd Stash-BooruTagger
 .\run.ps1                # optional: -Port 8080
 .\run.ps1 -Gpu           # NVIDIA GPU build (requirements-gpu.txt); -Cpu switches back
 ```
@@ -53,6 +59,11 @@ If PowerShell blocks scripts, run `powershell -ExecutionPolicy Bypass -File run.
 Then open <http://127.0.0.1:7860>. The first run creates `.venv`, installs dependencies,
 and the first tagging downloads the model (~380 MB for the default) into `models/`.
 
+**Updating:** stop the app (`Ctrl+C`), then run `.\run.ps1 -Update` (with your usual options, e.g.
+`-Port`). It updates a git clone with `git pull` (or, for a copy downloaded as a ZIP, unpacks the
+latest release over it), then starts the app. Your settings, database and models are kept, the
+database updates itself, and new or changed dependencies are installed on the way.
+
 Manual setup on any OS:
 
 ```sh
@@ -61,11 +72,18 @@ python -m venv .venv
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 7860
 ```
 
+Clone the repository first, as above. To update a manual setup: `git pull`, then run the
+`pip install` line again.
+
 ## Docker
 
 Docker runs the app with everything it needs (Python, ffmpeg, the model runtime) on Windows, macOS
 or Linux, NAS systems and Unraid included. You need Docker Desktop (Windows, macOS) or Docker
 Engine with the compose plugin (Linux).
+
+You only need [`docker-compose.yml`](docker-compose.yml) (plus
+[`docker-compose.gpu.yml`](docker-compose.gpu.yml) for an NVIDIA GPU): download them into a folder,
+or clone this repository. They use the ready-made images published with each release.
 
 **1. Point it at Stash.** Edit `STASH_URL` in `docker-compose.yml`: it's the address the app reaches
 Stash at *from inside its container*, which isn't `localhost`:
@@ -84,16 +102,16 @@ if Stash has a login (or enter the key in the app's Settings instead).
 **2. Start it:**
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
 
-and open <http://127.0.0.1:7860>. The first build takes a few minutes; the first tagging downloads
-the model (~380 MB). `docker compose logs -f` shows the app's output; `docker compose down` stops it.
+and open <http://127.0.0.1:7860>. The first start downloads the image (~800 MB); the first tagging
+downloads the model (~380 MB). `docker compose logs -f` shows the app's output; `docker compose down` stops it.
 
 **NVIDIA GPU:** add the GPU file (a ~3 GB image, with its own CUDA libraries):
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 ```
 
 It needs the NVIDIA driver on the host, plus the
@@ -134,11 +152,20 @@ the container stopped: `docker cp config.json boorutagger:/data/` and
 `docker cp data/boorutagger.db boorutagger:/data/`). If the copied `config.json` has a Stash URL of
 `localhost`, `STASH_URL` in the compose file takes over from it.
 
-**Updating:** `git pull`, then `docker compose up -d --build` (add the GPU file if you use it). The
-volumes are kept and the database updates itself. Released versions are also published as ready-made
-images, `ghcr.io/weedlordvegeta420/stash-boorutagger:latest` (CPU) and `:latest-gpu`: to use one
-without building, replace `build: .` in `docker-compose.yml` with
-`image: ghcr.io/weedlordvegeta420/stash-boorutagger:latest`.
+**Updating:**
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+(with `-f docker-compose.yml -f docker-compose.gpu.yml` after `docker compose` for the GPU image).
+The volumes are kept and the database updates itself. To stay on one version, use a version tag
+such as `:0.1.0` (or `:0.1.0-gpu`) in place of `:latest`.
+
+**Building the image yourself:** in a clone of this repository, swap the `image:` line for the
+`build:` line in `docker-compose.yml` (the GPU file shows its build lines too), then start with
+`docker compose up -d --build`, and again after each `git pull`.
 
 ## Configuration
 

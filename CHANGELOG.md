@@ -7,6 +7,19 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- `run.ps1 -Update` updates the app and starts it: with `git pull` in a git clone, or by unpacking
+  the latest release over a downloaded copy. Settings, the database and models are kept.
+
+### Changed
+
+- `run.ps1` installs the requirements again whenever they change, e.g. after an update (it used to
+  install them only when it first created `.venv`).
+- `docker-compose.yml` and `docker-compose.gpu.yml` use the published images, so Docker users
+  update with `docker compose pull` and don't need to build. Building from the code is still a
+  commented-out option.
+
 ## [0.1.0] - 2026-12-15
 
 First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see the README's

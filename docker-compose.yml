@@ -1,11 +1,14 @@
 # Stash BooruTagger in Docker. From this folder:
-#   docker compose up -d --build        then open http://127.0.0.1:7860
-# NVIDIA GPU: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#   docker compose up -d                then open http://127.0.0.1:7860
+#   docker compose pull && docker compose up -d      update to the latest release
+# NVIDIA GPU: add -f docker-compose.yml -f docker-compose.gpu.yml after "docker compose".
 # See the README's "Docker" section.
 services:
   boorutagger:
-    build: .
-    image: stash-boorutagger:latest
+    # The released image. To build from this folder's code instead, swap the two lines below
+    # (then start with "docker compose up -d --build").
+    image: ghcr.io/weedlordvegeta420/stash-boorutagger:latest
+    # build: .
     container_name: boorutagger
     restart: unless-stopped
     ports:

@@ -1,13 +1,17 @@
 # NVIDIA GPU variant, layered over docker-compose.yml:
-#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml pull     (to update; then up -d)
 # Needs the NVIDIA driver on the host, plus the NVIDIA Container Toolkit on Linux (Docker Desktop
 # on Windows supports it through WSL 2). No CUDA install is needed: the image brings its own.
 services:
   boorutagger:
-    build:
-      args:
-        REQUIREMENTS: requirements-gpu.txt
-    image: stash-boorutagger:gpu
+    # The released GPU image. To build it from this folder's code instead, use these lines in place
+    # of "image:" (and "--build" when starting):
+    # build:
+    #   context: .
+    #   args:
+    #     REQUIREMENTS: requirements-gpu.txt
+    image: ghcr.io/weedlordvegeta420/stash-boorutagger:latest-gpu
     deploy:
       resources:
         reservations:
