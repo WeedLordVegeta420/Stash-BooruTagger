@@ -1,0 +1,3 @@
+# Optional: only needed for the DeepDanbooru model (large download)
+-r requirements.txt
+tensorflow>=2.16

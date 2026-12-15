@@ -1,0 +1,217 @@
+"""Minimal client for the Stash GraphQL API."""
+from __future__ import annotations
+
+import threading
+import time
+
+import httpx
+
+from .config import Settings
+
+
+class StashError(RuntimeError):
+    pass
+
+
+IMAGE_FIELDS = """
+  id
+  title
+  organized
+  paths { thumbnail image }
+  tags { id name }
+  performers { id name disambiguation }
+  visual_files {
+    __typename
+    ... on ImageFile { path width height }
+    ... on VideoFile { path width height }
+  }
+"""
+
+
+class StashClient:
+    def __init__(self, settings: Settings):
+        self.url = settings.stash_url
+        headers = {"Accept": "application/json"}
+        if settings.stash_api_key:
+            headers["ApiKey"] = settings.stash_api_key
+        self.http = httpx.Client(headers=headers, timeout=60, follow_redirects=True)
+        self._tags_lock = threading.Lock()
+        self._tag_index: dict[str, dict] | None = None
+        self._tag_index_time = 0.0
+        self._perf_index: dict[str, list[dict]] | None = None
+        self._perf_index_time = 0.0
+
+    def close(self):
+        self.http.close()
+
+    # ---- low level -------------------------------------------------------
+    def gql(self, query: str, variables: dict | None = None) -> dict:
+        try:
+            r = self.http.post(f"{self.url}/graphql", json={"query": query, "variables": variables or {}})
+        except httpx.HTTPError as e:
+            raise StashError(f"Cannot reach Stash at {self.url}: {e}") from e
+        if r.status_code in (401, 403):
+            raise StashError("Stash rejected the request: check the API key.")
+        if r.status_code >= 400:
+            raise StashError(f"Stash returned HTTP {r.status_code}: {r.text[:300]}")
+        body = r.json()
+        if body.get("errors"):
+            raise StashError("; ".join(e.get("message", str(e)) for e in body["errors"]))
+        return body["data"]
+
+    def fetch_bytes(self, url: str) -> tuple[bytes, str]:
+        """Download an image/thumbnail URL that Stash handed out (needs the API key)."""
+        r = self.http.get(url)
+        if r.status_code >= 400:
+            raise StashError(f"Failed to download {url}: HTTP {r.status_code}")
+        return r.content, r.headers.get("content-type", "application/octet-stream")
+
+    # ---- queries ---------------------------------------------------------
+    def version(self) -> str:
+        return self.gql("{ version { version } }")["version"]["version"]
+
+    def find_images(self, page: int, per_page: int, mode: str, query: str, sort: str, direction: str,
+                    exclude_tag_id: str | None = None) -> dict:
+        image_filter: dict = {}
+        if mode == "untagged":
+            image_filter["tag_count"] = {"value": 0, "modifier": "EQUALS"}
+        elif mode == "unorganized":
+            image_filter["organized"] = False
+        if exclude_tag_id:
+            image_filter["tags"] = {"value": [exclude_tag_id], "modifier": "EXCLUDES", "depth": 0}
+        filt = {"page": page, "per_page": per_page, "sort": sort, "direction": direction}
+        if query:
+            filt["q"] = query
+        data = self.gql(
+            f"""query($f: FindFilterType, $i: ImageFilterType) {{
+                  findImages(filter: $f, image_filter: $i) {{ count images {{ {IMAGE_FIELDS} }} }}
+                }}""",
+            {"f": filt, "i": image_filter},
+        )
+        return data["findImages"]
+
+    def get_image(self, image_id: str) -> dict:
+        data = self.gql(
+            f"query($id: ID!) {{ findImage(id: $id) {{ {IMAGE_FIELDS} }} }}", {"id": image_id}
+        )
+        if not data["findImage"]:
+            raise StashError(f"Image {image_id} not found")
+        return data["findImage"]
+
+    # ---- tags ------------------------------------------------------------
+    def tag_index(self, refresh: bool = False) -> dict[str, dict]:
+        """Lower-cased name/alias -> {id, name}. Cached for a few minutes."""
+        with self._tags_lock:
+            if refresh or self._tag_index is None or time.time() - self._tag_index_time > 300:
+                data = self.gql("{ findTags(filter: {per_page: -1}) { tags { id name aliases } } }")
+                index: dict[str, dict] = {}
+                for t in data["findTags"]["tags"]:
+                    entry = {"id": t["id"], "name": t["name"]}
+                    for alias in t.get("aliases") or []:
+                        index.setdefault(alias.strip().lower(), entry)
+                for t in data["findTags"]["tags"]:  # real names win over aliases
+                    index[t["name"].strip().lower()] = {"id": t["id"], "name": t["name"]}
+                self._tag_index = index
+                self._tag_index_time = time.time()
+            return self._tag_index
+
+    def lookup_tag(self, name: str) -> dict | None:
+        index = self.tag_index()
+        key = name.strip().lower()
+        return index.get(key) or index.get(key.replace("_", " ")) or index.get(key.replace(" ", "_"))
+
+    def create_tag(self, name: str) -> dict:
+        data = self.gql(
+            "mutation($n: String!) { tagCreate(input: {name: $n}) { id name } }", {"n": name}
+        )
+        tag = data["tagCreate"]
+        with self._tags_lock:
+            if self._tag_index is not None:
+                self._tag_index[tag["name"].lower()] = tag
+        return tag
+
+    # ---- performers ------------------------------------------------------
+    @staticmethod
+    def _perf_keys(p: dict) -> set[str]:
+        keys = {p["name"].strip().lower()}
+        if p.get("disambiguation"):
+            keys.add(f'{p["name"]} ({p["disambiguation"]})'.strip().lower())
+        for alias in p.get("alias_list") or []:
+            keys.add(alias.strip().lower())
+        return keys
+
+    def performer_index(self, refresh: bool = False) -> dict[str, list[dict]]:
+        """Lower-cased name / alias / "name (disambiguation)" -> performers."""
+        with self._tags_lock:
+            if refresh or self._perf_index is None or time.time() - self._perf_index_time > 300:
+                data = self.gql(
+                    "{ findPerformers(filter: {per_page: -1}) { performers { id name disambiguation alias_list } } }"
+                )
+                index: dict[str, list[dict]] = {}
+                for p in data["findPerformers"]["performers"]:
+                    entry = {"id": p["id"], "name": p["name"], "disambiguation": p.get("disambiguation") or ""}
+                    for key in self._perf_keys(p):
+                        index.setdefault(key, []).append(entry)
+                self._perf_index = index
+                self._perf_index_time = time.time()
+            return self._perf_index
+
+    def lookup_performer(self, name: str, qualifier: str = "", raw: str = "") -> dict | None:
+        """Find a performer for a character. `qualifier` is the series from a booru
+        name such as rem_(re:zero); it is used to choose between same-named performers."""
+        index = self.performer_index()
+        exact = [k for k in (raw, raw.replace("_", " "), f"{name} ({qualifier})" if qualifier else "") if k]
+        for key in exact:
+            hits = index.get(key.strip().lower())
+            if hits:
+                return hits[0]
+        hits = index.get(name.strip().lower()) or []
+        if len(hits) == 1:
+            return hits[0]
+        q = qualifier.lower().replace("_", " ")
+        for h in hits:  # several performers share the name: use the series to pick one
+            d = h["disambiguation"].lower()
+            if q and d and (q in d or d in q):
+                return h
+        return None
+
+    def create_performer(self, name: str, disambiguation: str = "", aliases: list[str] | None = None) -> dict:
+        inp: dict = {"name": name}
+        if disambiguation:
+            inp["disambiguation"] = disambiguation
+        aliases = [a for a in (aliases or []) if a and a.lower() != name.lower()]
+        if aliases:
+            inp["alias_list"] = aliases
+        data = self.gql(
+            "mutation($i: PerformerCreateInput!) { performerCreate(input: $i) { id name disambiguation alias_list } }",
+            {"i": inp},
+        )
+        perf = data["performerCreate"]
+        entry = {"id": perf["id"], "name": perf["name"], "disambiguation": perf.get("disambiguation") or ""}
+        with self._tags_lock:
+            if self._perf_index is not None:
+                for key in self._perf_keys(perf):
+                    self._perf_index.setdefault(key, []).insert(0, entry)
+        return entry
+
+    def search_performers(self, q: str, limit: int) -> list[dict]:
+        seen, out = set(), []
+        for key, perfs in self.performer_index().items():
+            if q in key:
+                for p in perfs:
+                    if p["id"] not in seen:
+                        seen.add(p["id"])
+                        out.append(p)
+        out.sort(key=lambda p: (not p["name"].lower().startswith(q), len(p["name"])))
+        return out[:limit]
+
+    def update_image(self, image_id: str, tag_ids: list[str], performer_ids: list[str],
+                     organized: bool | None) -> dict:
+        inp: dict = {"id": image_id, "tag_ids": tag_ids, "performer_ids": performer_ids}
+        if organized is not None:
+            inp["organized"] = organized
+        data = self.gql(
+            f"mutation($i: ImageUpdateInput!) {{ imageUpdate(input: $i) {{ {IMAGE_FIELDS} }} }}",
+            {"i": inp},
+        )
+        return data["imageUpdate"]

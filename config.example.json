@@ -1,0 +1,17 @@
+{
+  "stash_url": "http://localhost:9999",
+  "stash_api_key": "",
+  "model": "wd-vit-tagger-v3",
+  "threshold": 0.35,
+  "character_threshold": 0.85,
+  "include_characters": true,
+  "create_missing_performers": true,
+  "include_ratings": false,
+  "underscores_to_spaces": true,
+  "title_case": false,
+  "tag_prefix": "",
+  "create_missing_tags": true,
+  "mark_organized": false,
+  "marker_tag": "",
+  "blacklist": []
+}
