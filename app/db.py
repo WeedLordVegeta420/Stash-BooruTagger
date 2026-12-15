@@ -93,6 +93,13 @@ CREATE TABLE IF NOT EXISTS danbooru_wiki (
     url     TEXT,
     fetched REAL NOT NULL
 ) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS detail_skips (   -- Tag details: entries the user chose to leave as they are
+    kind     TEXT NOT NULL,                 -- tag / performer
+    entry_id TEXT NOT NULL,
+    created  REAL NOT NULL,
+    PRIMARY KEY (kind, entry_id)
+) WITHOUT ROWID;
 """
 
 _local = threading.local()
@@ -235,6 +242,19 @@ def get_wiki(tag: str) -> tuple[dict | None, float] | None:
 def put_wiki(tag: str, page: dict | None) -> None:
     conn().execute("INSERT OR REPLACE INTO danbooru_wiki (tag, text, url, fetched) VALUES (?, ?, ?, ?)",
                    (tag, page["text"] if page else None, page["url"] if page else None, time.time()))
+
+
+# ---- Tag details: skipped entries --------------------------------------------------------
+def detail_skips(kind: str) -> set[str]:
+    return {r[0] for r in conn().execute("SELECT entry_id FROM detail_skips WHERE kind = ?", (kind,))}
+
+
+def set_detail_skip(kind: str, entry_id: str, skipped: bool) -> None:
+    if skipped:
+        conn().execute("INSERT OR REPLACE INTO detail_skips (kind, entry_id, created) VALUES (?, ?, ?)",
+                       (kind, entry_id, time.time()))
+    else:
+        conn().execute("DELETE FROM detail_skips WHERE kind = ? AND entry_id = ?", (kind, entry_id))
 
 
 def stats() -> dict:

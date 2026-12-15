@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag details · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="details-page">
+<header>
+  <h1><img class="brand-icon" src="/static/favicon.svg" alt="" width="22" height="22">Stash BooruTagger · Tag details</h1>
+  <span id="summary" class="muted small"></span>
+  <div class="spacer"></div>
+  <button id="autofill" type="button" title="Fill many entries at once, with a preview first">Auto-fill…</button>
+  <a href="/missing" class="button">Missing tags</a>
+  <a href="/batch" class="button">Batch jobs</a>
+  <a href="/" class="button">← Back to tagging</a>
+</header>
+
+<main class="details-layout">
+  <aside class="details-side">
+    <div class="details-filters">
+      <div class="row">
+        <select id="kind" title="What to fill in">
+          <option value="tag">Tags</option>
+          <option value="performer">Performers</option>
+        </select>
+        <select id="missing" title="Show the ones missing…">
+          <option value="either">missing anything</option>
+          <option value="description">missing a description</option>
+          <option value="image">missing an image</option>
+        </select>
+      </div>
+      <input id="filter" type="search" placeholder="Filter by name…">
+      <label class="inline small"><input id="show-skipped" type="checkbox"> <span>Show skipped <span id="skipped-count">(0)</span></span></label>
+    </div>
+    <ul id="list" class="details-list"></ul>
+  </aside>
+
+  <section id="de-editor" class="details-editor">
+    <p class="muted">Loading…</p>
+  </section>
+</main>
+
+<dialog id="autofill-dialog" class="autofill-dialog">
+  <h2>Auto-fill</h2>
+  <p class="muted small">
+    Fills the empty fields of many entries at once, in the order of the list (skipped entries are
+    left out). Existing descriptions and images are never replaced.
+  </p>
+  <label class="inline"><input id="af-text" type="checkbox" checked> Descriptions from the Danbooru wiki
+    <span class="muted small">(about a second each)</span></label>
+  <label class="inline"><input id="af-image" type="checkbox" checked> Images, only where the model is at least
+    <select id="af-score"><option value="0.7">70%</option><option value="0.8" selected>80%</option><option value="0.9">90%</option></select>
+    sure a picture shows it</label>
+  <label class="inline">For <select id="af-scope">
+    <option value="25">the next 25</option>
+    <option value="100">the next 100</option>
+    <option value="all">all</option>
+  </select> <span id="af-count" class="muted small"></span></label>
+  <div id="af-preview" class="af-preview"></div>
+  <div class="row af-buttons">
+    <span id="af-status" class="muted small"></span>
+    <div class="spacer"></div>
+    <button id="af-close" type="button">Close</button>
+    <button id="af-plan" type="button">Preview</button>
+    <button id="af-run" type="button" class="primary" disabled>Fill</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/details.js"></script>
+</body>
+</html>

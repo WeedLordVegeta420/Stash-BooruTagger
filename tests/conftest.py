@@ -8,6 +8,7 @@ caching code is what gets tested.
 from __future__ import annotations
 
 import copy
+import random
 import re
 import threading
 from unittest import mock
@@ -113,7 +114,8 @@ class FakeStash(StashClient):
         if _seed:
             self._changed_outside_the_app()
         tag_id = tag_id or self._id()
-        self.tags[tag_id] = {"id": tag_id, "name": name, "aliases": list(aliases), "parent_ids": [], "description": None}
+        self.tags[tag_id] = {"id": tag_id, "name": name, "aliases": list(aliases), "parent_ids": [], "description": None,
+                             "image": None}
         return tag_id
 
     def add_performer(self, name, disambiguation="", aliases=(), perf_id=None, _seed=True) -> str:
@@ -121,7 +123,7 @@ class FakeStash(StashClient):
             self._changed_outside_the_app()
         perf_id = perf_id or self._id()
         self.performers[perf_id] = {"id": perf_id, "name": name, "disambiguation": disambiguation,
-                                    "alias_list": list(aliases)}
+                                    "alias_list": list(aliases), "details": None, "image": None}
         return perf_id
 
     def add_image(self, image_id, **kw) -> str:
@@ -139,6 +141,14 @@ class FakeStash(StashClient):
         return next((t["id"] for t in self.tags.values() if t["name"].lower() == name.lower()), None)
 
     # -- rendering --
+    def _details(self, kind: str, e: dict) -> dict:
+        """A tag or performer as the Tag details page reads it."""
+        field = "tag_ids" if kind == "tag" else "performer_ids"
+        out = {k: v for k, v in e.items() if k not in ("image", "parent_ids")}
+        out["image_count"] = sum(e["id"] in im[field] for im in self.images.values())
+        out["image_path"] = f"http://stash/{kind}/{e['id']}/image?t=7" + ("" if e["image"] else "&default=true")
+        return out
+
     def _render(self, img: dict) -> dict:
         return {
             "id": img["id"], "title": img["title"], "organized": img["organized"], "rating100": img["rating100"],
@@ -155,12 +165,17 @@ class FakeStash(StashClient):
             out = [im for im in out if len(im["tag_ids"]) == i["tag_count"]["value"]]
         if "organized" in i:
             out = [im for im in out if im["organized"] == i["organized"]]
-        if "tags" in i:
-            out = [im for im in out if not set(i["tags"]["value"]) & set(im["tag_ids"])]
+        for key, field in (("tags", "tag_ids"), ("performers", "performer_ids")):
+            if key in i:
+                wanted = set(i[key]["value"])
+                keep = i[key].get("modifier") == "INCLUDES"  # else EXCLUDES
+                out = [im for im in out if bool(wanted & set(im[field])) == keep]
         if "id" in i:
             out = [im for im in out if int(im["id"]) > i["id"]["value"]]
         if f.get("direction") == "DESC":
             out.reverse()
+        if str(f.get("sort", "")).startswith("random_"):  # Stash's seeded random order
+            random.Random(f["sort"]).shuffle(out)
         return out
 
     # -- GraphQL --
@@ -208,14 +223,42 @@ class FakeStash(StashClient):
                 pid = self.add_performer(inp["name"], inp.get("disambiguation", ""), inp.get("alias_list") or [],
                                          _seed=False)
                 return {"performerCreate": dict(self.performers[pid])}
-            if "tagUpdate" in query:
-                self.calls.append("tagUpdate")
-                self.tags[v["i"]["id"]]["aliases"] = v["i"]["aliases"]
-                return {"tagUpdate": {"id": v["i"]["id"]}}
-            if "performerUpdate" in query:
-                self.calls.append("performerUpdate")
-                self.performers[v["i"]["id"]]["alias_list"] = v["i"]["alias_list"]
-                return {"performerUpdate": {"id": v["i"]["id"]}}
+            if "tagUpdate" in query or "performerUpdate" in query:
+                op = "tagUpdate" if "tagUpdate" in query else "performerUpdate"
+                self.calls.append(op)
+                inp = v["i"]
+                entry = (self.tags if op == "tagUpdate" else self.performers)[inp["id"]]
+                for key in ("aliases", "alias_list", "description", "details", "image"):
+                    if key in inp:
+                        entry[key] = inp[key]
+                return {op: {"id": inp["id"]}}
+            if "tag_filter:" in query or "performer_filter:" in query:  # the Tag details list
+                kind = "tag" if "tag_filter:" in query else "performer"
+                text = "description" if kind == "tag" else "details"
+                f, w = v["f"], v["w"]
+                rows = [self._details(kind, e) for e in (self.tags if kind == "tag" else self.performers).values()]
+                no_text = lambda e: not e[text]  # noqa: E731
+                no_image = lambda e: "default=true" in e["image_path"]  # noqa: E731
+                if "OR" in w:
+                    rows = [e for e in rows if no_text(e) or no_image(e)]
+                elif "is_missing" in w:
+                    rows = [e for e in rows if no_image(e)]
+                else:
+                    rows = [e for e in rows if no_text(e)]
+                if f.get("q"):
+                    rows = [e for e in rows if f["q"].lower() in e["name"].lower()]
+                rows.sort(key=lambda e: -e["image_count"])
+                many, one = ("findTags", "tags") if kind == "tag" else ("findPerformers", "performers")
+                if f["per_page"] >= 0:  # -1: all of them
+                    start = (f["page"] - 1) * f["per_page"]
+                    rows_shown = rows[start:start + f["per_page"]]
+                else:
+                    rows_shown = rows
+                return {many: {"count": len(rows), one: rows_shown}}
+            if ("findTag(" in query or "findPerformer(" in query) and "image_path" in query:
+                kind = "tag" if "findTag(" in query else "performer"
+                e = (self.tags if kind == "tag" else self.performers).get(v["id"])
+                return {"findTag" if kind == "tag" else "findPerformer": self._details(kind, e) if e else None}
             if "tagDestroy" in query:
                 self.calls.append("tagDestroy")
                 self.tags.pop(v["id"], None)

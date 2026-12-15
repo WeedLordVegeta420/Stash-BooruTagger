@@ -288,6 +288,26 @@ each holds up, with example images. For each:
 Tick several to create or hide them at once; ticks are kept across pages. When the list becomes
 empty, the page offers to re-check the waiting images, so the ones you unblocked get tagged.
 
+## Tag details
+
+**Tag details** (`/details`) helps fill in the tags and performers in Stash that have no description
+or no image. The most-used ones come first in a list; pick one and it opens beside it:
+
+- **Description**: the Danbooru wiki summary is filled in as soon as you arrive; edit it as you like.
+  For performers it's only looked up once Danbooru confirms the character (so "Fern" gets Fern from
+  Frieren, not the plant).
+- **Image**: pictures from your own library (clips are left out). *Highest confidence* shows the
+  images the model has checked, the ones it's surest show the tag or character first; *Random* shows
+  images that have it in Stash, and *Shuffle* (R) a different set. Pick one to see it cropped as it
+  will be saved: square for tags, portrait for performers. *More pictures…* shows the next ones.
+- **Save & next** (Enter) saves and moves on; the next entry is already loaded. **Skip** (S) hides one
+  you want to leave as it is. 1–9 pick a picture, ↑ / ↓ move through the list.
+
+**Auto-fill…** fills many at once, after a preview: descriptions from Danbooru, and images only
+where the model is at least 80% sure a picture shows it (the rest are left for you to pick).
+
+Only empty fields are filled: an existing description or image is never replaced.
+
 ## Troubleshooting
 
 The status next to the title shows *Not connected* when the app can't reach Stash; hover over it to

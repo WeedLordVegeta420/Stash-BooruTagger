@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, db, feedback, media, missing, taggers
+from . import __version__, batch, config, danbooru, db, details, feedback, media, missing, taggers
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -478,6 +478,109 @@ class AccuracyAction(BaseModel):
     action: str  # never | threshold | no_auto | auto | reset | dismiss
     value: float | None = None
     rec: str | None = None  # for dismiss
+
+
+# ---- tag details: descriptions and images for tags / performers without them ---------------
+@app.get("/details")
+def details_page():
+    return FileResponse(ROOT / "static" / "details.html")
+
+
+def _details_kind(kind: str) -> str:
+    if kind not in details.KINDS:
+        raise HTTPException(400, f"Unknown kind {kind}")
+    return kind
+
+
+def _details_entry(kind: str, entry_id: str) -> dict:
+    entry = stash().get_details(_details_kind(kind), entry_id)
+    if entry is None:
+        raise HTTPException(404, f"{kind.capitalize()} {entry_id} not found")
+    return entry
+
+
+@app.get("/api/details")
+def list_details(kind: str = "tag", missing: str = "either", q: str = ""):
+    if missing not in details.MISSING:
+        raise HTTPException(400, f"Unknown filter {missing}")
+    return details.list_entries(stash(), _details_kind(kind), missing, q.strip())
+
+
+@app.get("/api/details/{kind}/{entry_id}")
+def get_detail(kind: str, entry_id: str):
+    return details.summary(kind, _details_entry(kind, entry_id))
+
+
+@app.get("/api/details/{kind}/{entry_id}/suggest")
+def suggest_details(kind: str, entry_id: str):
+    """The Danbooru wiki summary for an entry (may wait for Danbooru's rate limit)."""
+    found = details.suggest_text(kind, _details_entry(kind, entry_id))
+    return found or {"text": None, "booru": None}
+
+
+@app.get("/api/details/{kind}/{entry_id}/images")
+def detail_images(kind: str, entry_id: str, mode: str = "confidence", seed: int = 0, offset: int = 0):
+    if mode not in details.IMAGE_MODES:
+        raise HTTPException(400, f"Unknown mode {mode}")
+    return details.candidates(stash(), kind, _details_entry(kind, entry_id), mode, seed, max(0, offset))
+
+
+@app.get("/api/details/{kind}/crop/{image_id}")
+def detail_crop(kind: str, image_id: str):
+    """How an image would look as the tag's / performer's image."""
+    data = details.crop(stash(), image_id, _details_kind(kind))
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+class DetailsApply(BaseModel):
+    kind: str
+    id: str
+    text: str | None = None
+    image_id: str | None = None
+
+
+@app.post("/api/details/apply")
+def apply_details(body: DetailsApply):
+    return details.apply(stash(), _details_kind(body.kind), body.id, body.text, body.image_id)
+
+
+class DetailsSkip(BaseModel):
+    kind: str
+    id: str
+    skipped: bool = True
+
+
+@app.post("/api/details/skip")
+def skip_detail(body: DetailsSkip):
+    db.set_detail_skip(_details_kind(body.kind), body.id, body.skipped)
+    return {"ok": True}
+
+
+class DetailsFill(BaseModel):
+    kind: str
+    ids: list[str]
+    text: bool = True
+    image: bool = True
+    min_score: float = details.AUTO_MIN_SCORE
+
+
+@app.post("/api/details/plan")
+def plan_details(body: DetailsFill):
+    """Auto-fill preview: which entries would get which image (descriptions aren't previewed)."""
+    return {"images": details.plan_images(stash(), _details_kind(body.kind), body.ids, body.min_score)}
+
+
+@app.post("/api/details/fill")
+def fill_details(body: DetailsFill):
+    """Auto-fill: each entry's empty description from Danbooru and/or image from a confident match."""
+    kind = _details_kind(body.kind)
+    results = []
+    for entry_id in body.ids:
+        try:
+            results.append({"ok": True, **details.fill(stash(), kind, entry_id, body.text, body.image, body.min_score)})
+        except Exception as e:  # noqa: BLE001 - one failure shouldn't stop the rest
+            results.append({"ok": False, "id": entry_id, "error": str(e)})
+    return {"results": results}
 
 
 @app.get("/accuracy")

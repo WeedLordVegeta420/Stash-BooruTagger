@@ -100,6 +100,56 @@ def wiki(name: str) -> dict | None:
     return page
 
 
+# ---- characters by name (for performers) ----------------------------------
+TAGS_URL = "https://danbooru.donmai.us/tags.json"
+ALIASES_URL = "https://danbooru.donmai.us/tag_aliases.json"
+_characters: dict[str, list[dict]] = {}
+
+
+def _alias_of(name: str) -> str | None:
+    """The tag an old (aliased) Danbooru tag now points to, e.g. after a rename."""
+    if not _throttle():
+        return None
+    try:
+        r = _http.get(ALIASES_URL, params={"search[antecedent_name]": name, "search[status]": "active", "limit": 1})
+        _note_response(r)
+        r.raise_for_status()
+        rows = r.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    return rows[0]["consequent_name"] if rows else None
+
+
+def character_tags(name: str) -> list[dict] | None:
+    """Danbooru character tags for a name: the bare name and "name_(series)" forms, most posts
+    first: [{'name', 'posts'}]. None if Danbooru could not be asked (kept for this session)."""
+    key = booru_name(name)
+    if not key or "*" in key:
+        return []
+    if key in _characters:
+        return _characters[key]
+    if not _throttle():
+        return None
+    try:
+        r = _http.get(TAGS_URL, params={"search[name_matches]": f"{key}*", "search[category]": 4,
+                                        "search[order]": "count", "limit": 50})
+        _note_response(r)
+        r.raise_for_status()
+        rows = r.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    found = [{"name": t["name"], "posts": t.get("post_count") or 0} for t in rows
+             if (t["name"] == key or t["name"].startswith(key + "_(")) and not t.get("is_deprecated")]
+    # A tag without posts was usually renamed (uraraka_ochako -> uraraka_ochaco): follow the alias.
+    if found and not any(t["posts"] for t in found):
+        target = _alias_of(found[0]["name"])
+        found = [{"name": target, "posts": 1}] if target else []
+    else:
+        found = [t for t in found if t["posts"]]
+    _characters[key] = found
+    return found
+
+
 # ---- character -> series (copyright) --------------------------------------
 RELATED_URL = "https://danbooru.donmai.us/related_tag.json"
 # A series is suggested when it is on at least this share of the character's posts.

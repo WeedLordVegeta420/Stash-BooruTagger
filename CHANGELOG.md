@@ -11,6 +11,11 @@ breaking changes; they'll be called out here.
 
 - `run.ps1 -Update` updates the app and starts it: with `git pull` in a git clone, or by unpacking
   the latest release over a downloaded copy. Settings, the database and models are kept.
+- **Tag details** page (`/details`): fills in missing descriptions and images of tags and
+  performers, one at a time with keyboard shortcuts, or many at once with Auto-fill (after a
+  preview). Descriptions come from the Danbooru wiki (performers only once Danbooru confirms the
+  character, following renamed tags); images from your own library, by highest model confidence or
+  at random with a shuffle, shown as they'll be cropped. Existing descriptions and images are never replaced.
 
 ### Changed
 

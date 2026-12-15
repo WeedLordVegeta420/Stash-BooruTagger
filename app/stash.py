@@ -266,6 +266,54 @@ class StashClient:
             raise StashError(f"Image {image_id} not found")
         return data["findImage"]
 
+    # ---- descriptions and images of tags / performers (the Tag details page) ----------
+    _DETAIL_FIELDS = {
+        "tag": "id name description image_path image_count aliases",
+        "performer": "id name disambiguation details image_path image_count alias_list",
+    }
+
+    def find_missing_details(self, kind: str, missing: str, q: str, page: int, per_page: int) -> dict:
+        """Tags or performers missing a description ("details" for performers), an image, or
+        either; most-used first. {'count', 'items'}"""
+        text = "description" if kind == "tag" else "details"
+        no_text = {text: {"value": "", "modifier": "IS_NULL"}}
+        no_image = {"is_missing": "image"}
+        where = {"description": no_text, "image": no_image, "either": {**no_image, "OR": no_text}}[missing]
+        filt = {"page": page, "per_page": per_page, "sort": "images_count", "direction": "DESC"}
+        if q:
+            filt["q"] = q
+        many, typ, one = ("findTags", "TagFilterType", "tags") if kind == "tag" else \
+            ("findPerformers", "PerformerFilterType", "performers")
+        arg = "tag_filter" if kind == "tag" else "performer_filter"
+        data = self.gql(f"query($f: FindFilterType, $w: {typ}) {{ {many}(filter: $f, {arg}: $w) "
+                        f"{{ count {one} {{ {self._DETAIL_FIELDS[kind]} }} }} }}", {"f": filt, "w": where})[many]
+        return {"count": data["count"], "items": data[one]}
+
+    def get_details(self, kind: str, entry_id: str) -> dict | None:
+        one = "findTag" if kind == "tag" else "findPerformer"
+        return self.gql(f"query($id: ID!) {{ {one}(id: $id) {{ {self._DETAIL_FIELDS[kind]} }} }}",
+                        {"id": entry_id})[one]
+
+    def set_details(self, kind: str, entry_id: str, text: str | None = None, image: str | None = None) -> None:
+        """Set a tag's description / a performer's details, and/or its image (a URL or data URL)."""
+        inp: dict = {"id": entry_id}
+        if text is not None:
+            inp["description" if kind == "tag" else "details"] = text
+        if image is not None:
+            inp["image"] = image
+        op, typ = ("tagUpdate", "TagUpdateInput") if kind == "tag" else ("performerUpdate", "PerformerUpdateInput")
+        self.gql(f"mutation($i: {typ}!) {{ {op}(input: $i) {{ id }} }}", {"i": inp})
+
+    def images_with(self, kind: str, entry_id: str, limit: int, page: int = 1, sort: str = "created_at") -> list[dict]:
+        """Images that have this tag or performer (newest first, or e.g. random_<seed>): id and file
+        type only."""
+        field = "tags" if kind == "tag" else "performers"
+        data = self.gql(f"query($f: FindFilterType, $i: ImageFilterType) {{ findImages(filter: $f, image_filter: $i) "
+                        f"{{ images {{ id visual_files {{ __typename }} }} }} }}",
+                        {"f": {"per_page": limit, "page": page, "sort": sort, "direction": "DESC"},
+                         "i": {field: {"value": [entry_id], "modifier": "INCLUDES"}}})
+        return data["findImages"]["images"]
+
     # ---- tags ------------------------------------------------------------
     def tag_index(self, refresh: bool = False) -> dict[str, dict]:
         """Lower-cased name/alias -> {id, name}. Cached for a few minutes."""
