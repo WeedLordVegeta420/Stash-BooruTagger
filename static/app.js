@@ -5,14 +5,17 @@ const state = {
   settings: null,
   list: { page: 1, perPage: 30, count: 0, images: [] },
   done: new Set(),        // image ids saved this session
-  index: -1,              // position of the open image in list.images
-  cur: null,              // { image, predictions, model }
+  sel: [],                // selected images (1 = single mode, 2+ = multi mode)
+  anchor: -1,             // list index Shift+click ranges start from
+  work: null,             // { images: Map id -> image, preds: Map id -> predictions, errors: Map id -> msg }
   manual: new Map(),      // item key -> bool (user overrides of the suggestion ticks)
-  removed: new Set(),     // "tag:<id>" / "performer:<id>" already on the image, to remove
-  extra: [],              // manually added items (see pendingChanges)
+  removed: new Set(),     // "tag:<id>" / "performer:<id>" to remove from the selection
+  extra: [],              // manually added items (see pending)
   threshold: 0.35,
-  loadToken: 0,
+  token: 0,               // bumps whenever the selection/model changes, to drop stale results
+  organizedInitial: false,
 };
+const predCache = new Map(); // `${model}:${id}` -> { image, predictions }
 
 // ---------------------------------------------------------------- helpers
 async function api(path, opts = {}) {
@@ -45,9 +48,18 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+async function pool(items, size, fn) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => {
+    while (queue.length) await fn(queue.shift());
+  }));
+}
+
 // Identifies a suggestion / pending item: "tag:12", "performer:7", "tag:new:long hair".
 const itemKey = (kind, id, name) => `${kind}:${id || "new:" + name.toLowerCase()}`;
 const predKey = (p) => itemKey(p.kind, p.match_id, p.display);
+const fileUrl = (img, kind) => `/api/image/${img.id}/file?kind=${kind}`;
+const isMulti = () => state.sel.length > 1;
 
 // ---------------------------------------------------------------- status/settings
 async function checkStatus() {
@@ -113,6 +125,7 @@ async function saveSettings() {
   $("settings-msg").textContent = "Saving…";
   try {
     await api("/api/settings", { method: "POST", body: data });
+    predCache.clear(); // tag naming may have changed
     await loadSettings();
     $("settings").close();
     const ok = await checkStatus();
@@ -140,6 +153,7 @@ function listParams() {
 async function loadList(selectFirst = false) {
   const grid = $("grid");
   grid.replaceChildren(el("div", { class: "muted" }, el("span", { class: "spinner" }), " Loading…"));
+  state.anchor = -1;
   try {
     const res = await api("/api/images?" + listParams());
     state.list.count = res.count;
@@ -152,7 +166,7 @@ async function loadList(selectFirst = false) {
   renderList();
   if (selectFirst) {
     const i = state.list.images.findIndex((img) => !state.done.has(img.id));
-    if (i >= 0) openImage(i);
+    if (i >= 0) clickThumb(i);
     else if (state.list.page * state.list.perPage < state.list.count) {
       state.list.page++;
       await loadList(true);
@@ -163,167 +177,376 @@ async function loadList(selectFirst = false) {
 function renderList() {
   const { page, perPage, count, images } = state.list;
   const pages = Math.max(1, Math.ceil(count / perPage));
-  $("count").textContent = `${count} image${count === 1 ? "" : "s"}`;
+  $("count").textContent = `${count} image${count === 1 ? "" : "s"}` + (isMulti() ? ` · ${state.sel.length} selected` : "");
   $("page-label").textContent = `${page} / ${pages}`;
   $("prev-page").disabled = page <= 1;
   $("next-page").disabled = page >= pages;
-  const curId = state.cur?.image.id;
+  const selected = new Set(state.sel.map((i) => i.id));
   $("grid").replaceChildren(
     ...images.map((img, i) =>
       el("div", {
-          class: "thumb" + (img.id === curId ? " active" : "") + (state.done.has(img.id) ? " done" : ""),
-          title: img.title, onclick: () => openImage(i),
+          class: "thumb" + (selected.has(img.id) ? (isMulti() ? " selected" : " active") : "") +
+                 (state.done.has(img.id) ? " done" : ""),
+          title: img.title, onclick: (e) => clickThumb(i, e),
         },
-        el("img", { src: `/api/image/${img.id}/file?kind=thumbnail`, loading: "lazy", alt: "" }),
+        el("img", { src: fileUrl(img, "thumbnail"), loading: "lazy", alt: "" }),
         img.tags.length ? el("span", { class: "badge" }, img.tags.length) : null)
     )
   );
   if (!images.length) $("grid").append(el("div", { class: "muted" }, "No images match."));
 }
 
-// ---------------------------------------------------------------- editor
-async function openImage(i) {
+// ---------------------------------------------------------------- selection
+function clickThumb(i, e = {}) {
   const img = state.list.images[i];
   if (!img) return;
-  state.index = i;
-  const token = ++state.loadToken;
-  state.cur = { image: img, predictions: [], model: null };
-  state.manual.clear();
-  state.removed.clear();
-  state.extra = [];
+  const additive = e.ctrlKey || e.metaKey;
+  let sel;
+  if (e.shiftKey && state.anchor >= 0) {
+    const [a, b] = [Math.min(state.anchor, i), Math.max(state.anchor, i)];
+    const range = state.list.images.slice(a, b + 1);
+    sel = additive ? [...state.sel, ...range] : range;
+  } else if (additive) {
+    sel = state.sel.some((s) => s.id === img.id) ? state.sel.filter((s) => s.id !== img.id) : [...state.sel, img];
+    state.anchor = i;
+  } else {
+    sel = [img];
+    state.anchor = i;
+  }
+  select(sel, additive || e.shiftKey);
+}
+
+// Change the selection. keepChoices keeps the user's ticks/removals (Ctrl/Shift edits).
+function select(images, keepChoices = false) {
+  const order = new Map(state.list.images.map((img, i) => [img.id, i]));
+  const seen = new Set();
+  state.sel = images.filter((img) => !seen.has(img.id) && seen.add(img.id))
+    .sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
+  if (!keepChoices) {
+    state.manual.clear();
+    state.removed.clear();
+    state.extra = [];
+  }
+  renderList();
+  if (!state.sel.length) {
+    state.work = null;
+    $("editor").hidden = true;
+    $("empty").hidden = false;
+    stopVideo();
+    return;
+  }
   $("empty").hidden = true;
   $("editor").hidden = false;
-  showPreview(img);
-  $("img-title").textContent = img.title || `Image ${img.id}`;
-  $("img-info").textContent = [img.width && `${img.width}×${img.height}`, img.is_clip && "clip: tags are suggested from its thumbnail"].filter(Boolean).join(" · ");
-  $("img-link").href = `${state.settings.stash_url}/images/${img.id}`;
-  $("organized").checked = img.organized || state.settings.mark_organized;
+  state.work = { images: new Map(state.sel.map((img) => [img.id, img])), preds: new Map(), errors: new Map() };
+  const all = state.sel;
+  const organized = all.every((img) => img.organized) || state.settings.mark_organized;
+  $("organized").checked = state.organizedInitial = organized;
   $("save-summary").textContent = "";
-  renderList();
-  renderTags();
-  await runPrediction(token, false);
-  prefetch(i + 1);
+  $("save").textContent = isMulti() ? `Save ${all.length} & next` : "Save & next";
+  renderViewer();
+  runPredictions(false);
+}
+
+function renderViewer() {
+  const multi = isMulti();
+  $("single-view").hidden = multi;
+  $("multi-view").hidden = !multi;
+  if (!multi) {
+    const img = state.sel[0];
+    showPreview(img);
+    $("img-title").textContent = img.title || `Image ${img.id}`;
+    $("img-info").textContent = [img.width && `${img.width}×${img.height}`, img.is_clip && "clip: tags are suggested from its thumbnail"].filter(Boolean).join(" · ");
+    $("img-link").href = `${state.settings.stash_url}/images/${img.id}`;
+    return;
+  }
+  stopVideo();
+  $("multi-title").textContent = `${state.sel.length} images selected`;
+  buildTiles();
+}
+
+// Tiles are built once per selection; updateTiles() only refreshes their status badges,
+// so images are not reloaded every time a prediction finishes.
+function buildTiles() {
+  $("tiles").replaceChildren(...state.sel.map((img) => el("div", {
+      class: "tile", "data-id": img.id,
+      title: `${img.title}\nClick to open on its own`,
+      onclick: () => { const i = state.list.images.findIndex((x) => x.id === img.id); if (i >= 0) state.anchor = i; select([img]); },
+    },
+    el("img", { src: fileUrl(img, "thumbnail"), alt: "", "data-kind": "thumbnail" }),
+    el("span", { class: "tile-state" }),
+    el("button", {
+      class: "tile-x", type: "button", title: "Remove from selection",
+      onclick: (e) => { e.stopPropagation(); select(state.sel.filter((s) => s.id !== img.id), true); },
+    }, "×"))));
+  layoutTiles();
+  updateTiles();
+}
+
+function updateTiles() {
+  if (!isMulti() || !state.work) return;
+  for (const tile of $("tiles").children) {
+    const id = tile.dataset.id;
+    const img = state.work.images.get(id);
+    if (!img) continue;
+    const err = state.work.errors.get(id);
+    const badge = tile.querySelector(".tile-state");
+    badge.className = "tile-state" + (err ? " err" : "");
+    badge.title = err || "";
+    if (err) badge.textContent = "failed";
+    else if (state.work.preds.has(id)) badge.textContent = img.is_clip ? "clip" : `${img.width || "?"}×${img.height || "?"}`;
+    else badge.replaceChildren(el("span", { class: "spinner" }));
+    tile.classList.toggle("done", state.done.has(id));
+  }
+}
+
+const TILE_GAP = 8;   // keep in sync with .tiles gap
+const MIN_TILE = 120; // below this, stop shrinking and scroll instead
+
+// Pick the column count that shows the most total image area (each image is
+// letterboxed into its cell with its own aspect ratio), filling the whole area.
+function bestLayout(W, H, imgs) {
+  let best = null;
+  for (let c = 1; c <= imgs.length; c++) {
+    const r = Math.ceil(imgs.length / c);
+    const cw = (W - TILE_GAP * (c - 1)) / c;
+    const ch = (H - TILE_GAP * (r - 1)) / r;
+    if (cw <= 0 || ch <= 0) continue;
+    let area = 0;
+    for (const img of imgs) {
+      const a = img.width && img.height ? img.width / img.height : 1;
+      const w = Math.min(cw, ch * a);
+      area += w * (w / a);
+    }
+    if (!best || area > best.area) best = { c, cw, ch, area, scroll: false };
+  }
+  if (!best || Math.min(best.cw, best.ch) < MIN_TILE) {
+    const c = Math.max(1, Math.floor((W + TILE_GAP) / (MIN_TILE + TILE_GAP)));
+    const cw = (W - TILE_GAP * (c - 1)) / c;
+    return { c, cw, ch: cw, scroll: true };
+  }
+  return best;
+}
+
+function layoutTiles() {
+  const box = $("tiles");
+  if (!isMulti() || !box.children.length) return;
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  const L = bestLayout(W, H, state.sel);
+  box.style.gridTemplateColumns = `repeat(${L.c}, minmax(0, 1fr))`;
+  box.style.gridAutoRows = `${Math.floor(L.ch)}px`;
+  box.style.overflowY = L.scroll ? "auto" : "hidden";
+  // Stash thumbnails are small: switch big tiles to the full image (never back, to avoid reloads).
+  const big = Math.max(L.cw, L.ch) * (window.devicePixelRatio || 1) > 640;
+  if (!big) return;
+  for (const tile of box.children) {
+    const img = state.work?.images.get(tile.dataset.id);
+    const pic = tile.querySelector("img");
+    if (img && !img.is_clip && pic.dataset.kind === "thumbnail") {
+      pic.dataset.kind = "image";
+      pic.src = fileUrl(img, "image");
+    }
+  }
+}
+
+function stopVideo() {
+  const vid = $("preview-video");
+  if (!vid.getAttribute("src")) return;
+  vid.pause();
+  vid.removeAttribute("src");
+  vid.removeAttribute("poster");
+  vid.load(); // stop downloading the previous clip
 }
 
 // Clips (mp4/webm) play as a looping video; the model still tags their thumbnail.
 function showPreview(img) {
   const pic = $("preview"), vid = $("preview-video");
-  const src = `/api/image/${img.id}/file?kind=image`;
   if (img.is_clip) {
     pic.hidden = true;
     pic.removeAttribute("src");
     vid.hidden = false;
-    vid.poster = `/api/image/${img.id}/file?kind=thumbnail`;
-    vid.src = src;
+    vid.poster = fileUrl(img, "thumbnail");
+    vid.src = fileUrl(img, "image");
   } else {
-    vid.pause();
-    vid.removeAttribute("src");
-    vid.removeAttribute("poster");
-    vid.load(); // stop downloading the previous clip
+    stopVideo();
     vid.hidden = true;
     pic.hidden = false;
-    pic.src = src;
+    pic.src = fileUrl(img, "image");
   }
 }
 
-async function runPrediction(token, refresh) {
-  const img = state.cur.image;
-  $("pred-status").replaceChildren(el("span", { class: "spinner" }), " Running model (first run downloads it)…");
+// ---------------------------------------------------------------- predictions
+async function fetchPrediction(img, refresh) {
+  const model = $("model").value;
+  const key = `${model}:${img.id}`;
+  if (!refresh && predCache.has(key)) return predCache.get(key);
+  const res = await api(`/api/image/${img.id}/predict`, { method: "POST", body: { model, refresh } });
+  predCache.set(key, res);
+  if (predCache.size > 400) predCache.delete(predCache.keys().next().value);
+  return res;
+}
+
+async function runPredictions(refresh) {
+  const token = ++state.token;
+  const work = state.work;
+  const total = state.sel.length;
+  const progress = () => {
+    const n = work.preds.size + work.errors.size;
+    if (n < total) {
+      $("pred-status").replaceChildren(el("span", { class: "spinner" }),
+        total > 1 ? ` Analysing ${n}/${total} images…` : " Running model (first run downloads it)…");
+    }
+  };
   $("save").disabled = true;
-  try {
-    const res = await api(`/api/image/${img.id}/predict`, { method: "POST", body: { model: $("model").value, refresh } });
-    if (token !== state.loadToken) return;
-    state.cur = { image: res.image, predictions: res.predictions, model: res.model };
-    Object.assign(state.list.images[state.index] || {}, { tags: res.image.tags, performers: res.image.performers });
-    $("pred-status").textContent = `${res.predictions.length} candidates`;
-  } catch (e) {
-    if (token !== state.loadToken) return;
-    $("pred-status").textContent = "";
-    toast(e.message, true);
-  } finally {
-    if (token === state.loadToken) $("save").disabled = false;
-  }
+  progress();
   renderTags();
+  await pool(state.sel, 3, async (img) => {
+    try {
+      const res = await fetchPrediction(img, refresh);
+      if (token !== state.token) return;
+      work.images.set(img.id, res.image);
+      Object.assign(img, res.image); // keep list/thumbnail data fresh
+      work.preds.set(img.id, res.predictions);
+    } catch (e) {
+      if (token !== state.token) return;
+      work.errors.set(img.id, e.message);
+      if (total === 1) toast(e.message, true);
+    }
+    progress();
+    updateTiles();
+    renderTags();
+  });
+  if (token !== state.token) return;
+  const failed = work.errors.size;
+  $("pred-status").textContent = failed
+    ? `${failed} image${failed > 1 ? "s" : ""} failed — they will still be saved`
+    : `${computeView().suggestions.length} candidates`;
+  $("save").disabled = false;
+  renderTags();
+  // Warm the cache for the image after the selection.
+  if (!isMulti()) {
+    const i = state.list.images.findIndex((x) => x.id === state.sel[0].id);
+    const nextImg = state.list.images[i + 1];
+    if (nextImg) fetchPrediction(nextImg, false).catch(() => {});
+  }
 }
 
-function prefetch(i) {
-  const img = state.list.images[i];
-  if (img) api(`/api/image/${img.id}/predict`, { method: "POST", body: { model: $("model").value } }).catch(() => {});
+// Combine the selected images into: existing tags/performers (with counts) and the
+// suggestions every analysed image shares, scored by their lowest confidence.
+function computeView() {
+  const work = state.work;
+  const images = [...work.images.values()];
+  const n = images.length;
+  const existing = { tag: new Map(), performer: new Map() };
+  for (const img of images) {
+    for (const t of img.tags) existing.tag.set(t.id, { ...t, count: (existing.tag.get(t.id)?.count || 0) + 1 });
+    for (const p of img.performers) existing.performer.set(p.id, { ...p, count: (existing.performer.get(p.id)?.count || 0) + 1 });
+  }
+  const lists = images.map((img) => work.preds.get(img.id)).filter(Boolean);
+  let suggestions = [];
+  if (lists.length) {
+    const maps = lists.map((preds) => new Map(preds.map((p) => [predKey(p), p])));
+    for (const [key, p] of maps[0]) {
+      const scores = maps.map((m) => m.get(key)?.score);
+      if (scores.some((s) => s === undefined)) continue; // not suggested for every image
+      const onCount = p.match_id ? existing[p.kind].get(p.match_id)?.count || 0 : 0;
+      suggestions.push({ ...p, key, score: Math.min(...scores), maxScore: Math.max(...scores), onCount, onAll: onCount === n });
+    }
+    suggestions.sort((a, b) => b.score - a.score);
+  }
+  return { n, analysed: lists.length, existing, suggestions };
 }
 
+// ---------------------------------------------------------------- tag panel
 function threshFor(p) {
   return p.category === "character" ? Math.max(state.threshold, state.settings.character_threshold) : state.threshold;
 }
 
-function isChecked(p) {
-  if (p.on_image) return !state.removed.has(`${p.kind}:${p.match_id}`);
-  const k = predKey(p);
-  if (state.manual.has(k)) return state.manual.get(k);
-  return p.score >= threshFor(p);
+function isChecked(it) {
+  if (it.onAll) return !state.removed.has(`${it.kind}:${it.match_id}`);
+  if (state.manual.has(it.key)) return state.manual.get(it.key);
+  return it.score >= threshFor(it);
 }
 
-function toggle(p) {
-  if (p.on_image) {
-    const k = `${p.kind}:${p.match_id}`;
+function toggle(it) {
+  if (it.onAll) {
+    const k = `${it.kind}:${it.match_id}`;
     state.removed.has(k) ? state.removed.delete(k) : state.removed.add(k);
   } else {
-    state.manual.set(predKey(p), !isChecked(p));
+    const on = !isChecked(it);
+    state.manual.set(it.key, on);
+    if (on && it.match_id) state.removed.delete(`${it.kind}:${it.match_id}`);
   }
   renderTags();
 }
 
-function suggestionRow(p) {
-  const checked = isChecked(p);
+function suggestionRow(it, n) {
+  const checked = isChecked(it);
   const kinds = [];
-  if (p.kind === "performer") kinds.push(el("span", { class: "tagkind performer", title: "Character → Stash performer" }, "performer"));
-  else if (p.category === "rating") kinds.push(el("span", { class: "tagkind rating" }, "rating"));
-  if (p.on_image) kinds.push(el("span", { class: "tagkind on" }, "on image"));
-  else if (!p.match_id) kinds.push(el("span", { class: "tagkind new", title: "Not in Stash yet" }, "new"));
-  return el("li", { class: checked ? "" : "unchecked", onclick: () => toggle(p), title: `${p.display}  (model: ${p.name})` },
+  if (it.kind === "performer") kinds.push(el("span", { class: "tagkind performer", title: "Character → Stash performer" }, "performer"));
+  else if (it.category === "rating") kinds.push(el("span", { class: "tagkind rating" }, "rating"));
+  if (it.onAll) kinds.push(el("span", { class: "tagkind on" }, n > 1 ? "on all" : "on image"));
+  else if (it.onCount) kinds.push(el("span", { class: "tagkind on", title: "Ticked = add to the rest" }, `on ${it.onCount}/${n}`));
+  else if (!it.match_id) kinds.push(el("span", { class: "tagkind new", title: "Not in Stash yet" }, "new"));
+  const range = n > 1 ? ` — lowest ${(it.score * 100).toFixed(0)}%, highest ${(it.maxScore * 100).toFixed(0)}%` : "";
+  return el("li", { class: checked ? "" : "unchecked", onclick: () => toggle(it), title: `${it.display}  (model: ${it.name})${range}` },
     el("input", { type: "checkbox", checked, tabindex: -1, onclick: (e) => e.preventDefault() }),
-    el("span", { class: "name" }, p.display),
+    el("span", { class: "name" }, it.display),
     el("span", { class: "row" }, kinds),
-    el("span", { class: "score" }, (p.score * 100).toFixed(0) + "%",
-      el("span", { class: "bar", style: `width:${Math.round(p.score * 100)}%` })));
+    el("span", { class: "score" }, (it.score * 100).toFixed(0) + "%",
+      el("span", { class: "bar", style: `width:${Math.round(it.score * 100)}%` })));
 }
 
-// What will be added on save: [{ kind, name, match_id, new_name, new_disambiguation, alias, key }]
-function pendingChanges() {
-  const img = state.cur.image;
-  const seen = new Set([...img.tags.map((t) => `tag:${t.id}`), ...img.performers.map((p) => `performer:${p.id}`)]);
+// What saving will do: items to add to every selected image, and keys to remove from all.
+function pending(view) {
   const add = [];
+  const seen = new Set();
   const push = (item) => {
     if (seen.has(item.key)) return;
     seen.add(item.key);
     add.push(item);
   };
-  for (const p of state.cur.predictions) {
-    if (p.on_image || !isChecked(p)) continue;
-    push({ kind: p.kind, name: p.display, match_id: p.match_id, new_name: p.new_name,
-           new_disambiguation: p.new_disambiguation, alias: p.name, key: predKey(p) });
+  for (const it of view.suggestions) {
+    if (it.onAll || !isChecked(it)) continue;
+    push({ kind: it.kind, name: it.display, match_id: it.match_id, new_name: it.new_name,
+           new_disambiguation: it.new_disambiguation, alias: it.name, key: it.key, onCount: it.onCount });
   }
-  for (const x of state.extra) push(x);
-  return {
-    add,
-    keepTags: img.tags.filter((t) => !state.removed.has(`tag:${t.id}`)),
-    keepPerfs: img.performers.filter((p) => !state.removed.has(`performer:${p.id}`)),
-  };
+  for (const x of state.extra) {
+    const onCount = x.match_id ? view.existing[x.kind].get(x.match_id)?.count || 0 : 0;
+    if (onCount < view.n) push({ ...x, onCount });
+  }
+  const addedIds = new Set(add.filter((a) => a.match_id).map((a) => `${a.kind}:${a.match_id}`));
+  const removed = [...state.removed].filter((k) => !addedIds.has(k));
+  return { add, removed };
 }
 
-function chipsFor(kind, existing, add) {
-  const chips = existing.map((t) => {
+function chipsFor(kind, view, plan) {
+  const removedSet = new Set(plan.removed);
+  const chips = [...view.existing[kind].values()].map((t) => {
     const k = `${kind}:${t.id}`;
-    const removed = state.removed.has(k);
-    return el("span", { class: "chip" + (kind === "performer" ? " perf" : "") + (removed ? " removed" : "") }, t.name,
+    const removed = removedSet.has(k);
+    const partial = t.count < view.n;
+    return el("span", {
+        class: "chip" + (kind === "performer" ? " perf" : "") + (partial ? " partial" : "") + (removed ? " removed" : ""),
+        title: partial ? `On ${t.count} of ${view.n} selected images` : "",
+      }, t.name, partial ? el("span", { class: "count" }, `${t.count}/${view.n}`) : null,
       el("button", {
-        type: "button", title: removed ? "Keep" : "Remove",
-        onclick: () => { removed ? state.removed.delete(k) : state.removed.add(k); renderTags(); },
+        type: "button", title: removed ? "Keep" : view.n > 1 ? "Remove from all selected" : "Remove",
+        onclick: () => {
+          if (removed) state.removed.delete(k);
+          else {
+            state.removed.add(k);
+            if (state.manual.has(k)) state.manual.set(k, false); // untick a matching suggestion too
+            state.extra = state.extra.filter((x) => x.key !== k);
+          }
+          renderTags();
+        },
       }, removed ? "↺" : "×"));
   });
-  for (const a of add.filter((a) => a.kind === kind)) {
+  for (const a of plan.add.filter((a) => a.kind === kind)) {
     chips.push(el("span", {
         class: "chip added" + (a.match_id ? "" : " new"),
-        title: a.match_id ? "Will be added" : `Will be created in Stash as a new ${kind}`,
+        title: a.match_id ? (view.n > 1 ? "Will be added to every selected image" : "Will be added") : `Will be created in Stash as a new ${kind}`,
       }, a.name,
       el("button", { type: "button", title: "Don't add", onclick: () => unAdd(a) }, "×")));
   }
@@ -332,21 +555,29 @@ function chipsFor(kind, existing, add) {
 }
 
 function renderTags() {
-  if (!state.cur) return;
-  const img = state.cur.image;
-  const { add, keepTags, keepPerfs } = pendingChanges();
-  const nAdd = (kind) => add.filter((a) => a.kind === kind).length;
-
-  $("current-perfs").replaceChildren(...chipsFor("performer", img.performers, add));
-  $("current").replaceChildren(...chipsFor("tag", img.tags, add));
-  $("perf-count").textContent = `(${keepPerfs.length}${nAdd("performer") ? ` + ${nAdd("performer")}` : ""})`;
-  $("current-count").textContent = `(${keepTags.length}${nAdd("tag") ? ` + ${nAdd("tag")}` : ""})`;
+  if (!state.work) return;
+  const view = computeView();
+  const plan = pending(view);
+  const count = (kind) => {
+    const kept = [...view.existing[kind].keys()].filter((id) => !plan.removed.includes(`${kind}:${id}`)).length;
+    const adds = plan.add.filter((a) => a.kind === kind && !a.onCount).length;
+    return `(${kept}${adds ? ` + ${adds}` : ""})`;
+  };
+  $("current-perfs").replaceChildren(...chipsFor("performer", view, plan));
+  $("current").replaceChildren(...chipsFor("tag", view, plan));
+  $("perf-count").textContent = count("performer");
+  $("current-count").textContent = count("tag");
+  $("suggest-title").textContent = view.n > 1 ? "Shared suggestions" : "Suggested";
+  $("suggest-title").title = view.n > 1 ? "Only tags suggested for every selected image, ranked by their lowest confidence" : "";
 
   const high = [], low = [];
-  for (const p of state.cur.predictions) {
-    (p.on_image || isChecked(p) || p.score >= state.threshold ? high : low).push(suggestionRow(p));
+  for (const it of view.suggestions) {
+    (it.onAll || isChecked(it) || it.score >= state.threshold ? high : low).push(suggestionRow(it, view.n));
   }
   $("suggestions").replaceChildren(...high);
+  if (!view.suggestions.length && view.analysed === view.n && view.n > 1) {
+    $("suggestions").append(el("li", { class: "muted small" }, "No tags are suggested for all of the selected images."));
+  }
   $("suggestions-low").replaceChildren(...low);
   $("more-count").textContent = low.length;
   $("more").hidden = !low.length;
@@ -366,18 +597,16 @@ async function addManual() {
   const input = $("add-tag");
   const kind = $("add-kind").value;
   const name = input.value.trim();
-  if (!name || !state.cur) return;
+  if (!name || !state.work) return;
   let hit = null;
   try {
     const hits = await api(searchUrl(kind, name, 50));
     hit = hits.find((t) => t.name.toLowerCase() === name.toLowerCase()) || null;
   } catch { /* offline: treat as new */ }
-  const existing = kind === "performer" ? state.cur.image.performers : state.cur.image.tags;
-  const onImage = hit && existing.find((t) => t.id === hit.id);
-  if (onImage) state.removed.delete(`${kind}:${onImage.id}`);
-  else {
-    const key = itemKey(kind, hit?.id, hit ? hit.name : name);
-    state.manual.set(key, true); // in case it is also a suggestion that was unticked
+  const key = itemKey(kind, hit?.id, hit ? hit.name : name);
+  if (hit) state.removed.delete(`${kind}:${hit.id}`);
+  state.manual.set(key, true); // in case it is also a suggestion that was unticked
+  if (!state.extra.some((x) => x.key === key)) {
     state.extra.push({ kind, name: hit ? hit.name : name, match_id: hit?.id || null, new_name: name, key });
   }
   input.value = "";
@@ -397,26 +626,36 @@ function autocomplete() {
   }, 200);
 }
 
+// ---------------------------------------------------------------- save / navigation
 async function save() {
-  if (!state.cur || $("save").disabled) return;
-  const { add, keepTags, keepPerfs } = pendingChanges();
-  const tags = add.filter((a) => a.kind === "tag");
-  const perfs = add.filter((a) => a.kind === "performer");
+  if (!state.work || $("save").disabled) return;
+  const view = computeView();
+  const plan = pending(view);
+  const ids = (kind, pred) => plan.add.filter((a) => a.kind === kind && pred(a));
+  const removedIds = (kind) => plan.removed.filter((k) => k.startsWith(kind + ":")).map((k) => k.slice(kind.length + 1));
+  const checked = $("organized").checked;
   const body = {
-    keep_tag_ids: [...keepTags.map((t) => t.id), ...tags.filter((a) => a.match_id).map((a) => a.match_id)],
-    new_tags: tags.filter((a) => !a.match_id).map((a) => a.name),
-    keep_performer_ids: [...keepPerfs.map((p) => p.id), ...perfs.filter((a) => a.match_id).map((a) => a.match_id)],
-    new_performers: perfs.filter((a) => !a.match_id).map((a) => ({
+    image_ids: state.sel.map((img) => img.id),
+    add_tag_ids: ids("tag", (a) => a.match_id).map((a) => a.match_id),
+    new_tags: ids("tag", (a) => !a.match_id).map((a) => a.name),
+    remove_tag_ids: removedIds("tag"),
+    add_performer_ids: ids("performer", (a) => a.match_id).map((a) => a.match_id),
+    new_performers: ids("performer", (a) => !a.match_id).map((a) => ({
       name: a.new_name || a.name, disambiguation: a.new_disambiguation || "", alias: a.alias || "",
     })),
-    organized: $("organized").checked,
+    remove_performer_ids: removedIds("performer"),
+    // Ticked: mark organized. Unticked by the user: unmark. Otherwise leave each image as it is.
+    organized: checked ? true : checked !== state.organizedInitial ? false : null,
   };
   $("save").disabled = true;
   try {
-    const res = await api(`/api/image/${state.cur.image.id}/save`, { method: "POST", body });
-    state.done.add(res.image.id);
-    Object.assign(state.list.images[state.index] || {}, res.image);
-    let msg = `Saved ${res.image.tags.length} tags, ${res.image.performers.length} performers`;
+    const res = await api("/api/images/save", { method: "POST", body });
+    const fresh = new Map(res.images.map((img) => [img.id, img]));
+    for (const img of [...state.list.images, ...state.sel]) if (fresh.has(img.id)) Object.assign(img, fresh.get(img.id));
+    for (const img of res.images) state.done.add(img.id);
+    if (res.created.length) predCache.clear(); // "new" badges are stale now
+    else for (const [k, v] of predCache) if (fresh.has(v.image.id)) predCache.set(k, { ...v, image: fresh.get(v.image.id) });
+    let msg = res.images.length > 1 ? `Saved ${res.images.length} images` : `Saved ${res.images[0].tags.length} tags, ${res.images[0].performers.length} performers`;
     if (res.created.length) msg += `; created ${res.created.join(", ")}`;
     if (res.skipped.length) msg += `; skipped ${res.skipped.join(", ")}`;
     toast(msg);
@@ -427,9 +666,17 @@ async function save() {
   }
 }
 
+function lastSelectedIndex() {
+  const ids = new Set(state.sel.map((img) => img.id));
+  let last = -1;
+  state.list.images.forEach((img, i) => { if (ids.has(img.id)) last = i; });
+  return last;
+}
+
 async function next() {
-  const i = state.list.images.findIndex((img, j) => j > state.index && !state.done.has(img.id));
-  if (i >= 0) return openImage(i);
+  const from = lastSelectedIndex();
+  const i = state.list.images.findIndex((img, j) => j > from && !state.done.has(img.id));
+  if (i >= 0) return clickThumb(i);
   // End of page. In filtered modes saved images drop out of the list, so reload the same page.
   const filtered = $("mode").value !== "all";
   const savedHere = state.list.images.some((img) => state.done.has(img.id));
@@ -443,11 +690,15 @@ async function next() {
 }
 
 function prev() {
-  if (state.index > 0) openImage(state.index - 1);
+  const ids = new Set(state.sel.map((img) => img.id));
+  const first = state.list.images.findIndex((img) => ids.has(img.id));
+  if (first > 0) clickThumb(first - 1);
 }
 
 // ---------------------------------------------------------------- wiring
 function wire() {
+  let raf = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layoutTiles); }).observe($("tiles"));
   $("open-settings").onclick = openSettings;
   $("settings-save").onclick = saveSettings;
   for (const id of ["mode", "sort", "direction"]) $(id).onchange = () => { state.list.page = 1; loadList(); };
@@ -455,22 +706,25 @@ function wire() {
   $("search").oninput = () => { clearTimeout(t); t = setTimeout(() => { state.list.page = 1; loadList(); }, 350); };
   $("prev-page").onclick = () => { state.list.page--; loadList(); };
   $("next-page").onclick = () => { state.list.page++; loadList(); };
-  $("model").onchange = () => state.cur && runPrediction(++state.loadToken, false);
-  $("retag").onclick = () => state.cur && runPrediction(++state.loadToken, true);
+  $("model").onchange = () => state.work && runPredictions(false);
+  $("retag").onclick = () => state.work && runPredictions(true);
+  $("clear-sel").onclick = () => select([]);
   $("threshold").oninput = (e) => {
     state.threshold = parseFloat(e.target.value);
     $("threshold-val").textContent = state.threshold.toFixed(2);
     renderTags();
   };
   $("check-all").onclick = () => {
-    for (const p of state.cur?.predictions || []) {
-      if (p.on_image) state.removed.delete(`${p.kind}:${p.match_id}`);
-      else if (p.score >= state.threshold) state.manual.set(predKey(p), true);
+    if (!state.work) return;
+    for (const it of computeView().suggestions) {
+      if (it.onAll) state.removed.delete(`${it.kind}:${it.match_id}`);
+      else if (it.score >= state.threshold) state.manual.set(it.key, true);
     }
     renderTags();
   };
   $("check-none").onclick = () => {
-    for (const p of state.cur?.predictions || []) if (!p.on_image) state.manual.set(predKey(p), false);
+    if (!state.work) return;
+    for (const it of computeView().suggestions) if (!it.onAll) state.manual.set(it.key, false);
     renderTags();
   };
   $("add-btn").onclick = addManual;
@@ -486,6 +740,7 @@ function wire() {
     if (e.target.matches("input, textarea, select")) return;
     if (e.key === "ArrowRight") next();
     else if (e.key === "ArrowLeft") prev();
+    else if (e.key === "Escape" && isMulti()) select([state.sel[0]]);
   });
 }
 

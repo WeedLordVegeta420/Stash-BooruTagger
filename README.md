@@ -47,6 +47,18 @@ Open **Settings** in the app (saved to `config.json`; see `config.example.json`)
 4. **Save & next** (`Ctrl+Enter`) replaces the image's tags with what's shown under *On image*.
    `→` skips and `←` goes back.
 
+### Tagging several images at once
+
+Ctrl+click thumbnails to add/remove them, or Shift+click to select a range (Ctrl+Shift+click
+adds a range). The selection is shown as tiles and the model runs on every image.
+
+- **Shared suggestions** lists only tags/performers suggested for *every* selected image, ranked by
+  their **lowest** confidence across the selection (hover a row to see the highest too).
+- Existing tags show how many of the selected images have them (e.g. `Ponytail 2/5`).
+- Saving **adds** the ticked items to every selected image and removes only what you removed with ×;
+  each image keeps its other tags. A ticked suggestion that some images already have is added to the rest.
+- `Esc` drops back to the first image; clicking a tile opens that image on its own.
+
 ## Models
 
 | Model | Notes |

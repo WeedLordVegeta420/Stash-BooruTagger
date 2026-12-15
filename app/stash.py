@@ -217,13 +217,31 @@ class StashClient:
         out.sort(key=lambda p: (not p["name"].lower().startswith(q), len(p["name"])))
         return out[:limit]
 
-    def update_image(self, image_id: str, tag_ids: list[str], performer_ids: list[str],
-                     organized: bool | None) -> dict:
-        inp: dict = {"id": image_id, "tag_ids": tag_ids, "performer_ids": performer_ids}
+    def bulk_update_images(self, ids: list[str], add_tags: list[str], remove_tags: list[str],
+                           add_performers: list[str], remove_performers: list[str],
+                           organized: bool | None) -> list[dict]:
+        """Add/remove tags and performers on several images, keeping their other tags."""
+        mutation = f"mutation($i: BulkImageUpdateInput!) {{ bulkImageUpdate(input: $i) {{ {IMAGE_FIELDS} }} }}"
+        calls = []
+        add: dict = {"ids": ids}
+        if add_tags:
+            add["tag_ids"] = {"ids": add_tags, "mode": "ADD"}
+        if add_performers:
+            add["performer_ids"] = {"ids": add_performers, "mode": "ADD"}
         if organized is not None:
-            inp["organized"] = organized
-        data = self.gql(
-            f"mutation($i: ImageUpdateInput!) {{ imageUpdate(input: $i) {{ {IMAGE_FIELDS} }} }}",
-            {"i": inp},
-        )
-        return data["imageUpdate"]
+            add["organized"] = organized
+        if len(add) > 1:
+            calls.append(add)
+        remove: dict = {"ids": ids}
+        if remove_tags:
+            remove["tag_ids"] = {"ids": remove_tags, "mode": "REMOVE"}
+        if remove_performers:
+            remove["performer_ids"] = {"ids": remove_performers, "mode": "REMOVE"}
+        if len(remove) > 1:
+            calls.append(remove)
+        images = None
+        for inp in calls:
+            images = self.gql(mutation, {"i": inp})["bulkImageUpdate"]
+        if images is None:  # nothing to change
+            images = [self.get_image(i) for i in ids]
+        return images

@@ -51,9 +51,10 @@
   </aside>
 
   <main id="workspace">
-    <div id="empty" class="empty">Select an image on the left to start tagging.</div>
+    <div id="empty" class="empty">Select an image on the left to start tagging.<br>
+      Ctrl+click or Shift+click to tag several images at once.</div>
     <div id="editor" hidden>
-      <section class="viewer">
+      <section class="viewer" id="single-view">
         <img id="preview" alt="">
         <video id="preview-video" class="preview" autoplay loop muted playsinline controls hidden></video>
         <div class="meta">
@@ -61,6 +62,16 @@
           <span id="img-info" class="muted"></span>
           <a id="img-link" target="_blank" rel="noopener">Open in Stash ↗</a>
         </div>
+      </section>
+
+      <section class="multi-view" id="multi-view" hidden>
+        <div class="multi-head">
+          <strong id="multi-title"></strong>
+          <span class="muted small">Ctrl+click to add/remove · Shift+click for a range · Esc to clear</span>
+          <div class="spacer"></div>
+          <button id="clear-sel" type="button">Clear selection</button>
+        </div>
+        <div id="tiles" class="tiles"></div>
       </section>
 
       <section class="tags">
@@ -82,7 +93,7 @@
 
         <div class="block">
           <div class="suggest-head">
-            <h2>Suggested</h2>
+            <h2 id="suggest-title">Suggested</h2>
             <label class="inline small">Threshold
               <input id="threshold" type="range" min="0.05" max="0.95" step="0.01">
               <output id="threshold-val"></output>

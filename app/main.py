@@ -294,24 +294,28 @@ class NewPerformer(BaseModel):
 
 
 class SaveRequest(BaseModel):
-    keep_tag_ids: list[str] = []  # existing tag ids to keep/add
-    new_tags: list[str] = []  # tag names, created if missing
-    keep_performer_ids: list[str] = []
+    """Changes applied to every image in image_ids (Stash bulk update: add / remove)."""
+    image_ids: list[str]
+    add_tag_ids: list[str] = []
+    new_tags: list[str] = []  # tag names, looked up or created
+    remove_tag_ids: list[str] = []
+    add_performer_ids: list[str] = []
     new_performers: list[NewPerformer] = []
-    organized: bool | None = None
+    remove_performer_ids: list[str] = []
+    organized: bool | None = None  # None = leave unchanged
 
 
-@app.post("/api/image/{image_id}/save")
-def save(image_id: str, body: SaveRequest):
+@app.post("/api/images/save")
+def save(body: SaveRequest):
     s = get_settings()
     client = stash()
-    tag_ids = list(dict.fromkeys(body.keep_tag_ids))
+    if not body.image_ids:
+        raise HTTPException(400, "No images selected")
     created, skipped = [], []
-    names = list(body.new_tags)
-    if s.marker_tag:
-        names.append(s.marker_tag)
-    for name in names:
-        name = name.strip()
+
+    tag_ids = list(body.add_tag_ids)
+    names = list(body.new_tags) + ([s.marker_tag] if s.marker_tag else [])
+    for name in (n.strip() for n in names):
         if not name:
             continue
         tag = client.lookup_tag(name)
@@ -321,9 +325,9 @@ def save(image_id: str, body: SaveRequest):
                 continue
             tag = client.create_tag(name)
             created.append(tag["name"])
-        if tag["id"] not in tag_ids:
-            tag_ids.append(tag["id"])
-    performer_ids = list(dict.fromkeys(body.keep_performer_ids))
+        tag_ids.append(tag["id"])
+
+    performer_ids = list(body.add_performer_ids)
     for np_ in body.new_performers:
         name = np_.name.strip()
         if not name:
@@ -335,11 +339,16 @@ def save(image_id: str, body: SaveRequest):
                 continue
             perf = client.create_performer(name, np_.disambiguation, [np_.alias])
             created.append(f"performer {perf_label(perf)}")
-        if perf["id"] not in performer_ids:
-            performer_ids.append(perf["id"])
-    organized = body.organized if body.organized is not None else (True if s.mark_organized else None)
-    updated = client.update_image(image_id, tag_ids, performer_ids, organized)
-    return {"image": image_summary(updated), "created": created, "skipped": skipped}
+        performer_ids.append(perf["id"])
+
+    tag_ids = list(dict.fromkeys(tag_ids))
+    performer_ids = list(dict.fromkeys(performer_ids))
+    # Never remove something that is also being added.
+    remove_tags = [t for t in dict.fromkeys(body.remove_tag_ids) if t not in tag_ids]
+    remove_perfs = [p for p in dict.fromkeys(body.remove_performer_ids) if p not in performer_ids]
+    images = client.bulk_update_images(body.image_ids, tag_ids, remove_tags, performer_ids, remove_perfs,
+                                       body.organized)
+    return {"images": [image_summary(i) for i in images], "created": created, "skipped": skipped}
 
 
 @app.get("/api/tags/search")

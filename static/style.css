@@ -108,3 +108,18 @@ dialog .actions { position: static; padding: 8px 0 0; border: 0; }
 h2.gap { margin-top: 12px; }
 .chip.perf { border-color: #c58cff66; }
 .tagkind.performer { color: #c58cff; border-color: #c58cff; }
+
+/* ---- multi-select ---- */
+.grid { user-select: none; }
+.thumb.selected { border-color: var(--accent); box-shadow: 0 0 0 2px #4f8cff55; }
+.multi-view { display: flex; flex-direction: column; min-height: 0; padding: 12px; gap: 10px; }
+.multi-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.tiles { flex: 1; min-height: 0; overflow: hidden; display: grid; gap: 8px; align-content: start; }
+.tile { position: relative; background: #0c0e11; border-radius: 8px; overflow: hidden; cursor: pointer; border: 1px solid var(--border); min-width: 0; }
+.tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tile .tile-x { position: absolute; top: 4px; right: 4px; padding: 0 7px; border-radius: 10px; background: #000a; border: 0; }
+.tile .tile-state { position: absolute; left: 4px; bottom: 4px; font-size: 11px; background: #000b; padding: 1px 6px; border-radius: 8px; }
+.tile .tile-state.err { color: var(--bad); }
+.tile.done::after { content: "✓"; position: absolute; top: 4px; left: 8px; color: var(--good); font-weight: 700; text-shadow: 0 0 3px #000; }
+.chip .count { color: var(--muted); font-size: 10px; }
+.chip.partial { border-style: dashed; }
