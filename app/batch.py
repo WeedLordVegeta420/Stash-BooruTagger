@@ -14,7 +14,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields
 
-from . import danbooru, db, media, taggers
+from . import danbooru, db, feedback, media, taggers
 from .config import Settings, get_settings
 from .matching import fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
@@ -75,6 +75,13 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
             need, review_at = rules.auto_character_threshold, s.character_threshold
         else:
             need, review_at = rules.auto_threshold, s.threshold
+        # Per-tag rules learned from reviews (see app/feedback.py): a tag's own threshold
+        # raises both bars; "never auto-apply" leaves it for review only.
+        own = it.get("own_threshold")
+        if own is not None:
+            need, review_at = max(need, own), max(review_at, own)
+        if it.get("no_auto"):
+            need = float("inf")
         if it["on_image"]:
             confident += score >= need
             continue
@@ -615,6 +622,7 @@ class Runner:
             # Series can only matter at or above the character threshold: skip Danbooru lookups below it.
             items = match_predictions(page.preds[image_id], image_summary(img), s, client,
                                       series_min=s.character_threshold)
+            feedback.annotate(items, row["model"], s, with_history=False)
             plan = decide(items, rules, s)
             results.append({"image_id": image_id, "status": status_for(plan, row["mode"]),
                             "reasons": plan["reasons"], "plan": plan})
@@ -751,6 +759,15 @@ class Runner:
                 if r["status"] == "queued":
                     ctx.reasons.update({_reason_kind(x) for x in r["reasons"]})
                     ctx.missing.update(f'{m["kind"]}:{m["name"]}' for m in plan.get("missing", []))
+            if not ctx.dry:
+                # Images this job wrote no longer wait in older jobs' review queues.
+                written = [r["image_id"] for r in results if r["status"] in ("applied", "skipped")]
+                for i in range(0, len(written), 500):
+                    chunk = written[i:i + 500]
+                    c.execute(
+                        f"""UPDATE job_items SET reviewed = ? WHERE status = 'queued' AND reviewed IS NULL
+                            AND job_id != ? AND image_id IN ({','.join('?' * len(chunk))})""",
+                        (time.time(), ctx.job_id, *chunk))
             if page is not None and not ctx.retry:
                 ctx.cursor = int(page.images[-1]["id"])
             now = time.time()

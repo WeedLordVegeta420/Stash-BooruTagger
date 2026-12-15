@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag accuracy · Stash BooruTagger</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="batch-page">
+<header>
+  <h1>Stash BooruTagger · Tag accuracy</h1>
+  <span id="summary" class="muted small"></span>
+  <div class="spacer"></div>
+  <a href="/missing" class="button">Missing tags</a>
+  <a href="/batch" class="button">Batch jobs</a>
+  <a href="/" class="button">← Back to tagging</a>
+</header>
+
+<main class="batch-main missing-main">
+  <div class="card">
+    <p class="muted small" style="margin:0 0 8px">
+      Every save in the tagger records which suggestions you kept and which you dropped (unticked, or
+      removed after a batch job applied them). Once a tag has enough saves, this page recommends a
+      change: <b>Never suggest</b> it, give it its <b>own threshold</b> (used to pre-tick it in the
+      tagger and as an extra bar for batch jobs), or <b>never auto-apply</b> it in batch jobs.
+      Nothing changes until you apply a recommendation.
+    </p>
+    <div class="row toolbar">
+      <label class="inline small">Model <select id="model"></select></label>
+      <label class="inline small">Show <select id="show">
+        <option value="recommended">With a recommendation</option>
+        <option value="rules">With their own setting</option>
+        <option value="all">All tags with saves</option>
+        <option value="blind">Model blind spots</option>
+      </select></label>
+      <input id="filter" type="search" placeholder="Filter by tag…">
+      <div class="spacer"></div>
+      <span id="legend" class="muted small">
+        <span class="range-swatch kept"></span> kept
+        <span class="range-swatch dropped"></span> dropped
+        <span class="range-mark"></span> threshold
+      </span>
+    </div>
+  </div>
+
+  <div class="card">
+    <table class="missing-table accuracy-table">
+      <thead>
+        <tr>
+          <th>Tag</th>
+          <th>Kind</th>
+          <th class="num">Saves</th>
+          <th class="num">Kept</th>
+          <th>Confidence when kept / dropped</th>
+          <th>Setting</th>
+          <th>Recommendation</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" class="muted" hidden></p>
+  </div>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/accuracy.js"></script>
+</body>
+</html>

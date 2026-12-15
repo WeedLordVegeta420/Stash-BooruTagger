@@ -557,6 +557,7 @@ function computeView() {
 // ---------------------------------------------------------------- tag panel
 // Characters and the series derived from them use the (stricter) character threshold.
 function threshFor(p) {
+  if (p.own_threshold != null) return p.own_threshold; // set on the Tag accuracy page
   return p.category === "character" || p.category === "copyright"
     ? Math.max(state.threshold, state.settings.character_threshold) : state.threshold;
 }
@@ -600,6 +601,9 @@ function suggestionRow(it, n) {
     it.onCount && !it.onAll ? `On ${it.onCount} of ${n} images; ticking adds it to the rest` : null,
     !it.match_id ? `Not in Stash yet: will be created as a new ${it.kind}` : null,
     it.auto ? "The batch job's rules would have applied this automatically" : null,
+    it.history ? `Your saves: kept ${it.history.kept} of ${it.history.kept + it.history.dropped} times` : null,
+    it.own_threshold != null ? `Own threshold ${it.own_threshold.toFixed(2)} (Tag accuracy page)` : null,
+    it.no_auto ? "Never auto-applied by batch jobs" : null,
   ];
   return el("li", { class: checked ? "" : "unchecked", onclick: () => toggle(it),
       ...hoverAttrs(it.kind, it.match_id, it.name, it.display, meta) },
@@ -848,6 +852,43 @@ function wireHoverCards() {
 }
 
 // ---------------------------------------------------------------- save / navigation
+// What you kept or dropped, per image, for the Tag accuracy page (see app/feedback.py).
+const fbKind = (it) => (it.kind === "performer" ? "performer" : it.category === "copyright" ? "series" : "tag");
+const booruOf = (name) => {
+  const prefix = state.settings.tag_prefix || "";
+  const n = prefix && name.toLowerCase().startsWith(prefix.toLowerCase()) ? name.slice(prefix.length) : name;
+  return n.trim().toLowerCase().replace(/ /g, "_");
+};
+
+function buildFeedback(view, plan) {
+  const out = [];
+  const removed = new Set(plan.removed);
+  const work = state.work;
+  for (const it of view.suggestions) {
+    const thr = threshFor(it);
+    for (const img of work.images.values()) {
+      const p = work.preds.get(img.id)?.find((x) => predKey(x) === it.key);
+      if (!p) continue;
+      const list = it.kind === "performer" ? img.performers : img.tags;
+      const has = it.match_id && list.some((x) => x.id === it.match_id);
+      let decision = null;
+      if (has) decision = removed.has(`${it.kind}:${it.match_id}`) ? "removed" : null;
+      else if (isChecked(it)) decision = p.score >= thr ? "accepted" : "added_low";
+      else if (p.score >= thr) decision = "rejected";
+      if (decision) out.push({ image_id: img.id, kind: fbKind(it), tag: it.name, score: p.score, decision });
+    }
+  }
+  // Added by hand and not among the suggestions at all: the model missed it.
+  const suggested = new Set(view.suggestions.map((it) => it.key));
+  for (const x of state.extra) {
+    if (suggested.has(x.key)) continue;
+    for (const img of work.images.values()) {
+      out.push({ image_id: img.id, kind: x.kind === "performer" ? "performer" : "tag", tag: booruOf(x.name), score: null, decision: "missed" });
+    }
+  }
+  return out;
+}
+
 async function save() {
   if (!state.work || $("save").disabled) return;
   const view = computeView();
@@ -870,6 +911,8 @@ async function save() {
     remove_performer_ids: removedIds("performer"),
     // Ticked: mark organized. Unticked by the user: unmark. Otherwise leave each image as it is.
     organized: checked ? true : checked !== state.organizedInitial ? false : null,
+    model: $("model").value,
+    feedback: buildFeedback(view, plan),
   };
   $("save").disabled = true;
   try {

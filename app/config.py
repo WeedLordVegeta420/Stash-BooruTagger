@@ -48,6 +48,9 @@ class Settings:
     series_parent_tag: str = ""
     # Model tag names that are never suggested.
     blacklist: list[str] = field(default_factory=list)
+    # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
+    # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
+    tag_rules: dict = field(default_factory=dict)
 
 
 _lock = threading.Lock()
@@ -67,6 +70,8 @@ def _coerce(data: dict) -> Settings:
             value = bool(value)
         elif isinstance(default, float):
             value = float(value)
+        elif isinstance(default, dict):
+            value = value if isinstance(value, dict) else {}
         elif isinstance(default, list):
             if isinstance(value, str):
                 value = [v.strip() for v in value.replace("\n", ",").split(",")]

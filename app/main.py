@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import batch, danbooru, db, media, missing, taggers
+from . import batch, danbooru, db, feedback, media, missing, taggers
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -215,6 +215,7 @@ def predict(image_id: str, body: PredictRequest):
 
     image = image_summary(img)
     out = match_predictions(preds, image, s, stash())
+    feedback.annotate(out, model, s)
     review = batch.review_info(image_id, body.review_job)
     if review:
         # "auto" = the job's own decision, even if a different model is selected now.
@@ -241,6 +242,8 @@ class SaveRequest(BaseModel):
     new_performers: list[NewPerformer] = []
     remove_performer_ids: list[str] = []
     organized: bool | None = None  # None = leave unchanged
+    model: str | None = None  # model whose suggestions the feedback is about
+    feedback: list[dict] = []  # per image: what was kept / rejected (see app/feedback.py)
 
 
 @app.post("/api/images/save")
@@ -294,6 +297,8 @@ def save(body: SaveRequest):
     images = client.bulk_update_images(body.image_ids, tag_ids, remove_tags, performer_ids, remove_perfs,
                                        body.organized)
     batch.mark_reviewed(body.image_ids)  # saved in the tagger: no longer waiting for review
+    if body.feedback and body.model in taggers.MODELS:
+        feedback.record(body.model, body.feedback)
     return {"images": [image_summary(i) for i in images], "created": created, "skipped": skipped}
 
 
@@ -426,6 +431,53 @@ def missing_action(action: str, body: MissingAction):
     if action == "unhide":
         return {"unhidden": missing.unhide(items)}
     raise HTTPException(404, "Unknown action")
+
+
+class AccuracyAction(BaseModel):
+    model: str
+    key: str  # "<kind>:<tag>"
+    action: str  # never | threshold | no_auto | auto | reset | dismiss
+    value: float | None = None
+    rec: str | None = None  # for dismiss
+
+
+@app.get("/accuracy")
+def accuracy_page():
+    return FileResponse(ROOT / "static" / "accuracy.html")
+
+
+@app.get("/api/accuracy")
+def accuracy(model: str | None = None):
+    s = get_settings()
+    model = model or s.model
+    return {"model": model, "models": feedback.models_with_feedback(), "tags": feedback.analyse(model, s),
+            "thresholds": {"general": s.threshold, "character": s.character_threshold}}
+
+
+@app.post("/api/accuracy/apply")
+def accuracy_apply(body: AccuracyAction):
+    if body.model not in taggers.MODELS:
+        raise HTTPException(400, f"Unknown model {body.model}")
+    kind, _, tag = body.key.partition(":")
+    if kind not in feedback.KINDS or not tag:
+        raise HTTPException(400, "Bad tag key")
+    if body.action == "never":
+        feedback.never_suggest(tag)
+    elif body.action == "threshold":
+        if body.value is None:
+            raise HTTPException(400, "Missing threshold")
+        feedback.set_rule(body.model, body.key, threshold=body.value)
+    elif body.action == "no_auto":
+        feedback.set_rule(body.model, body.key, no_auto=True)
+    elif body.action == "auto":
+        feedback.set_rule(body.model, body.key, no_auto=False)
+    elif body.action == "reset":
+        feedback.set_rule(body.model, body.key, threshold=None, no_auto=False)
+    elif body.action == "dismiss":
+        feedback.dismiss(body.model, body.key, body.rec or "")
+    else:
+        raise HTTPException(404, "Unknown action")
+    return {"ok": True}
 
 
 @app.get("/api/review/jobs")

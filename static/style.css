@@ -241,3 +241,18 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .samples img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; background: #0c0e11; display: block; }
 .small-btn { padding: 2px 9px; font-size: 12px; }
 .alias-form input { width: 220px; padding: 3px 6px; }
+
+/* ---- tag accuracy ---- */
+.accuracy-table td { vertical-align: top; }
+.rangebar { position: relative; height: 16px; min-width: 180px; background: var(--bg); border-radius: 3px; margin-top: 4px; }
+.rangebar .range { position: absolute; height: 6px; border-radius: 3px; }
+.rangebar .range.kept { top: 2px; background: var(--good); }
+.rangebar .range.dropped { top: 9px; background: var(--bad); }
+.rangebar .range i { position: absolute; top: -2px; width: 2px; height: 10px; background: var(--text); }
+.range-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
+#legend .range-mark { position: relative; display: inline-block; width: 2px; height: 12px; top: 2px; margin-left: 8px; }
+.range-swatch { display: inline-block; width: 14px; height: 6px; border-radius: 3px; margin-left: 8px; }
+.range-swatch.kept { background: var(--good); }
+.range-swatch.dropped { background: var(--bad); }
+.setting { display: flex; flex-direction: column; gap: 4px; }
+.threshold-form input { width: 70px; padding: 2px 6px; }

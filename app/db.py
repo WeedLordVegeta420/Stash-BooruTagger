@@ -61,6 +61,25 @@ CREATE TABLE IF NOT EXISTS job_items (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
 
+CREATE TABLE IF NOT EXISTS feedback (
+    model    TEXT NOT NULL,
+    kind     TEXT NOT NULL,          -- tag | performer | series
+    tag      TEXT NOT NULL,          -- the model's tag (Danbooru name)
+    image_id TEXT NOT NULL,
+    score    REAL,                   -- the model's confidence for this image (NULL: not suggested)
+    decision TEXT NOT NULL,          -- accepted | added_low | rejected | removed | missed
+    at       REAL NOT NULL,
+    PRIMARY KEY (model, kind, tag, image_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS feedback_dismissed (
+    model TEXT NOT NULL,
+    key   TEXT NOT NULL,             -- "<kind>:<tag>"
+    rec   TEXT NOT NULL,             -- the recommendation dismissed (never | threshold | lower | no_auto)
+    at    REAL NOT NULL,
+    PRIMARY KEY (model, key, rec)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS danbooru_series (
     character TEXT PRIMARY KEY,    -- Danbooru character tag, e.g. rem_(re:zero)
     series    TEXT NOT NULL,       -- JSON: [{"name": ..., "frequency": ...}], [] = none found

@@ -120,6 +120,30 @@ jobs or one job), with example images that open in the review queue. For each:
 Select several to create or hide them at once. Changes apply to later jobs and to the tagger's
 suggestions; the reasons already recorded for queued images don't change.
 
+### Tag accuracy (learning from your reviews)
+
+Every save in the tagger records, per image and model, which suggestions you kept, which ticked
+ones you unticked, which below-threshold ones you ticked, which existing tags you removed (e.g.
+after a batch job applied them) and which tags you added by hand that the model didn't suggest.
+Suggestions left unticked below their threshold aren't recorded. Hovering a suggestion shows how
+often you kept it.
+
+**Accuracy** (`/accuracy`) shows, per tag, how often you kept it and the confidence ranges where you
+kept or dropped it. Once a tag has at least 10 kept-or-dropped saves it recommends one change, which
+is only made when you click **Apply**:
+
+- **Never suggest**: dropped at least 80% of the time.
+- **Raise its threshold**: to the lowest value at which you kept at least 90% of what passes.
+- **Lower its threshold**: you often ticked it below its threshold.
+- **Don't auto-apply**: dropped or removed at least 3 times (30%) even at ≥ 0.85 confidence.
+
+Tags you keep adding by hand are listed as model blind spots. A tag's own threshold (per model) is
+used to pre-tick it in the tagger and is an extra bar for batch jobs, which auto-apply only at or
+above both it and the job's threshold; "no auto-apply" tags are never applied by jobs. Thresholds
+can also be set or reset by hand on the page.
+
+When a job writes an image, that image also leaves the review queue of older jobs.
+
 Clips without a generated thumbnail (Stash then serves the video itself) are tagged and shown from a
 single frame grabbed with ffmpeg (from PATH, or the ffmpeg Stash is configured with).
 
