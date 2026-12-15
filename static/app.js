@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const state = {
   settings: null,
-  list: { page: 1, perPage: 30, count: 0, images: [] },
+  list: { page: 1, perPage: 30, count: 0, images: [], seed: null }, // seed: of the random order
   done: new Set(),        // image ids saved this session
   sel: [],                // selected images (1 = single mode, 2+ = multi mode)
   anchor: -1,             // list index Shift+click ranges start from
@@ -223,6 +223,7 @@ function updateListControls() {
     $(id).disabled = review;
     $(id).title = review ? why : "";
   }
+  $("shuffle").hidden = review || $("sort").value !== "random";
   if (!review) setDirection($("direction").value); // its own tooltip back
   $("search").placeholder = review ? "Search isn't available for the review queue" : "Search path / title…";
 }
@@ -236,16 +237,26 @@ function filterParams() {
   };
 }
 
+// Random order uses a seed (Stash's "random_<seed>" sort), so it stays the same from page to page
+// and across visits until you shuffle.
+const newSeed = () => Math.floor(Math.random() * 1e8);
+
+function sortParam() {
+  if ($("sort").value !== "random") return $("sort").value;
+  state.list.seed ??= newSeed();
+  return `random_${state.list.seed}`;
+}
+
 function listParams(page = state.list.page) {
   return new URLSearchParams({
     page, per_page: state.list.perPage, ...filterParams(),
-    sort: $("sort").value, direction: $("direction").value,
+    sort: sortParam(), direction: $("direction").value,
     with_count: "false", // the total comes separately (see ensureCount): it's the slow half
   });
 }
 
 const filterKey = () => JSON.stringify(filterParams());
-const pageKey = () => JSON.stringify([filterParams(), $("sort").value, $("direction").value, state.list.perPage]);
+const pageKey = () => JSON.stringify([filterParams(), sortParam(), $("direction").value, state.list.perPage]);
 const PER_PAGE_CHOICES = [30, 60, 100];
 
 // The list filters (and page) are remembered across refreshes and visits to the Batch page.
@@ -256,7 +267,7 @@ function saveListPrefs() {
     localStorage.setItem(LIST_PREFS_KEY, JSON.stringify({
       mode: $("mode").value, q: $("search").value, sort: $("sort").value,
       direction: $("direction").value, page: state.list.page, reviewJob: $("review-job").value,
-      perPage: state.list.perPage,
+      perPage: state.list.perPage, seed: state.list.seed,
     }));
   } catch { /* storage unavailable (private mode): just don't remember */ }
 }
@@ -286,6 +297,7 @@ function restoreListPrefs() {
   if (typeof prefs.reviewJob === "string") state.wantedReviewJob = prefs.reviewJob;
   if (Number.isInteger(prefs.page) && prefs.page > 0) state.list.page = prefs.page;
   if (PER_PAGE_CHOICES.includes(prefs.perPage)) state.list.perPage = prefs.perPage;
+  if (Number.isInteger(prefs.seed) && prefs.seed >= 0) state.list.seed = prefs.seed;
   $("per-page").value = String(state.list.perPage);
 }
 
@@ -367,11 +379,11 @@ function countSaved(images) {
   renderCounts();
 }
 
-// Load the page after this one in the background (not for orders that change between queries).
+// Load the page after this one in the background (not for "Date updated", which saving changes;
+// random order is seeded, so it stays put).
 function loadAhead(token) {
   ahead = null;
-  const sort = $("sort").value;
-  if (isReview() || sort === "random" || sort === "updated_at" || !hasMorePages()) return;
+  if (isReview() || $("sort").value === "updated_at" || !hasMorePages()) return;
   const mine = { key: pageKey(), after: state.list.page, images: null };
   ahead = mine;
   setTimeout(async () => { // let the selected image's own requests go first
@@ -1279,6 +1291,7 @@ function wire() {
   const relist = () => { state.list.page = 1; predCache.clear(); updateReviewLabel(); loadList(); };
   for (const id of ["mode", "sort", "review-job"]) $(id).onchange = relist;
   $("direction").onclick = () => { setDirection($("direction").value === "ASC" ? "DESC" : "ASC"); relist(); };
+  $("shuffle").onclick = () => { state.list.seed = newSeed(); relist(); };
   $("per-page").onchange = () => { // keep the first image shown on the new page
     const per = parseInt($("per-page").value, 10);
     const first = (state.list.page - 1) * state.list.perPage;

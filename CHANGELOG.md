@@ -17,6 +17,9 @@ breaking changes; they'll be called out here.
   Container Registry for each version tag.
 - *Blur all images* setting: an NSFW filter that blurs every image and video in the app, e.g. for
   screenshots. Off by default.
+- *Random* order on the tagging page keeps the same shuffle across pages, refreshes and visits
+  (a seeded sort); a 🔀 button shuffles again. The next page now loads in the background in
+  Random order too.
 - *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when the
   app reaches it at an address the browser can't, as in Docker.
 

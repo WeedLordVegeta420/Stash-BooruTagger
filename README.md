@@ -154,8 +154,10 @@ the Settings page shows them as fixed, and they're never written into it.
    total follows (kept for a minute and lowered as saved images leave the list). The next page is
    loaded in the background, so moving on to it (from a page's last image, or with ›) is instant.
    A background page loaded within the last minute is used as it is; an older one is shown at once
-   and checked with Stash, which updates it if the list changed. Not for *Random* or *Date updated*
-   order, nor for › after saved images left a filtered list (the next page number has shifted then).
+   and checked with Stash, which updates it if the list changed. Not for *Date updated* order, nor
+   for › after saved images left a filtered list (the next page number has shifted then).
+   *Random* order keeps the same shuffle from page to page and across visits; 🔀 next to it
+   shuffles again.
 2. Click an image. The model runs (the next image is pre-tagged in the background).
 3. Tick or untick suggestions. Badges show **on image**, **new** (will be created) and
    character/rating tags. Remove existing tags with ×, or add tags by hand (autocompletes from Stash).
