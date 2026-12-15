@@ -14,6 +14,7 @@ const state = {
   threshold: 0.35,
   token: 0,               // bumps whenever the selection/model changes, to drop stale results
   organizedInitial: false,
+  rating: { initial: null, value: null }, // rating100 (0-100), null = none, "mixed" = differs across the selection
 };
 const predCache = new Map(); // `${model}:${id}` -> { image, predictions }
 
@@ -127,6 +128,7 @@ async function saveSettings() {
     await api("/api/settings", { method: "POST", body: data });
     predCache.clear(); // tag naming may have changed
     await loadSettings();
+    if (state.work) renderRating(); // the rating system may have changed
     $("settings").close();
     const ok = await checkStatus();
     if (ok) {
@@ -334,6 +336,10 @@ function select(images, keepChoices = false) {
   const all = state.sel;
   const organized = all.every((img) => img.organized) || state.settings.mark_organized;
   $("organized").checked = state.organizedInitial = organized;
+  const ratings = new Set(all.map((img) => img.rating100 ?? null));
+  const r = ratings.size === 1 ? [...ratings][0] : "mixed";
+  state.rating = { initial: r, value: r };
+  renderRating();
   $("save-summary").textContent = "";
   $("save").textContent = isMulti() ? `Save ${all.length} & next` : "Save & next";
   renderViewer();
@@ -889,6 +895,64 @@ function buildFeedback(view, plan) {
   return out;
 }
 
+// ---------------------------------------------------------------- rating
+// Entered as 5 stars, 10 stars or a decimal 0.0-10.0 (Settings); Stash stores rating100.
+function ratingSteps() {
+  return { stars5: 5, stars10: 10 }[state.settings?.rating_system] || 0; // 0 = decimal
+}
+
+function ratingText(v) {
+  if (v === "mixed") return "mixed";
+  if (v == null) return "not rated";
+  const steps = ratingSteps();
+  return steps ? `${+(v / (100 / steps)).toFixed(2)} / ${steps}` : (v / 10).toFixed(1);
+}
+
+function setRating(v) {
+  state.rating.value = v;
+  renderRating();
+}
+
+function renderRating() {
+  const box = $("rating");
+  const { value, initial } = state.rating;
+  const steps = ratingSteps();
+  const changed = value !== initial;
+  const label = el("span", { class: "rating-label small" + (changed ? " changed" : " muted") },
+    ratingText(value) + (changed ? " *" : ""));
+  const clear = value != null && value !== "mixed"
+    ? el("button", { type: "button", class: "rating-clear", title: "Clear the rating", onclick: () => setRating(null) }, "×") : null;
+  const reset = changed
+    ? el("button", { type: "button", class: "rating-clear", title: `Undo (back to ${ratingText(initial)})`, onclick: () => setRating(initial) }, "↺") : null;
+  if (steps) {
+    const step = 100 / steps;
+    const filled = typeof value === "number" ? Math.round(value / step) : 0;
+    const stars = [];
+    for (let i = 1; i <= steps; i++) {
+      stars.push(el("button", {
+        type: "button", class: "star" + (i <= filled ? " on" : ""), title: `${i} / ${steps}` + (i === filled ? " (click again to clear)" : ""),
+        onclick: () => setRating(i === filled && typeof value === "number" ? null : Math.round(i * step)),
+        onmouseenter: () => box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i)),
+      }, "★"));
+    }
+    box.replaceChildren(...[el("span", { class: "stars" + (steps > 5 ? " many" : ""),
+      onmouseleave: () => box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover")) }, stars), label, clear, reset]
+      .filter(Boolean)); // replaceChildren would show a missing button as "null"
+  } else {
+    const input = el("input", {
+      type: "number", min: 0, max: 10, step: 0.1, class: "rating-input",
+      placeholder: value === "mixed" ? "mixed" : "–", title: "Rating 0.0 – 10.0",
+      value: typeof value === "number" ? (value / 10).toFixed(1) : "",
+    });
+    input.addEventListener("change", () => {
+      const v = parseFloat(input.value);
+      setRating(input.value.trim() === "" ? (initial === "mixed" ? "mixed" : null) : Math.round(Math.min(10, Math.max(0, v)) * 10));
+    });
+    box.replaceChildren(...[el("span", { class: "small muted" }, "Rating"), input, el("span", { class: "muted small" }, "/ 10"), clear, reset]
+      .filter(Boolean));
+  }
+}
+
 async function save() {
   if (!state.work || $("save").disabled) return;
   const view = computeView();
@@ -913,6 +977,9 @@ async function save() {
     organized: checked ? true : checked !== state.organizedInitial ? false : null,
     model: $("model").value,
     feedback: buildFeedback(view, plan),
+    // Only sent when changed ("mixed" left alone keeps each image's own rating).
+    set_rating: state.rating.value !== state.rating.initial && state.rating.value !== "mixed",
+    rating100: state.rating.value === "mixed" ? null : state.rating.value,
   };
   $("save").disabled = true;
   try {

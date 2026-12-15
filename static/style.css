@@ -256,3 +256,18 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .range-swatch.dropped { background: var(--bad); }
 .setting { display: flex; flex-direction: column; gap: 4px; }
 .threshold-form input { width: 70px; padding: 2px 6px; }
+
+/* ---- rating ---- */
+.actions { flex-wrap: wrap; row-gap: 6px; }
+.rating { display: flex; align-items: center; gap: 6px; flex-basis: 100%; }
+.stars { display: inline-flex; }
+.star { background: none; border: none; padding: 0 1px; font-size: 20px; line-height: 1; color: #4a505a; cursor: pointer; }
+.stars.many .star { font-size: 16px; }
+.star.on { color: #f2c14e; }
+.stars:hover .star.on:not(.hover) { color: #8a7333; }
+.star.hover { color: #ffd76a; }
+.rating-label { min-width: 52px; font-variant-numeric: tabular-nums; }
+.rating-label.changed { color: var(--accent); }
+.rating-input { width: 64px; padding: 3px 6px; }
+.rating-clear { background: none; border: none; padding: 0 4px; color: var(--muted); cursor: pointer; font-size: 14px; }
+.rating-clear:hover { color: var(--text); }

@@ -242,6 +242,8 @@ class SaveRequest(BaseModel):
     new_performers: list[NewPerformer] = []
     remove_performer_ids: list[str] = []
     organized: bool | None = None  # None = leave unchanged
+    set_rating: bool = False  # change the rating: to rating100, or clear it when that is None
+    rating100: int | None = None
     model: str | None = None  # model whose suggestions the feedback is about
     feedback: list[dict] = []  # per image: what was kept / rejected (see app/feedback.py)
 
@@ -294,6 +296,8 @@ def save(body: SaveRequest):
     # Never remove something that is also being added.
     remove_tags = [t for t in dict.fromkeys(body.remove_tag_ids) if t not in tag_ids]
     remove_perfs = [p for p in dict.fromkeys(body.remove_performer_ids) if p not in performer_ids]
+    if body.set_rating:  # before the tag update, so the images it returns show the new rating
+        client.set_rating(body.image_ids, body.rating100)
     images = client.bulk_update_images(body.image_ids, tag_ids, remove_tags, performer_ids, remove_perfs,
                                        body.organized)
     batch.mark_reviewed(body.image_ids)  # saved in the tagger: no longer waiting for review

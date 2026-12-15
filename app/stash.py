@@ -17,6 +17,7 @@ IMAGE_FIELDS = """
   id
   title
   organized
+  rating100
   paths { thumbnail image }
   tags { id name }
   performers { id name disambiguation }
@@ -199,6 +200,16 @@ class StashClient:
         with self._tags_lock:
             if self._perf_index is not None:
                 self._perf_index = {k: [p for p in v if p["id"] != performer_id] for k, v in self._perf_index.items()}
+
+    def set_rating(self, ids: list[str], rating100: int | None) -> None:
+        """Set (or, with None, clear) the rating of several images."""
+        if rating100 is not None:
+            self.gql("mutation($i: BulkImageUpdateInput!) { bulkImageUpdate(input: $i) { id } }",
+                     {"i": {"ids": ids, "rating100": max(0, min(100, int(rating100)))}})
+            return
+        for image_id in ids:  # the bulk update can't clear a value
+            self.gql("mutation($i: ImageUpdateInput!) { imageUpdate(input: $i) { id } }",
+                     {"i": {"id": image_id, "rating100": None}})
 
     def get_images(self, ids: list[str]) -> list[dict]:
         """Several images by id, in the order given (deleted ones are left out)."""

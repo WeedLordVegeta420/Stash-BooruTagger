@@ -123,6 +123,7 @@
         </div>
 
         <div class="actions">
+          <div id="rating" class="rating" title="Rating (saved with Save &amp; next)"></div>
           <label class="inline small"><input id="organized" type="checkbox"> Mark organized</label>
           <div class="spacer"></div>
           <button id="skip" type="button" title="Next image (→)">Skip</button>
@@ -155,6 +156,12 @@
     <label class="inline"><input name="danbooru_descriptions" type="checkbox"> Show Danbooru wiki descriptions on hover when Stash has none</label>
     <label class="inline"><input name="danbooru_tag_descriptions" type="checkbox"> Give tags the app creates their Danbooru wiki description</label>
     <label class="inline"><input name="title_case" type="checkbox"> Title Case tag names (long hair → Long Hair)</label>
+    <label>Image rating
+      <select name="rating_system">
+        <option value="stars5">5 stars</option>
+        <option value="stars10">10 stars</option>
+        <option value="decimal">Decimal (0.0 – 10.0)</option>
+      </select></label>
     <label class="inline"><input name="create_missing_tags" type="checkbox"> Create tags that don't exist in Stash yet</label>
     <label class="inline"><input name="mark_organized" type="checkbox"> Tick "Mark organized" by default</label>
     <label>Tag prefix <input name="tag_prefix" placeholder="e.g. booru: (optional)"></label>

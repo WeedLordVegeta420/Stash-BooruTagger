@@ -63,6 +63,7 @@ def image_summary(img: dict) -> dict:
         "id": img["id"],
         "title": img.get("title") or (vf.get("path") or "").replace("\\", "/").rsplit("/", 1)[-1],
         "organized": img.get("organized", False),
+        "rating100": img.get("rating100"),
         "tags": img.get("tags") or [],
         "performers": [{"id": p["id"], "name": perf_label(p)} for p in img.get("performers") or []],
         "width": vf.get("width"),
