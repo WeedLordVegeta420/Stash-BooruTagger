@@ -174,12 +174,15 @@ h2.big { font-size: 18px; color: var(--text); text-transform: none; letter-spaci
 .stat.warn .stat-value { color: var(--warn); }
 .stat.bad .stat-value { color: var(--bad); }
 .batch-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-.barlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.barlist li { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+/* One grid for the whole list (rows are display: contents), so every row's columns line up
+   with the widest value instead of each row sizing its own. */
+.barlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto;
+           gap: 4px 8px; align-items: center; font-size: 12px; }
+.barlist li { display: contents; }
 .bl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bl-bar { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
 .bl-bar > span { display: block; height: 100%; background: var(--accent); }
-.bl-val { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bl-val { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .log { margin: 8px 0 0; font-size: 12px; max-height: 260px; overflow: auto; color: var(--muted); white-space: pre-wrap; }
 .err-text { color: var(--bad); }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
@@ -202,6 +205,8 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .review-box h2 a { text-transform: none; letter-spacing: 0; font-weight: normal; }
 .review-box .reasons { margin: 4px 0 6px; }
 #review-job { max-width: 100%; }
+.review-row { flex-wrap: nowrap; }
+.review-row select { flex: 1; min-width: 0; }
 a.button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 .page-jump { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }

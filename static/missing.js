@@ -34,7 +34,7 @@ function toast(msg, isErr = false) {
   t.className = "toast" + (isErr ? " err" : "");
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : 3500);
+  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : Math.max(3500, msg.length * 60));
 }
 
 const fmt = (n) => (n ?? 0).toLocaleString();
@@ -166,6 +166,7 @@ function row(it, peak) {
 
 // ---------------------------------------------------------------- actions
 async function run(items, fn) {
+  const before = state.meta?.missing ?? 0;
   for (const it of items) state.busy.add(keyOf(it));
   render();
   try {
@@ -175,6 +176,26 @@ async function run(items, fn) {
   } finally {
     for (const it of items) state.busy.delete(keyOf(it));
     await load();
+  }
+  // The last open entry was just handled: offer to re-check the images they held up.
+  if (before > 0 && state.meta?.missing === 0 && state.meta.waiting > 0) await offerRecheck();
+}
+
+async function offerRecheck() {
+  const job = scopeJob();
+  const where = job ? `in job #${job}` : "in every job";
+  if (!confirm(`All missing tags are handled. Re-check the ${fmt(state.meta.waiting)} images waiting for review ${where}, so the ones that now pass get tagged?\n\n` +
+    "Images that now pass are written to Stash by their job (Undo job removes them too; dry runs write nothing). " +
+    "The others stay queued with up-to-date reasons. Running jobs are left out.")) return;
+  try {
+    const res = await api("/api/review/recheck", { method: "POST",
+      body: job ? { job: parseInt(job, 10) } : { include_dry_runs: true } }); // this page counts dry runs too
+    const jobs = res.started.length;
+    const left = res.skipped.map((s) => `job #${s.id} ${s.reason}`).join("; ");
+    toast((jobs ? `Re-checking ${fmt(res.images)} images in ${jobs} job${jobs === 1 ? "" : "s"}: progress is on the Batch page.`
+      : "Nothing to re-check.") + (left ? ` Left out: ${left}.` : ""), !jobs && !!left);
+  } catch (e) {
+    toast(e.message, true);
   }
 }
 

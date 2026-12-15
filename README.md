@@ -114,6 +114,11 @@ applied get an **auto** badge. Saving an image (even without changes) takes it o
 of every job; the Batch page marks it *reviewed*. Predictions are saved, so queued images open
 without running the model again.
 
+**Re-check** next to the job picker re-checks the queue shown (see *Re-check queue* above): one job,
+or *All jobs*, which re-checks every writing job with images waiting. An image waiting in several
+jobs is re-checked once, by the newest of them (your latest rules). Jobs that are running, being
+undone or retrying failed images are left out and named; pause a running job to include it.
+
 ### Missing tags
 
 **Missing tags** (`/missing`, linked from the Batch page) lists the tags, series and performers the
@@ -126,6 +131,10 @@ jobs or one job), with example images that open in the review queue. For each:
 - **Alias…** adds it as an alias of an existing tag (by name) or performer (by the model's
   character tag), so it matches that tag/performer from now on.
 - **Hide** adds it to *Never suggest* (Unhide takes it back off).
+
+When you handle the last open entry and the list becomes empty, the page offers to re-check the
+images waiting for review in the jobs shown (all jobs here includes dry runs), so the ones you
+unblocked get tagged without opening each of them.
 
 The list is shown 25, 50 or 100 entries a page (filters are applied before paging), and ticked
 entries stay selected across pages, so you can select several to create or hide them at once.

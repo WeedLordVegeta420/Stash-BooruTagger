@@ -35,7 +35,7 @@ function toast(msg, isErr = false) {
   t.className = "toast" + (isErr ? " err" : "");
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : 3000);
+  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : Math.max(3000, msg.length * 60));
 }
 
 function el(tag, attrs = {}, ...children) {
@@ -164,12 +164,44 @@ async function loadReviewJobs(wanted) {
     ...data.jobs.map((j) => el("option", { value: String(j.id) },
       `Job #${j.id} · ${MODE_NAMES[j.mode] || j.mode} · ${j.waiting.toLocaleString()} waiting`)));
   if ([...sel.options].some((o) => o.value === String(keep ?? ""))) sel.value = String(keep ?? "");
-  $("mode-review").textContent = `Review queue (${data.all.toLocaleString()})`;
+  state.reviewJobs = data;
+  updateReviewLabel();
+}
+
+// "Review queue (N)" counts the queue picked next to it: one job's (dry runs too) or All jobs'.
+function updateReviewLabel() {
+  const data = state.reviewJobs || { all: 0, jobs: [] };
+  const job = data.jobs.find((j) => String(j.id) === $("review-job").value);
+  $("mode-review").textContent = `Review queue (${(job ? job.waiting : data.all).toLocaleString()})`;
+}
+
+// What a re-check request started (POST /api/review/recheck), in words.
+function recheckMessage(res) {
+  const jobs = res.started.length;
+  const left = res.skipped.map((s) => `job #${s.id} ${s.reason}`).join("; ");
+  const msg = jobs
+    ? `Re-checking ${res.images.toLocaleString()} images in ${jobs} job${jobs === 1 ? "" : "s"}: progress is on the Batch page.`
+    : "Nothing to re-check.";
+  return msg + (left ? ` Left out: ${left}.` : "");
+}
+
+async function recheckQueue() {
+  const job = $("review-job").value;
+  const scope = job ? `job #${job}'s review queue` : "the review queue of every job";
+  if (!confirm(`Re-check ${scope} against Stash as it is now (tags and aliases you've added, Never suggest, Tag accuracy rules), with each job's own rules?\n\n` +
+    "Images that now pass are written to Stash by their job (Undo job removes them too; dry runs write nothing). " +
+    "The others stay queued with up-to-date reasons. An image waiting in several jobs is re-checked by the newest. Running jobs are left out.")) return;
+  try {
+    const res = await api("/api/review/recheck", { method: "POST", body: job ? { job: parseInt(job, 10) } : {} });
+    toast(recheckMessage(res), !res.started.length && res.skipped.length > 0);
+  } catch (e) {
+    toast(e.message, true);
+  }
 }
 
 function updateListControls() {
   const review = isReview();
-  $("review-job").hidden = !review;
+  $("review-row").hidden = !review;
   // The queue is listed in image-id order from the app's database: no search or sort.
   const why = "Not available for the review queue: it is listed in image-id order from the app's database";
   for (const id of ["search", "sort", "direction"]) {
@@ -1036,8 +1068,9 @@ function wire() {
   let raf = 0;
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layoutTiles); }).observe($("tiles"));
   $("open-settings").onclick = openSettings;
+  $("review-recheck").onclick = recheckQueue;
   $("settings-save").onclick = saveSettings;
-  for (const id of ["mode", "sort", "direction", "review-job"]) $(id).onchange = () => { state.list.page = 1; predCache.clear(); loadList(); };
+  for (const id of ["mode", "sort", "direction", "review-job"]) $(id).onchange = () => { state.list.page = 1; predCache.clear(); updateReviewLabel(); loadList(); };
   let t;
   $("search").oninput = () => { clearTimeout(t); t = setTimeout(() => { state.list.page = 1; loadList(); }, 350); };
   $("prev-page").onclick = () => goToPage(state.list.page - 1);

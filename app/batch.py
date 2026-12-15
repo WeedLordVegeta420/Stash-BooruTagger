@@ -300,9 +300,7 @@ def set_status(job_id: int, action: str, delete_created: bool = False) -> dict:
         _update(job_id, status="pending", retry_failed=1)
         runner.wake()
     elif action == "recheck" and st in RECHECKABLE and job["waiting"] and not job["retry_failed"]:
-        _update(job_id, status="pending", recheck_json=json.dumps(job["recheck"] or {
-            "started": time.time(), "return": st, "total": job["waiting"],
-            "counts": {"applied": 0, "queued": 0, "skipped": 0, "failed": 0, "gone": 0}}))
+        _start_recheck(job)
         runner.wake()
     elif action == "undo" and st in TERMINAL and job["mode"] != "dry_run":
         stats = job["stats"]
@@ -341,6 +339,62 @@ def delete_job(job_id: int) -> dict:
         raise
     db.queue_changed(major=True)
     return {"deleted": job_id, "items": items}
+
+
+# An image waiting in a newer writing job's queue is that job's to re-check (with your latest rules).
+_NEWER_WAITING = """EXISTS (SELECT 1 FROM job_items o JOIN jobs oj ON oj.id = o.job_id
+    WHERE o.image_id = job_items.image_id AND o.job_id > job_items.job_id AND o.status = 'queued'
+    AND o.reviewed IS NULL AND oj.mode != 'dry_run' AND oj.status != 'undone')"""
+
+
+def _start_recheck(job: dict, newest_only: bool = False) -> int:
+    """Queue a re-check of the job's waiting images; returns how many it covers. A paused
+    re-check carries on where it stopped."""
+    if job["recheck"]:
+        _update(job["id"], status="pending")
+        return job["recheck"]["total"]
+    total = job["waiting"]
+    if newest_only:
+        total -= db.conn().execute(
+            f"""SELECT COUNT(*) FROM job_items WHERE job_id = ? AND status = 'queued' AND reviewed IS NULL
+                AND {_NEWER_WAITING}""", (job["id"],)).fetchone()[0]
+    _update(job["id"], status="pending", recheck_json=json.dumps({
+        "started": time.time(), "return": job["status"], "total": total, "newest_only": newest_only,
+        "counts": {"applied": 0, "queued": 0, "skipped": 0, "failed": 0, "gone": 0}}))
+    return total
+
+
+def recheck_all(include_dry_runs: bool = False) -> dict:
+    """Re-check every job with images waiting for review: writing jobs that haven't been undone
+    (and dry runs if asked). An image waiting in several writing jobs is re-checked once, by the
+    newest. Jobs that are running, or busy with something else, are left out and listed."""
+    started, skipped, images = [], [], 0
+    ids = [r[0] for r in db.conn().execute(
+        "SELECT DISTINCT job_id FROM job_items WHERE status = 'queued' AND reviewed IS NULL ORDER BY job_id")]
+    for job in map(job_row, ids):
+        if not job["waiting"] or job["status"] == "undone" or (job["mode"] == "dry_run" and not include_dry_runs):
+            continue
+        st = job["status"]
+        if job["recheck"] and st in ("pending", "running"):
+            skipped.append({"id": job["id"], "reason": "is already being re-checked"})
+        elif st in ("running", "pending"):
+            skipped.append({"id": job["id"], "reason": "is running: pause it to include its queue"})
+        elif st == "undo_pending" or st == "undoing":
+            skipped.append({"id": job["id"], "reason": "is being undone"})
+        elif job["retry_failed"]:
+            skipped.append({"id": job["id"], "reason": "is retrying its failed images"})
+        elif st not in RECHECKABLE:
+            skipped.append({"id": job["id"], "reason": f"is {st}"})
+        else:
+            n = _start_recheck(job, newest_only=job["mode"] != "dry_run")
+            if n:
+                started.append(job["id"])
+                images += n
+            else:  # every waiting image is also waiting in a newer job: nothing for this one to do
+                _update(job["id"], status=st, recheck_json=None)
+    if started:
+        runner.wake()
+    return {"started": sorted(started), "images": images, "skipped": skipped}
 
 
 def _update(job_id: int, **cols) -> None:
@@ -544,10 +598,11 @@ class Runner:
             if ctx.recheck:
                 # Images still waiting that this re-check hasn't done yet (processed_at is reset when an
                 # image is re-checked, so after a restart it carries on where it stopped).
+                newer = f"AND NOT {_NEWER_WAITING}" if ctx.recheck.get("newest_only") else ""
                 ids = [r[0] for r in db.conn().execute(
-                    """SELECT image_id FROM job_items WHERE job_id = ? AND status = 'queued' AND reviewed IS NULL
-                       AND processed_at < ? AND CAST(image_id AS INTEGER) > ?
-                       ORDER BY CAST(image_id AS INTEGER) LIMIT ?""",
+                    f"""SELECT image_id FROM job_items WHERE job_id = ? AND status = 'queued' AND reviewed IS NULL
+                        AND processed_at < ? AND CAST(image_id AS INTEGER) > ? {newer}
+                        ORDER BY CAST(image_id AS INTEGER) LIMIT ?""",
                     (job_id, ctx.recheck["started"], recheck_after, PAGE_SIZE))]
                 if not ids:
                     exhausted = True

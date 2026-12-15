@@ -488,6 +488,24 @@ def review_jobs():
     return batch.review_jobs()
 
 
+class RecheckRequest(BaseModel):
+    job: int | None = None  # None = every job with images waiting
+    include_dry_runs: bool = False  # with job None: dry runs too (as the Missing tags page counts them)
+
+
+@app.post("/api/review/recheck")
+def review_recheck(body: RecheckRequest):
+    if body.job is None:
+        return batch.recheck_all(body.include_dry_runs)
+    try:
+        job = batch.set_status(body.job, "recheck")
+    except KeyError:
+        raise HTTPException(404, "No such job")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"started": [job["id"]], "images": job["recheck"]["total"], "skipped": []}
+
+
 @app.get("/api/jobs")
 def jobs():
     return batch.list_jobs()

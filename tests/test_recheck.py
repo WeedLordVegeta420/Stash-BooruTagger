@@ -229,3 +229,103 @@ def test_recheck_endpoint(queue, stash):
     r = api.post(f"/api/jobs/{queue}/recheck")
     assert r.status_code == 200 and r.json()["status"] == "pending" and r.json()["recheck"]["total"] == 2
     assert api.post(f"/api/jobs/{queue}/recheck").status_code == 400
+
+
+# ---- every job at once --------------------------------------------------------------
+def run_all(**kw) -> dict:
+    """recheck_all(), then run the queued re-checks the way the runner would (oldest first)."""
+    out = batch.recheck_all(**kw)
+    for job_id in out["started"]:
+        batch.runner._run(job_id)
+    return out
+
+
+def test_recheck_all_covers_every_writing_job_once_per_image(stash, model, settings):
+    settings(marker_tag="AI Tagged")
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    first = run()
+    stash.add_image(2)
+    model.preds["2"] = [pred("dog_ears", 0.9)]
+    db.conn().execute("UPDATE jobs SET status = 'paused' WHERE id = ?", (first,))
+    second = run()  # lists images 1 and 2: image 1 now waits in both jobs
+    stash.add_tag("cat ears")
+    stash.add_tag("dog ears")
+    out = run_all()
+    # Image 1 waits in both jobs, so it's the newer job's: the first has nothing of its own left.
+    assert out == {"started": [second], "images": 2, "skipped": []}
+    assert stash.tag_names(1) == {"cat ears", "AI Tagged"} and stash.tag_names(2) == {"dog ears", "AI Tagged"}
+    assert batch.review_page(None, 1, 10)[0] == 0
+    assert batch.job_row(first)["status"] == "paused" and batch.job_row(second)["status"] == "done"
+
+
+def test_shared_image_is_rechecked_by_the_newest_job(stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9), pred("smile", 0.9)]
+    old = run()
+    new = run("auto_review", {"review_min_confident": 3})  # stricter: wants 3 confident tags
+    stash.add_tag("cat ears")
+    stash.add_tag("smile")
+    out = run_all()
+    assert out["started"] == [new]  # the old job, whose rules would apply it, leaves it alone
+    assert batch.job_row(old)["status"] == "done" and batch.job_row(old)["recheck"] is None
+    assert stash.tag_names(1) == set()
+    item = batch.job_items(new, "queued", 10, 0)["items"][0]
+    assert item["reasons"] == ["Only 2 confident tags"]
+
+
+def test_running_and_busy_jobs_are_left_out_and_named(stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    running, retrying = run(), run()
+    db.conn().execute("UPDATE jobs SET status = 'running' WHERE id = ?", (running,))
+    db.conn().execute("UPDATE jobs SET status = 'paused', retry_failed = 1 WHERE id = ?", (retrying,))
+    out = batch.recheck_all()
+    assert out["started"] == [] and out["images"] == 0
+    assert out["skipped"] == [{"id": running, "reason": "is running: pause it to include its queue"},
+                              {"id": retrying, "reason": "is retrying its failed images"}]
+
+
+def test_dry_runs_only_when_asked(stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    dry = run("dry_run")
+    assert batch.recheck_all()["started"] == []
+    stash.add_tag("cat ears")
+    out = run_all(include_dry_runs=True)
+    assert out["started"] == [dry] and statuses(dry) == {"1": "applied"}
+
+
+def test_paused_recheck_is_resumed_by_recheck_all(queue, stash):
+    batch.set_status(queue, "recheck")
+    batch.set_status(queue, "pause")  # pending -> paused, re-check kept
+    started = batch.job_row(queue)["recheck"]["started"]
+    stash.add_tag("cat ears")
+    out = run_all()
+    assert out["started"] == [queue] and out["images"] == 2
+    assert batch.job_row(queue)["stats"]["last_recheck"]["applied"] == 1
+    assert started  # the same re-check carried on
+
+
+def test_review_recheck_endpoint(queue, stash):
+    api = TestClient(app)
+    assert api.post("/api/review/recheck", json={}).json() == {"started": [queue], "images": 2, "skipped": []}
+    db.conn().execute("UPDATE jobs SET status = 'done', recheck_json = NULL WHERE id = ?", (queue,))
+    assert api.post("/api/review/recheck", json={"job": queue}).json()["images"] == 2
+    assert api.post("/api/review/recheck", json={"job": queue}).status_code == 400  # already queued
+    assert api.post("/api/review/recheck", json={"job": 999}).status_code == 404
+
+
+def test_recheck_all_starts_each_job_with_images_of_its_own(stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    first = run()
+    stash.add_image(2)
+    model.preds["2"] = [pred("dog_ears", 0.9)]
+    second = batch.create_job("auto_review", "all", "", M, LOOSE, None)
+    db.conn().execute("UPDATE jobs SET cursor_last_id = 1 WHERE id = ?", (second,))  # lists image 2 only
+    batch.runner._run(second)
+    stash.add_tag("cat ears")
+    stash.add_tag("dog ears")
+    assert run_all() == {"started": [first, second], "images": 2, "skipped": []}
+    assert batch.review_page(None, 1, 10)[0] == 0
