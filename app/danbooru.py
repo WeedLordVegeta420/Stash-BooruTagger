@@ -52,6 +52,25 @@ def dtext_to_text(body: str) -> str:
     return text
 
 
+def tag_description(name: str) -> str | None:
+    """Description for a new Stash tag: the wiki summary plus a link to the page, or None.
+    Never raises (a missing description must not stop a tag being created)."""
+    try:
+        page = wiki(name)
+    except Exception:  # noqa: BLE001
+        return None
+    if not page or not page.get("text"):
+        return None
+    return f"{page['text']}\n\nSource: {page['url']}"
+
+
+def booru_source(name: str, prefix: str = "") -> str:
+    """Best guess at the Danbooru tag behind a Stash tag name (strips the tag prefix)."""
+    if prefix and name.lower().startswith(prefix.lower()):
+        name = name[len(prefix):]
+    return booru_name(name)
+
+
 def wiki(name: str) -> dict | None:
     """{'text', 'url'} for a tag's wiki page, or None if there is none (saved in the database)."""
     key = booru_name(name)

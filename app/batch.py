@@ -98,7 +98,7 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
                     plan["tags"].append({"id": it["match_id"], "name": name, "score": score})
             elif s.create_missing_tags:
                 if create is not None and score >= max(create, need):
-                    plan["new_tags"].append({"name": name, "series": series, "score": score})
+                    plan["new_tags"].append({"name": name, "series": series, "score": score, "booru": it["name"]})
                 elif score >= need and rules.review_new:
                     plan["reasons"].append(f"New {'series ' if series else ''}tag: {name} ({_pct(score)})")
                     plan["missing"].append({"kind": "series" if series else "tag", "name": name})
@@ -296,6 +296,26 @@ def set_status(job_id: int, action: str, delete_created: bool = False) -> dict:
         dry = action == "undo" and job["mode"] == "dry_run"
         raise ValueError("A dry run wrote nothing, so there is nothing to undo" if dry else f"Can't {action} a {st} job")
     return job_row(job_id)
+
+
+def delete_job(job_id: int) -> dict:
+    """Remove a job and its per-image records. For a writing job that also drops its undo
+    log and whatever it still has waiting in the review queue (the UI warns about both)."""
+    job = job_row(job_id)
+    if not job:
+        raise KeyError(job_id)
+    if job["status"] in ("pending", "running", "undo_pending", "undoing"):
+        raise ValueError("Pause or cancel the job (or wait for its undo to finish) before deleting it")
+    c = db.conn()
+    c.execute("BEGIN")
+    try:
+        items = c.execute("DELETE FROM job_items WHERE job_id = ?", (job_id,)).rowcount
+        c.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+        c.execute("COMMIT")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+    return {"deleted": job_id, "items": items}
 
 
 def _update(job_id: int, **cols) -> None:
@@ -603,7 +623,7 @@ class Runner:
         return results, timing
 
     # ---- writing to Stash --------------------------------------------------------
-    def _resolve_tag(self, ctx: _Ctx, name: str, series: bool = False) -> str:
+    def _resolve_tag(self, ctx: _Ctx, name: str, series: bool = False, booru: str | None = None) -> str:
         client, s = ctx.client, ctx.s
         tag = client.lookup_tag(name)
         if tag is None:
@@ -614,7 +634,10 @@ class Runner:
                     parent = client.create_tag(s.series_parent_tag)
                     ctx.created["tags"][parent["id"]] = parent["name"]
                 parents = [parent["id"]]
-            tag = client.create_tag(name, parents)
+            desc = None
+            if booru is not None and s.danbooru_tag_descriptions:
+                desc = danbooru.tag_description(booru or danbooru.booru_source(name, s.tag_prefix))
+            tag = client.create_tag(name, parents, desc)
             ctx.created["tags"][tag["id"]] = tag["name"]
             self._say(f"Created tag {tag['name']}")
         return tag["id"]
@@ -646,7 +669,8 @@ class Runner:
                 if ctx.s.marker_tag and ctx.marker_id is None:
                     ctx.marker_id = self._resolve_tag(ctx, ctx.s.marker_tag)
                 tag_ids = [t["id"] for t in plan["tags"]]
-                tag_ids += [self._resolve_tag(ctx, t["name"], t.get("series", False)) for t in plan["new_tags"]]
+                tag_ids += [self._resolve_tag(ctx, t["name"], t.get("series", False), t.get("booru", ""))
+                            for t in plan["new_tags"]]
                 if ctx.marker_id:
                     tag_ids.append(ctx.marker_id)
                 perf_ids = [x["id"] for x in plan["performers"]]

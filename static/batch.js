@@ -245,6 +245,7 @@ function renderJob() {
   if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
   if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
   if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", title: "Copy this job's settings into the New job form to adjust and start", onclick: () => runAgain(j) }, "Run again…"));
+  if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", class: "danger", title: "Remove this job and its results from the app (nothing in Stash changes)", onclick: () => deleteJob(j) }, "Delete"));
   if (j.waiting && j.status !== "undone") buttons.unshift(el("a", { class: "button primary", href: `/?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)} waiting`));
   if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
 
@@ -293,6 +294,31 @@ function renderJob() {
     j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
       el("pre", { class: "log" }, j.log.join("\n"))) : null,
     renderResults(j));
+}
+
+async function deleteJob(j) {
+  const lines = [`Delete job #${j.id} (${MODE_LABELS[j.mode]}, ${fmt(j.processed)} images) and its results?`, ""];
+  const wrote = !isDry(j) && j.status !== "undone" && (j.applied || j.skipped);
+  if (wrote) {
+    lines.push(`It wrote to Stash. Those tags and performers stay, but the job can no longer be undone: the record of what it added is deleted with it.`);
+  }
+  if (j.waiting) {
+    lines.push(`${fmt(j.waiting)} image${j.waiting === 1 ? "" : "s"} still waiting for review will leave the review queue.`);
+  }
+  if (!wrote && !j.waiting) lines.push("Nothing in Stash changes.");
+  if (!confirm(lines.join("\n"))) return;
+  try {
+    await api(`/api/jobs/${j.id}`, { method: "DELETE" });
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  toast(`Deleted job #${j.id}`);
+  state.selected = null;
+  state.job = null;
+  await loadJobs();
+  if (state.jobs.length) selectJob(state.jobs[0].id);
+  else setChildren($("job-view"), el("div", { class: "empty" }, "No jobs yet. Start one on the left."));
 }
 
 function undoText(u) {

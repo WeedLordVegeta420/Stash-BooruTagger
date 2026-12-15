@@ -235,6 +235,7 @@ class SaveRequest(BaseModel):
     add_tag_ids: list[str] = []
     new_tags: list[str] = []  # tag names, looked up or created
     series_tags: list[str] = []  # those of new_tags that are series (get the series parent tag)
+    tag_sources: dict[str, str] = {}  # new tag name -> Danbooru tag, for its wiki description
     remove_tag_ids: list[str] = []
     add_performer_ids: list[str] = []
     new_performers: list[NewPerformer] = []
@@ -264,8 +265,11 @@ def save(body: SaveRequest):
             if s.series_parent_tag and name in body.series_tags:
                 parent = client.lookup_tag(s.series_parent_tag) or client.create_tag(s.series_parent_tag)
                 parents = [parent["id"]]
-            tag = client.create_tag(name, parents)
-            created.append(tag["name"])
+            desc = None
+            if name != s.marker_tag and s.danbooru_tag_descriptions:
+                desc = danbooru.tag_description(body.tag_sources.get(name) or danbooru.booru_source(name, s.tag_prefix))
+            tag = client.create_tag(name, parents, desc)
+            created.append(tag["name"] + (" (with Danbooru description)" if desc else ""))
         tag_ids.append(tag["id"])
 
     performer_ids = list(body.add_performer_ids)
@@ -421,6 +425,16 @@ def job_action(job_id: int, action: str, delete_created: bool = False):
         raise HTTPException(404, "No such job")
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.delete("/api/jobs/{job_id}")
+def delete_job(job_id: int):
+    try:
+        return batch.delete_job(job_id)
+    except KeyError:
+        raise HTTPException(404, "No such job")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
 
 
 @app.get("/api/jobs/{job_id}/items")

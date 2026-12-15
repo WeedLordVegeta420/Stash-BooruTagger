@@ -860,6 +860,8 @@ async function save() {
     add_tag_ids: ids("tag", (a) => a.match_id).map((a) => a.match_id),
     new_tags: ids("tag", (a) => !a.match_id).map((a) => a.name),
     series_tags: ids("tag", (a) => !a.match_id && a.category === "copyright").map((a) => a.name),
+    // Danbooru tag behind each new tag, so Stash gets its wiki description
+    tag_sources: Object.fromEntries(ids("tag", (a) => !a.match_id && a.alias).map((a) => [a.name, a.alias])),
     remove_tag_ids: removedIds("tag"),
     add_performer_ids: ids("performer", (a) => a.match_id).map((a) => a.match_id),
     new_performers: ids("performer", (a) => !a.match_id).map((a) => ({
