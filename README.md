@@ -5,10 +5,6 @@ suggests Danbooru-style tags with an AI tagger (like the
 [DeepDanbooru Space](https://huggingface.co/spaces/hysts/DeepDanbooru)), lets you confirm
 which tags are right, and writes them back to the image in Stash.
 
-> **Local use only.** The app has no login: anyone who can open it can change tags in your Stash
-> (using the API key saved in its settings), run and undo batch jobs, and browse your Stash library's
-> folder names. Run it on the same computer you use it from, at the default `127.0.0.1`.
-
 ## Requirements
 
 - **Python 3.14** (tested with 3.14.3). Earlier versions back to 3.10 may work but haven't been tested.
@@ -355,7 +351,7 @@ rate-limiting, older saved answers are used.
 
 Image "clips" (mp4/webm images in Stash) are tagged from their thumbnail.
 
-## Tests
+## Development Tests
 
 ```powershell
 .\test.ps1                       # everything (installs pytest into .venv the first time)
