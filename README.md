@@ -234,8 +234,8 @@ Thresholds can also be set or reset by hand on the page.
 
 ## Batch jobs
 
-**Batch** in the header opens `/batch`, pre-filled with the list you were looking at. A job runs the
-model over every matching image in the background, one job at a time. It survives restarts and comes
+**Batch jobs** in the navigation bar opens `/batch`, pre-filled with the list you were looking at. A
+job runs the model over every matching image in the background, one job at a time. It survives restarts and comes
 back paused.
 
 - **Modes**
@@ -307,6 +307,25 @@ or no image. The most-used ones come first in a list; pick one and it opens besi
 where the model is at least 80% sure a picture shows it (the rest are left for you to pick).
 
 Only empty fields are filled: an existing description or image is never replaced.
+
+## Tag hierarchy
+
+**Tag hierarchy** (`/hierarchy`) suggests parent tags for your Stash tags from Danbooru's *tag
+implications*: Danbooru says `cat_ears` implies `animal_ears`, so *Cat Ears* can go under *Animal Ears*.
+Suggestions are grouped by parent, most images first:
+
+- Tick the tags to put under it (all are ticked at first); unticked ones are remembered.
+- A parent that isn't in Stash yet is marked *new*: rename it if you like, and it's created (with its
+  Danbooru description) when you apply.
+- *Also put it under* places the parent itself in your own structure, e.g. under *Body*.
+- **Apply** (Enter) adds the links and moves on; **Skip** (S) hides a parent you don't want.
+
+Parent links are only ever added: a tag's other parents are kept (Stash tags can have several), and
+links that would make a loop are left out. Only a tag's own name is looked up, not its aliases.
+
+The first visit asks Danbooru about every tag (about one request per 100 tags, a second apart, so a
+minute or two), with progress shown. The answers are saved and refreshed after a month, or now with
+*Refresh from Danbooru*.
 
 ## Troubleshooting
 

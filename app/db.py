@@ -94,6 +94,25 @@ CREATE TABLE IF NOT EXISTS danbooru_wiki (
     fetched REAL NOT NULL
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS danbooru_links (  -- saved Danbooru answers, one per tag name
+    kind    TEXT NOT NULL,                  -- implications: JSON list of parent tags; renames: new name or NULL
+    tag     TEXT NOT NULL,
+    value   TEXT,
+    fetched REAL NOT NULL,
+    PRIMARY KEY (kind, tag)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS hierarchy_skips (    -- Tag hierarchy: parent groups the user skipped
+    parent  TEXT PRIMARY KEY,               -- the parent's Danbooru name
+    created REAL NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS hierarchy_unticked ( -- Tag hierarchy: children the user didn't want under a parent
+    parent   TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    PRIMARY KEY (parent, child_id)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS detail_skips (   -- Tag details: entries the user chose to leave as they are
     kind     TEXT NOT NULL,                 -- tag / performer
     entry_id TEXT NOT NULL,
@@ -242,6 +261,58 @@ def get_wiki(tag: str) -> tuple[dict | None, float] | None:
 def put_wiki(tag: str, page: dict | None) -> None:
     conn().execute("INSERT OR REPLACE INTO danbooru_wiki (tag, text, url, fetched) VALUES (?, ?, ?, ?)",
                    (tag, page["text"] if page else None, page["url"] if page else None, time.time()))
+
+
+# ---- saved Danbooru links (implications, renames) ------------------------------------------
+def get_links(kind: str, tags: list[str]) -> dict[str, tuple[object, float]]:
+    """{tag: (value, fetched)} for the tags looked up before."""
+    out: dict[str, tuple[object, float]] = {}
+    for i in range(0, len(tags), 500):
+        chunk = tags[i:i + 500]
+        q = f"SELECT tag, value, fetched FROM danbooru_links WHERE kind = ? AND tag IN ({','.join('?' * len(chunk))})"
+        for row in conn().execute(q, (kind, *chunk)):
+            out[row["tag"]] = (json.loads(row["value"]) if row["value"] is not None else None, row["fetched"])
+    return out
+
+
+def put_links(kind: str, values: dict[str, object]) -> None:
+    now = time.time()
+    c = conn()
+    c.execute("BEGIN")
+    try:
+        c.executemany("INSERT OR REPLACE INTO danbooru_links (kind, tag, value, fetched) VALUES (?, ?, ?, ?)",
+                      [(kind, tag, json.dumps(v) if v is not None else None, now) for tag, v in values.items()])
+        c.execute("COMMIT")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+
+
+def age_links() -> None:
+    """Make every saved answer due for a refresh, keeping it until the new one arrives."""
+    conn().execute("UPDATE danbooru_links SET fetched = 0")
+
+
+# ---- Tag hierarchy: the user's choices -------------------------------------------------------
+def hierarchy_skips() -> set[str]:
+    return {r[0] for r in conn().execute("SELECT parent FROM hierarchy_skips")}
+
+
+def set_hierarchy_skip(parent: str, skipped: bool) -> None:
+    if skipped:
+        conn().execute("INSERT OR REPLACE INTO hierarchy_skips (parent, created) VALUES (?, ?)", (parent, time.time()))
+    else:
+        conn().execute("DELETE FROM hierarchy_skips WHERE parent = ?", (parent,))
+
+
+def hierarchy_unticked() -> set[tuple[str, str]]:
+    return {(r[0], r[1]) for r in conn().execute("SELECT parent, child_id FROM hierarchy_unticked")}
+
+
+def set_hierarchy_unticked(parent: str, ticked: list[str], unticked: list[str]) -> None:
+    c = conn()
+    c.executemany("DELETE FROM hierarchy_unticked WHERE parent = ? AND child_id = ?", [(parent, x) for x in ticked])
+    c.executemany("INSERT OR IGNORE INTO hierarchy_unticked (parent, child_id) VALUES (?, ?)", [(parent, x) for x in unticked])
 
 
 # ---- Tag details: skipped entries --------------------------------------------------------

@@ -7,6 +7,20 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Tag hierarchy** page (`/hierarchy`): suggests parent tags from Danbooru's tag implications
+  (*Cat Ears* under *Animal Ears*), grouped by parent, to apply one group at a time. Missing parents
+  can be created with their Danbooru description, and placed under your own tags. Links are only
+  added, never removed, and never make loops. Danbooru is asked once per tag; the answers are saved
+  and refreshed after a month.
+
+### Changed
+
+- Every page has the same navigation bar: the pages in one order (Tagging, Batch jobs · Missing tags,
+  Accuracy · Tag details, Tag hierarchy), the current one highlighted, and Settings. A dot on Batch
+  jobs shows when a job is running. Each page's own status and actions are in a row below it.
+
 ## [0.2.0] - 2026-12-15
 
 A new Tag details page, and simpler updating.

@@ -16,7 +16,7 @@ from unittest import mock
 import httpx
 import pytest
 
-from app import batch, config, danbooru, db, missing, taggers
+from app import batch, config, danbooru, db, hierarchy, missing, taggers
 from app import stash as stash_module
 from app.config import Settings
 from app.stash import StashClient, StashError
@@ -50,6 +50,7 @@ def isolated(tmp_path, monkeypatch):
     WIKI.clear()
     monkeypatch.setattr(batch, "runner", batch.Runner())
     monkeypatch.setattr(missing, "_cache", {})
+    monkeypatch.setattr(hierarchy, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     yield
     c = getattr(db._local, "conn", None)
     if c is not None:
@@ -228,9 +229,9 @@ class FakeStash(StashClient):
                 self.calls.append(op)
                 inp = v["i"]
                 entry = (self.tags if op == "tagUpdate" else self.performers)[inp["id"]]
-                for key in ("aliases", "alias_list", "description", "details", "image"):
+                for key in ("aliases", "alias_list", "description", "details", "image", "parent_ids"):
                     if key in inp:
-                        entry[key] = inp[key]
+                        entry[key] = list(inp[key]) if key == "parent_ids" else inp[key]
                 return {op: {"id": inp["id"]}}
             if "tag_filter:" in query or "performer_filter:" in query:  # the Tag details list
                 kind = "tag" if "tag_filter:" in query else "performer"
@@ -267,6 +268,16 @@ class FakeStash(StashClient):
                 self.calls.append("performerDestroy")
                 self.performers.pop(v["id"], None)
                 return {"performerDestroy": True}
+            if "findTags" in query and "children {" in query:  # every tag with its links (Tag hierarchy)
+                return {"findTags": {"tags": [
+                    {"id": t["id"], "name": t["name"], "aliases": t["aliases"],
+                     "image_count": sum(t["id"] in im["tag_ids"] for im in self.images.values()),
+                     "parents": [{"id": p} for p in t["parent_ids"]],
+                     "children": [{"id": o["id"]} for o in self.tags.values() if t["id"] in o["parent_ids"]]}
+                    for t in self.tags.values()]}}
+            if "findTag(" in query and "parents {" in query:
+                t = self.tags.get(v["id"])
+                return {"findTag": {"id": t["id"], "parents": [{"id": p} for p in t["parent_ids"]]} if t else None}
             if "findTags" in query:
                 return {"findTags": {"tags": [{"id": t["id"], "name": t["name"], "aliases": t["aliases"]}
                                               for t in self.tags.values()]}}

@@ -211,3 +211,17 @@ def test_status_reports_the_app_version(api, stash):
     assert body["app_version"] == __version__ and body["ok"] is True
     # The tests swap Danbooru's client out (no network): read the real one's header from the source.
     assert 'f"Stash-BooruTagger/{__version__}"' in open(danbooru.__file__, encoding="utf-8").read()
+
+
+def test_app_info_for_the_navigation_bar(stash):
+    from app import __version__
+    db.conn().execute("INSERT INTO jobs (status, mode, model, filter_json, rules_json, created, updated) VALUES "
+                      "('running', 'dry_run', 'm', '{}', '{}', 0, 0)")
+    assert TestClient(app).get("/api/app").json() == {"version": __version__, "running_jobs": 1}
+
+
+def test_pages_and_scripts_are_revalidated_but_thumbnails_keep_their_caching(stash):
+    api = TestClient(app)
+    for path in ("/", "/static/app.js", "/static/style.css", "/hierarchy"):
+        assert api.get(path).headers["cache-control"] == "no-cache", path
+    assert "cache-control" not in api.get("/api/app").headers

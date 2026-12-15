@@ -351,6 +351,29 @@ class StashClient:
                 self._tag_index[tag["name"].lower()] = tag
         return tag
 
+    # ---- parent / child tags (the Tag hierarchy page) -------------------------------------
+    def tags_with_links(self) -> list[dict]:
+        """Every tag with its aliases, image count, parent ids and child ids."""
+        data = self.gql("{ findTags(filter: {per_page: -1}) { tags { id name aliases image_count "
+                        "parents { id } children { id } } } }")
+        return [{"id": t["id"], "name": t["name"], "aliases": t.get("aliases") or [],
+                 "images": t.get("image_count") or 0,
+                 "parents": [p["id"] for p in t.get("parents") or []],
+                 "children": [c["id"] for c in t.get("children") or []]}
+                for t in data["findTags"]["tags"]]
+
+    def add_tag_parent(self, tag_id: str, parent_id: str) -> bool:
+        """Put a tag under another, keeping its other parents. False if it was already there."""
+        t = self.gql("query($id: ID!) { findTag(id: $id) { id parents { id } } }", {"id": tag_id})["findTag"]
+        if t is None:
+            raise StashError(f"Tag {tag_id} no longer exists")
+        parents = [p["id"] for p in t.get("parents") or []]
+        if parent_id in parents:
+            return False
+        self.gql("mutation($i: TagUpdateInput!) { tagUpdate(input: $i) { id } }",
+                 {"i": {"id": tag_id, "parent_ids": parents + [parent_id]}})
+        return True
+
     # ---- performers ------------------------------------------------------
     @staticmethod
     def _perf_keys(p: dict) -> set[str]:

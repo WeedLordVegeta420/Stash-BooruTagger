@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, db, details, feedback, media, missing, taggers
+from . import __version__, batch, config, danbooru, db, details, feedback, hierarchy, media, missing, taggers
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -26,6 +26,17 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Stash BooruTagger", version=__version__, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+
+@app.middleware("http")
+async def revalidate_pages(request: Request, call_next):
+    """Pages, scripts and styles: browsers must check for a newer copy each time (cheap: an unchanged
+    file is answered "304 Not Modified"). Without this they may reuse an old script after an update
+    with a new page, which breaks it. Responses that set their own caching (thumbnails) keep it."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 _client_lock = threading.Lock()
 _client: StashClient | None = None
@@ -89,6 +100,13 @@ def write_settings(data: dict):
 @app.get("/api/models")
 def models():
     return [{"key": m.key, "label": m.label} for m in taggers.MODELS.values()]
+
+
+@app.get("/api/app")
+def app_info():
+    """For the navigation bar on every page: the version, and how many batch jobs are running."""
+    running = db.conn().execute("SELECT COUNT(*) FROM jobs WHERE status IN ('running', 'pending')").fetchone()[0]
+    return {"version": __version__, "running_jobs": running}
 
 
 @app.get("/api/status")
@@ -581,6 +599,55 @@ def fill_details(body: DetailsFill):
         except Exception as e:  # noqa: BLE001 - one failure shouldn't stop the rest
             results.append({"ok": False, "id": entry_id, "error": str(e)})
     return {"results": results}
+
+
+# ---- tag hierarchy: parent tags from Danbooru's implications --------------------------------
+@app.get("/hierarchy")
+def hierarchy_page():
+    return FileResponse(ROOT / "static" / "hierarchy.html")
+
+
+@app.get("/api/hierarchy/status")
+def hierarchy_status():
+    """Whether Danbooru's answers are all saved; starts fetching the missing ones (with progress)."""
+    return hierarchy.status(stash())
+
+
+@app.post("/api/hierarchy/refresh")
+def hierarchy_refresh():
+    """Look every tag up on Danbooru again (the saved answers are used until replaced)."""
+    return hierarchy.status(stash(), force=True)
+
+
+@app.get("/api/hierarchy")
+def hierarchy_groups():
+    return hierarchy.build(stash())
+
+
+class HierarchyApply(BaseModel):
+    key: str
+    parent_id: str | None = None
+    new_name: str = ""
+    child_ids: list[str] = []
+    unticked_ids: list[str] = []
+    also_parent_id: str | None = None
+
+
+@app.post("/api/hierarchy/apply")
+def hierarchy_apply(body: HierarchyApply):
+    return hierarchy.apply(stash(), body.key, body.parent_id, body.new_name, body.child_ids, body.unticked_ids,
+                           body.also_parent_id)
+
+
+class HierarchySkip(BaseModel):
+    key: str
+    skipped: bool = True
+
+
+@app.post("/api/hierarchy/skip")
+def hierarchy_skip(body: HierarchySkip):
+    db.set_hierarchy_skip(body.key, body.skipped)
+    return {"ok": True}
 
 
 @app.get("/accuracy")

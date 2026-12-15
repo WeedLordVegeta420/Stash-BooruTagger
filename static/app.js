@@ -69,7 +69,6 @@ async function checkStatus() {
   const s = $("status");
   try {
     const st = await api("/api/status");
-    $("app-version").textContent = st.app_version ? `v${st.app_version}` : "";
     s.textContent = st.ok ? `Stash ${st.version}` : "Not connected";
     s.className = "status " + (st.ok ? "ok" : "err");
     s.title = st.ok ? st.url : st.error;
@@ -157,9 +156,9 @@ async function saveSettings() {
 }
 
 // ---------------------------------------------------------------- image list
-// The Batch page starts from whatever list is shown here.
+// The Batch page starts from whatever list is shown here (the link in the navigation bar).
 function updateBatchLink() {
-  $("batch-link").href = "/batch?" + new URLSearchParams({ mode: $("mode").value, q: $("search").value.trim() });
+  $("nav-batch").href = "/batch?" + new URLSearchParams({ mode: $("mode").value, q: $("search").value.trim() });
 }
 
 const isReview = () => $("mode").value === "review";
@@ -1364,6 +1363,11 @@ function wire() {
   await loadReviewJobs(state.wantedReviewJob);
   await loadModels();
   await loadSettings();
+  // /?settings=1 (the Settings link on the other pages) opens Settings.
+  if (params.get("settings")) {
+    history.replaceState(null, "", location.pathname);
+    openSettings();
+  }
   const ok = await checkStatus();
   if (!ok) {
     openSettings();

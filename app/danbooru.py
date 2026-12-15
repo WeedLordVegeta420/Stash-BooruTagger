@@ -150,6 +150,66 @@ def character_tags(name: str) -> list[dict] | None:
     return found
 
 
+# ---- implications and renames (for the Tag hierarchy page) -------------------
+IMPLICATIONS_URL = "https://danbooru.donmai.us/tag_implications.json"
+LINKS_MAX_AGE = 30 * DAY  # Danbooru's implications and renames change slowly
+LINKS_BATCH = 100         # tag names per request
+
+
+class RateLimited(Exception):
+    """Danbooru asked us to back off: what was fetched so far is kept."""
+
+
+def _fetch_links(kind: str, names: list[str]) -> dict[str, object]:
+    """One request's worth: implications -> {name: [parents]}, renames -> {name: new name or None}.
+    Names without any get [] / None, so they're saved too and not asked again."""
+    if not _throttle():
+        raise RateLimited()
+    url = IMPLICATIONS_URL if kind == "implications" else ALIASES_URL
+    r = _http.get(url, params={"search[antecedent_name_comma]": ",".join(names), "search[status]": "active",
+                               "limit": 1000})
+    _note_response(r)
+    if r.status_code == 429:
+        raise RateLimited()
+    r.raise_for_status()
+    rows = r.json()
+    if kind == "implications":
+        found: dict[str, object] = {n: [] for n in names}
+        for row in rows:
+            if row["antecedent_name"] in found:
+                found[row["antecedent_name"]].append(row["consequent_name"])
+    else:
+        found = {n: None for n in names}
+        for row in rows:
+            if row["antecedent_name"] in found:
+                found[row["antecedent_name"]] = row["consequent_name"]
+    return found
+
+
+def links(kind: str, names: list[str]) -> dict[str, object]:
+    """Saved implications / renames for these names (only the ones looked up before)."""
+    return {n: v for n, (v, _) in db.get_links(kind, names).items()}
+
+
+def links_to_fetch(kind: str, names: list[str], force: bool = False) -> list[str]:
+    """Names never looked up, or looked up too long ago (all of them when forced)."""
+    names = [n for n in dict.fromkeys(names) if n and "," not in n]
+    if force:
+        return names
+    saved = db.get_links(kind, names)
+    now = time.time()
+    return [n for n in names if n not in saved or now - saved[n][1] > LINKS_MAX_AGE]
+
+
+def fetch_links(kind: str, names: list[str], progress=None) -> None:
+    """Look the names up on Danbooru, LINKS_BATCH at a time, saving each batch as it arrives.
+    progress(batch_done) is called after each one. Raises RateLimited or httpx errors."""
+    for i in range(0, len(names), LINKS_BATCH):
+        db.put_links(kind, _fetch_links(kind, names[i:i + LINKS_BATCH]))
+        if progress:
+            progress()
+
+
 # ---- character -> series (copyright) --------------------------------------
 RELATED_URL = "https://danbooru.donmai.us/related_tag.json"
 # A series is suggested when it is on at least this share of the character's posts.

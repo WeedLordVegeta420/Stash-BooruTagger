@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag hierarchy · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="details-page">
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Tag hierarchy</h1>
+  <span id="summary" class="muted small"></span>
+  <div class="spacer"></div>
+  <button id="refresh" type="button" title="Ask Danbooru about every tag again (saved answers are refreshed after a month anyway)">Refresh from Danbooru</button>
+</header>
+
+<main class="details-layout">
+  <aside class="details-side">
+    <div class="details-filters">
+      <select id="show" title="Which parents to list">
+        <option value="todo">To do</option>
+        <option value="done">Done</option>
+        <option value="skipped">Skipped</option>
+        <option value="all">All</option>
+      </select>
+      <input id="filter" type="search" placeholder="Filter by tag name…">
+    </div>
+    <ul id="list" class="details-list"></ul>
+  </aside>
+
+  <section id="hi-editor" class="details-editor">
+    <p class="muted">Loading…</p>
+  </section>
+</main>
+
+<datalist id="tag-options"></datalist>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/hierarchy.js"></script>
+</body>
+</html>
