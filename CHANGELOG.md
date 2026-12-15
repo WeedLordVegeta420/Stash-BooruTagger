@@ -22,6 +22,8 @@ breaking changes; they'll be called out here.
   Random order too.
 - An app icon (a blue tag with a #): the favicon and header logo on every page, the README logo,
   and an icon for iPhone and iPad home-screen bookmarks.
+- README screenshots of the Tagging, Batch job and Missing tags pages, and `tools/screenshots.mjs`
+  to retake them with images and names blurred.
 - *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when the
   app reaches it at an address the browser can't, as in Docker.
 

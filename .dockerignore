@@ -10,3 +10,5 @@ data/
 models/
 tests/
 *.ps1
+docs/
+tools/

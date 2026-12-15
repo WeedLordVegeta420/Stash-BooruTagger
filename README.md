@@ -5,6 +5,26 @@ suggests Danbooru-style tags with an AI tagger (like the
 [DeepDanbooru Space](https://huggingface.co/spaces/hysts/DeepDanbooru)), lets you confirm
 which tags are right, and writes them back to the image in Stash.
 
+## Screenshots
+
+Shown with *Blur all images* on; tag, performer and file names are blurred too.
+
+**Tagging:** an image from a batch job's review queue, with why it was queued, the tags to add,
+and the model's suggestions with their confidence. Suggestions marked *auto* would have been applied
+by the job.
+
+![The tagging page](docs/screenshots/tagging.png)
+
+**Batch jobs:** a finished job, with how many images were tagged or queued, why images were queued,
+the most common missing tags and the tags applied most.
+
+![A batch job](docs/screenshots/batch-job.png)
+
+**Missing tags:** tags, series and performers the model was confident about that aren't in Stash
+yet, ranked by how many waiting images each holds up, ready to create, alias or hide.
+
+![The missing tags page](docs/screenshots/missing-tags.png)
+
 ## Requirements
 
 - **Python 3.14** (tested with 3.14.3). Earlier versions back to 3.10 may work but haven't been tested.
@@ -364,6 +384,17 @@ The suite needs no Stash, model download, GPU or network: each test gets its own
 and config in a temporary folder, Danbooru answers are stubbed, and `tests/conftest.py` provides an
 in-memory Stash (the real `StashClient` code runs against it) and a fake model. Batch jobs are run
 end to end (write, undo, retry, pause, review queue) synchronously.
+
+
+### Screenshots
+
+The screenshots above are taken by `tools/screenshots.mjs` (Node 22+, with Chrome or Edge
+installed). Run it against a copy of the app with *Blur all images* on; it blurs tag, performer and
+file names too, and stops without saving if anything it should blur isn't:
+
+```sh
+node tools/screenshots.mjs --url http://127.0.0.1:7860 --job 10   # --job: the batch job to show
+```
 
 ## Changes
 
