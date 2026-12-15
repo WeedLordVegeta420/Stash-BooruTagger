@@ -1,6 +1,7 @@
 {
   "stash_url": "http://localhost:9999",
   "stash_api_key": "",
+  "stash_public_url": "",
   "model": "wd-vit-tagger-v3",
   "threshold": 0.35,
   "character_threshold": 0.85,

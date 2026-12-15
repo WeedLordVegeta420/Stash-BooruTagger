@@ -144,6 +144,8 @@
   <form method="dialog" id="settings-form">
     <h2>Settings</h2>
     <label>Stash URL <input name="stash_url" placeholder="http://localhost:9999"></label>
+    <label>Stash address for links <input name="stash_public_url" placeholder="(same as the Stash URL)"
+      title="Where your browser opens Stash, for the Stash ↗ links. Only needed when the app reaches Stash at an address your browser can't, e.g. inside Docker."></label>
     <label>Stash API key <input name="stash_api_key" type="password" autocomplete="off"
       placeholder="(Settings → Security in Stash)"></label>
     <label class="inline small"><input name="clear_api_key" type="checkbox"> Clear saved API key</label>

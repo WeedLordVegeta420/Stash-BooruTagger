@@ -432,7 +432,7 @@ function resultCard(it) {
     el("div", { class: "result-body" },
       el("div", { class: "row small" }, el("a", { href: open }, `#${it.image_id}`),
         it.reviewed ? el("span", { class: "tagkind on" }, "reviewed") : null,
-        el("a", { class: "muted", href: `${state.settings.stash_url}/images/${it.image_id}`, target: "_blank", rel: "noopener" }, "Stash ↗")),
+        el("a", { class: "muted", href: `${state.settings.stash_public_url || state.settings.stash_url}/images/${it.image_id}`, target: "_blank", rel: "noopener" }, "Stash ↗")),
       it.error ? el("div", { class: "err-text small" }, it.error) : null,
       it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null,
       chips.length ? el("div", { class: "chips" }, chips) : (it.error ? null : el("span", { class: "muted small" }, "No tags to apply"))));

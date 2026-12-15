@@ -191,3 +191,15 @@ def test_count_without_marker_tag_and_review_queue(api, stash, model, settings):
 
 def test_unmarked_needs_a_marker_tag(api):
     assert api.get("/api/images/count", params={"mode": "unmarked"}).status_code == 400
+
+
+def test_settings_report_environment_overrides(api, monkeypatch):
+    from app import config
+    monkeypatch.setenv("STASH_URL", "http://stash:9999")
+    monkeypatch.setattr(config, "_settings", None)
+    body = api.get("/api/settings").json()
+    assert body["env_overrides"] == ["stash_url"] and body["stash_url"] == "http://stash:9999"
+    assert "stash_api_key" not in body
+    # The page sends env_overrides back with the form: it's ignored, and the URL stays the env's.
+    saved = api.post("/api/settings", json={**body, "threshold": 0.4, "stash_url": "http://typed:1"}).json()
+    assert saved["stash_url"] == "http://stash:9999" and saved["threshold"] == 0.4

@@ -5,6 +5,24 @@ All notable changes to Stash BooruTagger are listed here. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until 1.0, minor versions may include
 breaking changes; they'll be called out here.
 
+## [Unreleased]
+
+### Added
+
+- Docker support: a `Dockerfile` (CPU, or NVIDIA GPU with `REQUIREMENTS=requirements-gpu.txt`),
+  `docker-compose.yml` and a `docker-compose.gpu.yml` overlay. The app is published on 127.0.0.1
+  only, keeps its settings and database in a `/data` volume and models in `/models`, and runs as
+  an unprivileged user (`PUID` / `PGID`, default 1000). ffmpeg is included.
+- A GitHub Actions workflow that runs the tests and publishes the CPU and GPU images to the GitHub
+  Container Registry for each version tag.
+- *Stash address for links* setting (`STASH_PUBLIC_URL`): where the browser opens Stash, for when the
+  app reaches it at an address the browser can't, as in Docker.
+
+### Changed
+
+- Settings fixed by `STASH_URL`, `STASH_API_KEY` or `STASH_PUBLIC_URL` are shown as fixed on the
+  Settings page and are no longer written into `config.json` when other settings are saved.
+
 ## [0.1.0] - 2026-12-15
 
 First public release. Tested with Python 3.14 and Stash v0.32 (see the README's *Requirements*).
@@ -87,4 +105,5 @@ First public release. Tested with Python 3.14 and Stash v0.32 (see the README's 
 - MIT license. README sections on local-only use, privacy (what's sent to Hugging Face and
   Danbooru), backups and the app's own database, and the models' sources and licenses.
 
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/releases/tag/v0.1.0

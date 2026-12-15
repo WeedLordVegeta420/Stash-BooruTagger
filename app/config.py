@@ -16,6 +16,9 @@ MODELS_DIR = Path(os.environ.get("BOORUTAGGER_MODELS", ROOT / "models"))
 class Settings:
     stash_url: str = "http://localhost:9999"
     stash_api_key: str = ""
+    # The address your browser opens Stash at, for "Stash ↗" links, when the app reaches Stash at an
+    # address the browser can't (e.g. http://stash:9999 inside Docker). Blank: the Stash URL.
+    stash_public_url: str = ""
     model: str = "wd-vit-tagger-v3"
     # Default confidence needed for a general tag to be pre-checked.
     threshold: float = 0.35
@@ -59,6 +62,14 @@ class Settings:
 _lock = threading.Lock()
 _settings: Settings | None = None
 
+# Environment variables that override a setting (handy for Docker). They win over config.json and
+# are never written into it; the Settings page shows them as fixed.
+ENV_VARS = {"stash_url": "STASH_URL", "stash_api_key": "STASH_API_KEY", "stash_public_url": "STASH_PUBLIC_URL"}
+
+
+def env_overrides() -> dict:
+    return {name: os.environ[var] for name, var in ENV_VARS.items() if os.environ.get(var)}
+
 
 def _coerce(data: dict) -> Settings:
     known = {f.name: f for f in fields(Settings)}
@@ -84,31 +95,35 @@ def _coerce(data: dict) -> Settings:
         kwargs[name] = value
     s = Settings(**kwargs)
     s.stash_url = s.stash_url.rstrip("/")
-    # Environment variables override the file (handy for Docker).
-    if os.environ.get("STASH_URL"):
-        s.stash_url = os.environ["STASH_URL"].rstrip("/")
-    if os.environ.get("STASH_API_KEY"):
-        s.stash_api_key = os.environ["STASH_API_KEY"]
+    s.stash_public_url = s.stash_public_url.rstrip("/")
     return s
+
+
+def _read_file() -> dict:
+    return json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+
+
+def _with_env(file_data: dict) -> Settings:
+    return _coerce({**file_data, **env_overrides()})
 
 
 def get_settings() -> Settings:
     global _settings
     with _lock:
         if _settings is None:
-            data = {}
-            if CONFIG_PATH.exists():
-                data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            _settings = _coerce(data)
+            _settings = _with_env(_read_file())
         return _settings
 
 
 def save_settings(data: dict) -> Settings:
+    """Save changed settings. Ones set by environment variables keep their file value."""
     global _settings
-    current = asdict(get_settings())
-    current.update(data)
-    new = _coerce(current)
+    fixed = env_overrides()
     with _lock:
-        CONFIG_PATH.write_text(json.dumps(asdict(new), indent=2), encoding="utf-8")
-        _settings = new
-    return new
+        current = asdict(_coerce(_read_file()))
+        current.update({k: v for k, v in data.items() if k not in fixed})
+        stored = _coerce(current)
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CONFIG_PATH.write_text(json.dumps(asdict(stored), indent=2), encoding="utf-8")
+        _settings = _with_env(asdict(stored))
+        return _settings

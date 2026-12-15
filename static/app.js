@@ -60,6 +60,8 @@ async function pool(items, size, fn) {
 const itemKey = (kind, id, name) => `${kind}:${id || "new:" + name.toLowerCase()}`;
 const predKey = (p) => itemKey(p.kind, p.match_id, p.display);
 const fileUrl = (img, kind) => `/api/image/${img.id}/file?kind=${kind}`;
+// Where the browser opens Stash (the app itself may reach it at another address, e.g. in Docker).
+const stashLink = () => state.settings.stash_public_url || state.settings.stash_url;
 const isMulti = () => state.sel.length > 1;
 
 // ---------------------------------------------------------------- status/settings
@@ -112,6 +114,18 @@ function openSettings() {
   f.stash_api_key.value = "";
   f.stash_api_key.placeholder = s.has_api_key ? "•••••• (saved — leave blank to keep)" : "(Settings → Security in Stash)";
   f.clear_api_key.checked = false;
+  // Settings fixed by environment variables (e.g. in docker-compose.yml) can't be changed here.
+  const ENV_NAMES = { stash_url: "STASH_URL", stash_api_key: "STASH_API_KEY", stash_public_url: "STASH_PUBLIC_URL" };
+  for (const [name, variable] of Object.entries(ENV_NAMES)) {
+    const fixed = (s.env_overrides || []).includes(name);
+    f[name].disabled = fixed;
+    f[name].dataset.title ??= f[name].title;
+    f[name].title = fixed ? `Set by the ${variable} environment variable` : f[name].dataset.title;
+    if (name === "stash_api_key") {
+      f.clear_api_key.disabled = fixed;
+      if (fixed) f.stash_api_key.placeholder = `(set by ${variable})`;
+    }
+  }
   $("settings-msg").textContent = "";
   $("settings").showModal();
 }
@@ -577,7 +591,7 @@ function renderViewer() {
     showPreview(img);
     $("img-title").textContent = img.title || `Image ${img.id}`;
     $("img-info").textContent = [img.width && `${img.width}×${img.height}`, img.is_clip && "clip: tags are suggested from its thumbnail"].filter(Boolean).join(" · ");
-    $("img-link").href = `${state.settings.stash_url}/images/${img.id}`;
+    $("img-link").href = `${stashLink()}/images/${img.id}`;
     return;
   }
   stopVideo();

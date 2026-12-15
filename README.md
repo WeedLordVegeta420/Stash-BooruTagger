@@ -14,7 +14,8 @@ which tags are right, and writes them back to the image in Stash.
 - **Python 3.14** (tested with 3.14.3). Earlier versions back to 3.10 may work but haven't been tested.
 - **Stash v0.32** (tested with a v0.32.0 development build). The app talks to Stash's GraphQL API,
   which can change between releases, so older or newer versions may not work fully.
-- Windows for the `run.ps1` / `test.ps1` scripts; other systems can use the manual setup below.
+- Windows for the `run.ps1` / `test.ps1` scripts; other systems can use the manual setup below, or
+  [Docker](#docker) on any system (tested with Docker Desktop on Windows, engine 27).
 - Optional: an NVIDIA GPU for much faster tagging (see [Models](#models)).
 
 ## Quick start (Windows)
@@ -42,14 +43,95 @@ python -m venv .venv
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 7860
 ```
 
+## Docker
+
+Docker runs the app with everything it needs (Python, ffmpeg, the model runtime) on Windows, macOS
+or Linux, NAS systems and Unraid included. You need Docker Desktop (Windows, macOS) or Docker
+Engine with the compose plugin (Linux).
+
+**1. Point it at Stash.** Edit `STASH_URL` in `docker-compose.yml`: it's the address the app reaches
+Stash at *from inside its container*, which isn't `localhost`:
+
+| Where Stash runs | `STASH_URL` |
+|---|---|
+| On the same computer, not in Docker | `http://host.docker.internal:9999` (the default) |
+| In Docker, in the same compose file | `http://stash:9999` (Stash's service name) |
+| In Docker, in another compose project | its container name, e.g. `http://stash:9999`, after joining its network (see the comments in `docker-compose.yml`) |
+| On another computer | its address, e.g. `http://192.168.1.20:9999` |
+
+Use your Stash's port if it isn't 9999. Set `STASH_PUBLIC_URL` to the address *your browser* opens
+Stash at (e.g. `http://localhost:9999`), so the app's "Stash ↗" links work, and `STASH_API_KEY`
+if Stash has a login (or enter the key in the app's Settings instead).
+
+**2. Start it:**
+
+```sh
+docker compose up -d --build
+```
+
+and open <http://127.0.0.1:7860>. The first build takes a few minutes; the first tagging downloads
+the model (~380 MB). `docker compose logs -f` shows the app's output; `docker compose down` stops it.
+
+**NVIDIA GPU:** add the GPU file (a ~3 GB image, with its own CUDA libraries):
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+```
+
+It needs the NVIDIA driver on the host, plus the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+on Linux; Docker Desktop on Windows supports it through WSL 2. The tagger shows "GPU (CUDA)" when
+it's used. The DeepDanbooru model isn't included in the images (it needs TensorFlow); the WD models are.
+
+**Reaching it from other devices.** `docker-compose.yml` publishes the app on `127.0.0.1` only: this
+computer. The same warning as for `-HostAddress` applies before changing `"127.0.0.1:7860:7860"` to
+`"7860:7860"`: the app has no login and full access to your Stash. On Linux, ports Docker publishes
+bypass `ufw` / `firewalld` rules, so a firewall won't protect it.
+
+**Settings and environment variables.** Settings made in the app are kept in the data volume.
+`STASH_URL`, `STASH_API_KEY` and `STASH_PUBLIC_URL` from the compose file win over them: the Settings
+page shows those as fixed, and they're never written into `config.json`. The images also turn off
+`huggingface_hub`'s usage statistics (`HF_HUB_DISABLE_TELEMETRY=1`).
+
+**Data, permissions and backups.** Two volumes keep everything between restarts and updates:
+
+| Volume | Holds |
+|---|---|
+| `/data` | `config.json` and `boorutagger.db` (see [The app's own database](#the-apps-own-database)): back this up |
+| `/models` | downloaded models, re-downloaded if lost |
+
+The app runs as user and group 1000, not as root; set `PUID` / `PGID` to use another (e.g. `99` /
+`100` on Unraid). On start, the container gives both folders to that user, so bind-mounting host
+folders (`./data:/data`) and files copied in with `docker cp` work. Don't put `/data` on a network
+share (SMB/NFS): the database needs reliable file locking. To back up the data volume:
+
+```sh
+docker compose stop
+docker run --rm --volumes-from boorutagger -v "${PWD}:/backup" alpine tar czf /backup/boorutagger-data.tgz -C /data .
+docker compose start
+```
+
+To move an existing install into Docker, copy your `config.json` and `data/boorutagger.db` in (with
+the container stopped: `docker cp config.json boorutagger:/data/` and
+`docker cp data/boorutagger.db boorutagger:/data/`). If the copied `config.json` has a Stash URL of
+`localhost`, `STASH_URL` in the compose file takes over from it.
+
+**Updating:** `git pull`, then `docker compose up -d --build` (add the GPU file if you use it). The
+volumes are kept and the database updates itself. Released versions are also published as ready-made
+images, `ghcr.io/weedlordvegeta420/stash-boorutagger:latest` (CPU) and `:latest-gpu`: to use one
+without building, replace `build: .` in `docker-compose.yml` with
+`image: ghcr.io/weedlordvegeta420/stash-boorutagger:latest`.
+
 ## Configuration
 
 Open **Settings** in the app (saved to `config.json`; see `config.example.json`).
-`STASH_URL` / `STASH_API_KEY` environment variables override the file.
+The `STASH_URL`, `STASH_API_KEY` and `STASH_PUBLIC_URL` environment variables override the file;
+the Settings page shows them as fixed, and they're never written into it.
 
 | Setting | Meaning |
 |---|---|
 | Stash URL / API key | API key is under *Settings → Security* in Stash (only needed if Stash has a login). |
+| Stash address for links | Where your browser opens Stash, for the "Stash ↗" links. Only needed when the app reaches Stash at an address your browser can't, as in Docker. Blank: the Stash URL. |
 | General / character threshold | Confidence at which a suggestion starts out ticked. The slider in the UI adjusts the general threshold for the session. |
 | Underscores → spaces, Title Case, Tag prefix | How model tags (`long_hair`) map to Stash tag names. Existing Stash tags are matched case-insensitively by name **and alias**, so you can alias e.g. `Long Hair` to `long_hair`. |
 | Create missing tags | Create tags in Stash that don't exist yet; otherwise they are skipped. |
@@ -229,7 +311,8 @@ BooruTagger keeps its own data apart from Stash, in `data/boorutagger.db` (SQLit
 - what you've accepted and rejected in reviews, which the *Tag accuracy* page learns from,
 - the Danbooru series and wiki answers.
 
-Settings, including the Stash API key in plain text, are in `config.json`. Neither file is shared or
+Settings, including the Stash API key in plain text, are in `config.json` (in Docker, both are in
+the `/data` volume; see [Docker](#docker)). Neither file is shared or
 committed to git. To back them up, stop the app and copy `config.json` and the `data/` folder
 (including any `boorutagger.db-wal` / `-shm` files next to the database). Deleting `data/` doesn't
 touch the tags in Stash, but loses the review queues, the ability to undo past jobs and the

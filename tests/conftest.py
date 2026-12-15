@@ -34,6 +34,7 @@ class _NoNetwork:
 def isolated(tmp_path, monkeypatch):
     monkeypatch.delenv("STASH_URL", raising=False)
     monkeypatch.delenv("STASH_API_KEY", raising=False)
+    monkeypatch.delenv("STASH_PUBLIC_URL", raising=False)
     monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.json")
     monkeypatch.setattr(config, "_settings", None)
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "test.db")

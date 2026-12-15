@@ -42,6 +42,29 @@ def test_environment_overrides_the_file(monkeypatch):
     assert s.stash_url == "http://env:2" and s.stash_api_key == "k"
 
 
+def test_environment_values_are_never_saved_to_the_file(monkeypatch):
+    config.save_settings({"stash_url": "http://file:1", "stash_api_key": "file-key"})
+    monkeypatch.setenv("STASH_URL", "http://stash:9999")
+    monkeypatch.setenv("STASH_API_KEY", "env-key")
+    monkeypatch.setattr(config, "_settings", None)
+    # Saving other settings (the form sends every field) keeps the file's own Stash URL and key.
+    s = config.save_settings({"threshold": 0.5, "stash_url": "http://typed:3", "stash_api_key": "typed"})
+    assert (s.stash_url, s.stash_api_key, s.threshold) == ("http://stash:9999", "env-key", 0.5)
+    stored = json.loads(config.CONFIG_PATH.read_text(encoding="utf-8"))
+    assert (stored["stash_url"], stored["stash_api_key"], stored["threshold"]) == ("http://file:1", "file-key", 0.5)
+    monkeypatch.delenv("STASH_URL")
+    monkeypatch.delenv("STASH_API_KEY")
+    monkeypatch.setattr(config, "_settings", None)
+    assert config.get_settings().stash_url == "http://file:1"
+
+
+def test_public_stash_address(monkeypatch):
+    assert config.save_settings({"stash_public_url": "http://nas:9999/"}).stash_public_url == "http://nas:9999"
+    monkeypatch.setenv("STASH_PUBLIC_URL", "http://env-nas:9999")
+    monkeypatch.setattr(config, "_settings", None)
+    assert config.get_settings().stash_public_url == "http://env-nas:9999"
+
+
 # ---- predictions -------------------------------------------------------------------
 PREDS = [{"name": "long_hair", "category": "general", "score": 0.91},
          {"name": "rem_(re:zero)", "category": "character", "score": 0.5},

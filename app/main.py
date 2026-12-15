@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import batch, danbooru, db, feedback, media, missing, taggers
+from . import batch, config, danbooru, db, feedback, media, missing, taggers
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -67,12 +67,14 @@ def batch_page():
 def read_settings():
     data = asdict(get_settings())
     data["has_api_key"] = bool(data.pop("stash_api_key"))
+    data["env_overrides"] = sorted(config.env_overrides())  # fixed by environment variables
     return data
 
 
 @app.post("/api/settings")
 def write_settings(data: dict):
     data.pop("has_api_key", None)
+    data.pop("env_overrides", None)
     if not data.get("stash_api_key"):
         data.pop("stash_api_key", None)  # blank = keep current key
     if data.pop("clear_api_key", False):

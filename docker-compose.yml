@@ -1,0 +1,43 @@
+# Stash BooruTagger in Docker. From this folder:
+#   docker compose up -d --build        then open http://127.0.0.1:7860
+# NVIDIA GPU: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+# See the README's "Docker" section.
+services:
+  boorutagger:
+    build: .
+    image: stash-boorutagger:latest
+    container_name: boorutagger
+    restart: unless-stopped
+    ports:
+      # This computer only. The app has no login and full access to your Stash: don't change this
+      # to "7860:7860" (every device on your network) unless you trust your whole network.
+      - "127.0.0.1:7860:7860"
+    environment:
+      # How the app reaches Stash from inside the container:
+      #  - Stash on this computer (not in Docker): http://host.docker.internal:9999
+      #  - Stash in Docker on the same network:    http://stash:9999 (its service/container name)
+      STASH_URL: http://host.docker.internal:9999
+      # Only if Stash has a login (Settings -> Security in Stash). Can also be set in the app.
+      # STASH_API_KEY: ""
+      # Where your browser opens Stash, for the "Stash ↗" links (when it differs from STASH_URL).
+      STASH_PUBLIC_URL: http://localhost:9999
+      # The user the app runs as, and owner of its files in the volumes (default 1000:1000).
+      # PUID: "1000"
+      # PGID: "1000"
+      # TZ: Europe/London
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets Linux reach the host like Docker Desktop does
+    volumes:
+      - boorutagger-data:/data       # settings and database: back this up
+      - boorutagger-models:/models   # downloaded models
+    # If Stash runs in another compose project, join its network instead (and drop extra_hosts):
+    # networks: [stash]
+
+volumes:
+  boorutagger-data:
+  boorutagger-models:
+
+# networks:
+#   stash:
+#     external: true
+#     name: stash_default   # see: docker network ls
