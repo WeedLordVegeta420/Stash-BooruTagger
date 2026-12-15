@@ -374,6 +374,25 @@ def search_performers(q: str = "", limit: int = 15):
     return [{"id": p["id"], "name": perf_label(p)} for p in stash().search_performers(q, limit)]
 
 
+@app.get("/api/folders")
+def folders(path: str = ""):
+    """Browse Stash's library folders (for the folder picker next to the search boxes).
+    No path: the libraries themselves. Folders outside them can't be listed."""
+    client = stash()
+    roots = client.library_roots()
+    if not path:
+        return {"path": None, "parent": None, "directories": roots}
+    root = client.library_root_of(path, roots)
+    if root is None:
+        raise HTTPException(400, "Only folders inside Stash's libraries can be browsed")
+    d = client.directory(path)
+    if client.library_root_of(d["path"], roots) is None:  # whatever Stash made of the path
+        raise HTTPException(400, "Only folders inside Stash's libraries can be browsed")
+    at_root = client.library_root_of(d["parent"] or "", roots) is None
+    return {"path": d["path"], "parent": None if at_root else d["parent"],
+            "directories": sorted(d["directories"] or [], key=str.casefold)}
+
+
 @app.post("/api/tags/refresh")
 def refresh_tags():
     return {"tags": len(stash().tag_index(refresh=True)), "performers": len(stash().performer_index(refresh=True))}

@@ -1,6 +1,7 @@
 """Minimal client for the Stash GraphQL API."""
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -136,6 +137,36 @@ class StashClient:
             {"f": filt, "i": image_filter},
         )
         return data["findImages"]
+
+    # ---- library folders (the folder picker) -----------------------------------
+    def library_roots(self) -> list[str]:
+        """Stash's library folders that may hold images."""
+        data = self.gql("{ configuration { general { stashes { path excludeImage } } } }")
+        return [s["path"] for s in data["configuration"]["general"]["stashes"] if not s.get("excludeImage")]
+
+    def directory(self, path: str) -> dict:
+        """{path, parent, directories} of a folder on the Stash server."""
+        return self.gql("query($p: String) { directory(path: $p) { path parent directories } }", {"p": path})["directory"]
+
+    @staticmethod
+    def library_root_of(path: str, roots: list[str]) -> str | None:
+        """The library folder `path` is in (or is), or None if it is outside every library.
+        Paths with ".." are refused rather than resolved."""
+        def windows(p: str) -> bool:
+            return bool(re.match(r"^[A-Za-z]:", p)) or p.startswith("\\\\")
+
+        def norm(p: str, win: bool) -> str:
+            return p.replace("/", "\\").rstrip("\\").casefold() if win else p.rstrip("/")
+
+        if not path or ".." in re.split(r"[\\/]", path):
+            return None
+        for root in roots:
+            win = windows(root)
+            sep = "\\" if win else "/"
+            p, r = norm(path, win), norm(root, win)
+            if p == r or p.startswith(r + sep):
+                return root
+        return None
 
     def tag_details(self, tag_id: str) -> dict | None:
         return self.gql("query($id: ID!) { findTag(id: $id) { id name description image_path aliases } }",

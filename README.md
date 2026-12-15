@@ -45,6 +45,9 @@ Open **Settings** in the app (saved to `config.json`; see `config.example.json`)
 ## Using it
 
 1. Pick a list on the left: *Images with no tags*, *Not organized*, or *All*, plus search/sort.
+   The 📁 button next to the search box (here and on the Batch page) browses Stash's library
+   folders; picking one fills the box with the folder's path in quotes (e.g. `"Z:\Pics\Artist\"`),
+   which matches the images in that folder and its subfolders.
 2. Click an image. The model runs (the next image is pre-tagged in the background).
 3. Tick or untick suggestions. Badges show **on image**, **new** (will be created) and
    character/rating tags. Remove existing tags with ×, or add tags by hand (autocompletes from Stash).

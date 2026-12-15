@@ -91,6 +91,28 @@ details summary { cursor: pointer; margin-top: 10px; color: var(--muted); }
 
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; width: min(520px, 95vw); padding: 0; }
 dialog::backdrop { background: #0009; }
+
+/* Folder picker (static/folder-picker.js) */
+.search-with-folder { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
+.search-with-folder > input { flex: 1; min-width: 0; }
+.folder-btn { padding: 0 8px; font-size: 14px; line-height: 1; }
+dialog.folder-picker { width: min(640px, 95vw); }
+.fp-body { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.fp-body h2 { margin: 0; }
+.fp-body p { margin: 0; }
+.fp-nav { flex-wrap: nowrap; }
+.fp-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+           font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 5px 8px; background: var(--bg);
+           border: 1px solid var(--border); border-radius: 6px; }
+.fp-list { list-style: none; margin: 0; padding: 4px; height: min(50vh, 420px); overflow-y: auto; background: var(--bg);
+           border: 1px solid var(--border); border-radius: 6px; }
+.fp-dir { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0;
+          border-radius: 4px; padding: 4px 6px; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis;
+          white-space: nowrap; }
+.fp-dir:hover, .fp-dir:focus-visible { background: var(--panel-2); }
+.fp-icon { flex: none; }
+.fp-none { padding: 6px; }
+.fp-actions { padding-top: 4px; }
 dialog form { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 dialog label:not(.inline) { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 dialog label:not(.inline) > * { color: var(--text); font-size: 14px; }

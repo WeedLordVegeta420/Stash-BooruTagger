@@ -89,6 +89,8 @@ class FakeStash(StashClient):
         self._next = 1000
         self.calls: list[str] = []          # mutation names, in order
         self.fail_writes = 0                 # fail the next N bulkImageUpdate calls
+        self.libraries: list[dict] = []      # [{"path", "excludeImage"}] as in Stash's settings
+        self.folders: dict[str, list[str]] = {}  # folder -> subfolders, for the directory query
         self.lock = threading.Lock()
 
     def close(self):  # shared by every client the app opens in a test
@@ -255,6 +257,14 @@ class FakeStash(StashClient):
                 per_page, page = f.get("per_page", 25), f.get("page", 1)
                 chunk = found[(page - 1) * per_page: page * per_page]
                 return {"findImages": {"count": len(found), "images": [self._render(im) for im in chunk]}}
+            if "configuration" in query:
+                return {"configuration": {"general": {"stashes": [dict(x) for x in self.libraries]}}}
+            if "directory(" in query:
+                path = v["p"]
+                if path not in self.folders:
+                    raise StashError(f"open {path}: The system cannot find the file specified.")
+                return {"directory": {"path": path, "parent": path.rsplit("\\", 1)[0] if "\\" in path else None,
+                                      "directories": list(self.folders[path])}}
             if "version" in query:
                 return {"version": {"version": "v0.0.0-fake"}}
         raise AssertionError(f"FakeStash does not understand: {query[:120]}")

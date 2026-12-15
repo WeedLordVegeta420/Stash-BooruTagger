@@ -471,6 +471,7 @@ async function init() {
   const f = $("new-job");
   f.addEventListener("submit", submitJob);
   for (const name of ["filter_mode", "q", "max_images"]) f.elements[name].addEventListener("input", updateEstimate);
+  addFolderButton(f.elements.q);
   await loadJobs();
   updateEstimate();
   const wanted = parseInt(new URLSearchParams(location.search).get("job"), 10);

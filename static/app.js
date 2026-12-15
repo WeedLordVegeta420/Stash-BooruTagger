@@ -1122,6 +1122,7 @@ function wire() {
 
 (async function init() {
   wire();
+  addFolderButton($("search"));
   restoreListPrefs(); // before loadSettings(), which drops the marker filter if no marker tag is set
   // /?mode=review&job=5 (from the Batch page) opens that job's review queue.
   const params = new URLSearchParams(location.search);
