@@ -212,17 +212,26 @@ function updateListControls() {
   $("search").placeholder = review ? "Search isn't available for the review queue" : "Search path / title…";
 }
 
-function listParams() {
-  return new URLSearchParams({
-    page: state.list.page,
-    per_page: state.list.perPage,
+// What the list's images (and total) depend on.
+function filterParams() {
+  return {
     mode: $("mode").value,
     q: $("search").value.trim(),
-    sort: $("sort").value,
-    direction: $("direction").value,
     ...(isReview() && $("review-job").value ? { job: $("review-job").value } : {}),
+  };
+}
+
+function listParams(page = state.list.page) {
+  return new URLSearchParams({
+    page, per_page: state.list.perPage, ...filterParams(),
+    sort: $("sort").value, direction: $("direction").value,
+    with_count: "false", // the total comes separately (see ensureCount): it's the slow half
   });
 }
+
+const filterKey = () => JSON.stringify(filterParams());
+const pageKey = () => JSON.stringify([filterParams(), $("sort").value, $("direction").value, state.list.perPage]);
+const PER_PAGE_CHOICES = [30, 60, 100];
 
 // The list filters (and page) are remembered across refreshes and visits to the Batch page.
 const LIST_PREFS_KEY = "boorutagger.list";
@@ -232,6 +241,7 @@ function saveListPrefs() {
     localStorage.setItem(LIST_PREFS_KEY, JSON.stringify({
       mode: $("mode").value, q: $("search").value, sort: $("sort").value,
       direction: $("direction").value, page: state.list.page, reviewJob: $("review-job").value,
+      perPage: state.list.perPage,
     }));
   } catch { /* storage unavailable (private mode): just don't remember */ }
 }
@@ -260,44 +270,197 @@ function restoreListPrefs() {
   if (typeof prefs.q === "string") $("search").value = prefs.q;
   if (typeof prefs.reviewJob === "string") state.wantedReviewJob = prefs.reviewJob;
   if (Number.isInteger(prefs.page) && prefs.page > 0) state.list.page = prefs.page;
+  if (PER_PAGE_CHOICES.includes(prefs.perPage)) state.list.perPage = prefs.perPage;
+  $("per-page").value = String(state.list.perPage);
 }
 
-async function loadList(selectFirst = false) {
+// ---------------------------------------------------------------- list loading
+// A page of images is fetched without its total: counting every match is the slow half of the
+// query in Stash. The total is fetched alongside (see ensureCount), kept for a minute per filter,
+// and lowered as saved images leave a filtered list. Meanwhile the next page is loaded in the
+// background (see loadAhead), so moving on to it is instant. Within a minute of being loaded it's
+// used as it is; older, it's shown at once and checked with Stash, which replaces it if it changed.
+const COUNT_TTL = 60_000;
+const AHEAD_FRESH = 60_000;
+const countCache = new Map(); // filterKey -> { count, at, pending }
+let listToken = 0;
+let ahead = null; // { key, after (page it follows), images | null, at (when loaded) }
+
+function firstUndone() {
+  return state.list.images.findIndex((img) => !state.done.has(img.id));
+}
+
+// Is there a page after this one? Unknown total: a full page suggests so.
+function hasMorePages() {
+  const { page, perPage, count, images } = state.list;
+  return count != null ? page * perPage < count : images.length >= perPage;
+}
+
+async function fetchPage(page) {
+  const res = await api("/api/images?" + listParams(page));
+  if (res.count != null) countCache.set(filterKey(), { count: res.count, at: Date.now() }); // the review queue counts for free
+  return res.images;
+}
+
+// The list's total, from the cache or Stash. Shown as soon as it's known.
+function ensureCount() {
+  const key = filterKey();
+  const hit = countCache.get(key);
+  state.list.count = hit && hit.count != null ? hit.count : null;
+  if (hit && (hit.pending || Date.now() - hit.at < COUNT_TTL)) return hit.pending || Promise.resolve(hit.count);
+  const pending = api("/api/images/count?" + new URLSearchParams(filterParams()))
+    .then((res) => {
+      countCache.set(key, { count: res.count, at: Date.now() });
+      if (filterKey() === key) {
+        state.list.count = res.count;
+        renderCounts();
+      }
+      return res.count;
+    })
+    .catch(() => {
+      if (countCache.get(key)?.pending === pending) countCache.delete(key);
+      if (filterKey() === key && state.list.count == null) {
+        $("count").replaceChildren("Couldn't count the images in this list");
+        $("page-total").textContent = "/ ?";
+      }
+      return null;
+    });
+  countCache.set(key, { count: hit?.count ?? null, at: hit?.at ?? 0, pending });
+  return pending;
+}
+
+// Saved images that no longer match a filtered list leave the total.
+function stillListed(img) {
+  switch ($("mode").value) {
+    case "untagged": return img.tags.length === 0;
+    case "unorganized": return !img.organized;
+    case "unmarked": {
+      const marker = (state.settings?.marker_tag || "").toLowerCase();
+      return !img.tags.some((t) => t.name.toLowerCase() === marker);
+    }
+    case "review": return false; // saving takes it out of the queue
+    default: return true;
+  }
+}
+
+function countSaved(images) {
+  const gone = images.filter((img) => !stillListed(img)).length;
+  if (!gone) return;
+  const hit = countCache.get(filterKey());
+  if (hit && hit.count != null) hit.count = Math.max(0, hit.count - gone);
+  if (state.list.count != null) state.list.count = Math.max(0, state.list.count - gone);
+  renderCounts();
+}
+
+// Load the page after this one in the background (not for orders that change between queries).
+function loadAhead(token) {
+  ahead = null;
+  const sort = $("sort").value;
+  if (isReview() || sort === "random" || sort === "updated_at" || !hasMorePages()) return;
+  const mine = { key: pageKey(), after: state.list.page, images: null };
+  ahead = mine;
+  setTimeout(async () => { // let the selected image's own requests go first
+    if (token !== listToken || ahead !== mine) return;
+    try {
+      const images = await fetchPage(mine.after + 1);
+      if (ahead !== mine) return;
+      mine.images = images;
+      mine.at = Date.now();
+      for (const img of images.slice(0, 12)) new Image().src = fileUrl(img, "thumbnail"); // warm the browser cache
+    } catch {
+      if (ahead === mine) ahead = null; // just load it normally later
+    }
+  }, 800);
+}
+
+// The page after this one, from the page loaded ahead: { images, fresh } or null if unusable.
+// stayOnPage: saved images left a filtered list, so the same page number now holds what's still
+// listed here, then the images that moved up from the next page.
+function previewOfNext(stayOnPage) {
+  if (!ahead || !ahead.images || ahead.key !== pageKey() || ahead.after !== state.list.page) return null;
+  const keep = stayOnPage ? state.list.images.filter(stillListed) : [];
+  const ids = new Set(keep.map((img) => img.id));
+  const images = [...keep, ...ahead.images.filter((img) => !ids.has(img.id))].slice(0, state.list.perPage);
+  if (!images.length) return null;
+  return { images, fresh: Date.now() - ahead.at < AHEAD_FRESH };
+}
+
+// Have images on this page left a filtered list since it loaded? Then the next page number's
+// contents have moved up by an amount only Stash knows.
+const pageShifted = () => state.list.images.some((img) => state.done.has(img.id) && !stillListed(img));
+
+// preview: { images, fresh } to show at once (see previewOfNext); a fresh one isn't asked for again.
+async function loadList(selectFirst = false, preview = null) {
   updateListControls();
   updateBatchLink();
   saveListPrefs();
-  const grid = $("grid");
-  grid.replaceChildren(el("div", { class: "muted" }, el("span", { class: "spinner" }), " Loading…"));
+  const token = ++listToken;
+  ahead = null;
   state.anchor = -1;
+  ensureCount();
+  if (preview) {
+    state.list.images = preview.images;
+    renderList();
+    if (selectFirst) {
+      const i = firstUndone();
+      if (i >= 0) clickThumb(i);
+      else preview = null; // nothing left to tag here: the real page decides (and may move on)
+    }
+    if (preview?.fresh) {
+      loadAhead(token);
+      return;
+    }
+  } else {
+    $("grid").replaceChildren(el("div", { class: "muted" }, el("span", { class: "spinner" }), " Loading…"));
+    renderCounts();
+  }
+  let images;
   try {
-    const res = await api("/api/images?" + listParams());
-    state.list.count = res.count;
-    state.list.images = res.images;
+    images = await fetchPage(state.list.page);
   } catch (e) {
-    grid.replaceChildren(el("div", { class: "muted" }, e.message));
-    state.list.images = [];
+    if (token !== listToken) return;
+    if (preview) toast("Couldn't check this page with Stash: " + e.message, true);
+    else {
+      $("grid").replaceChildren(el("div", { class: "muted" }, e.message));
+      state.list.images = [];
+    }
     return;
   }
+  if (token !== listToken) return; // a newer load (filter change, page jump) took over
   // A remembered page can be past the end once the list has shrunk: go to the last page.
-  const lastPage = Math.max(1, Math.ceil(state.list.count / state.list.perPage));
-  if (!state.list.images.length && state.list.page > lastPage) {
-    state.list.page = lastPage;
-    return loadList(selectFirst);
+  if (!images.length && state.list.page > 1) {
+    const count = await ensureCount();
+    if (token !== listToken) return;
+    const lastPage = Math.max(1, Math.ceil((count ?? 0) / state.list.perPage));
+    if (state.list.page > lastPage) {
+      state.list.page = lastPage;
+      return loadList(selectFirst);
+    }
   }
-  renderList();
-  if (selectFirst) {
-    const i = state.list.images.findIndex((img) => !state.done.has(img.id));
-    if (i >= 0) clickThumb(i);
-    else if (state.list.page * state.list.perPage < state.list.count) {
-      state.list.page++;
-      await loadList(true);
-    } else toast("No more images in this list 🎉");
+  const before = state.list.images.map((img) => img.id).join();
+  state.list.images = images;
+  if (preview) {
+    // Stash's answer replaces the preview; usually they're the same and nothing visibly changes.
+    if (images.map((img) => img.id).join() !== before) renderList();
+  } else {
+    renderList();
+    if (selectFirst) {
+      const i = firstUndone();
+      if (i >= 0) clickThumb(i);
+      else if (hasMorePages()) {
+        state.list.page++;
+        return loadList(true);
+      } else toast("No more images in this list 🎉");
+    }
   }
+  loadAhead(token);
 }
 
 // Go to a page (clamped to the list); a non-number just restores the current page number.
 function goToPage(n) {
-  const pages = Math.max(1, Math.ceil(state.list.count / state.list.perPage));
+  const known = state.list.count != null;
+  if (n === Infinity && !known) return; // "last page" needs the total
+  const pages = known ? Math.max(1, Math.ceil(state.list.count / state.list.perPage)) : Infinity;
   if (!Number.isFinite(n) && n !== Infinity) {
     $("page-input").value = state.list.page;
     return;
@@ -305,21 +468,33 @@ function goToPage(n) {
   const page = Math.min(pages, Math.max(1, n === Infinity ? pages : Math.floor(n)));
   $("page-input").value = page;
   if (page === state.list.page) return;
+  const preview = page === state.list.page + 1 && !pageShifted() ? previewOfNext(false) : null;
   state.list.page = page;
-  loadList();
+  loadList(false, preview);
+}
+
+// The total and the pager (the total may still be on its way: shown as "…").
+function renderCounts() {
+  const { page, perPage, count } = state.list;
+  const known = count != null;
+  const pages = known ? Math.max(1, Math.ceil(count / perPage)) : null;
+  const sel = isMulti() ? ` · ${state.sel.length} selected` : "";
+  if (known) $("count").replaceChildren(`${count.toLocaleString()} image${count === 1 ? "" : "s"}${sel}`);
+  else $("count").replaceChildren(el("span", { class: "spinner", title: "Counting the images in this list…" }), ` counting images…${sel}`);
+  const input = $("page-input");
+  if (known) input.max = pages;
+  else input.removeAttribute("max");
+  if (document.activeElement !== input) input.value = page;
+  input.style.width = `${String(pages ?? page).length + 3}ch`;
+  $("page-total").textContent = known ? `/ ${pages.toLocaleString()}` : "/ …";
+  $("first-page").disabled = $("prev-page").disabled = page <= 1;
+  $("next-page").disabled = !hasMorePages();
+  $("last-page").disabled = !known || page >= pages;
 }
 
 function renderList() {
-  const { page, perPage, count, images } = state.list;
-  const pages = Math.max(1, Math.ceil(count / perPage));
-  $("count").textContent = `${count} image${count === 1 ? "" : "s"}` + (isMulti() ? ` · ${state.sel.length} selected` : "");
-  const input = $("page-input");
-  input.max = pages;
-  if (document.activeElement !== input) input.value = page;
-  input.style.width = `${String(pages).length + 3}ch`;
-  $("page-total").textContent = `/ ${pages.toLocaleString()}`;
-  $("first-page").disabled = $("prev-page").disabled = page <= 1;
-  $("last-page").disabled = $("next-page").disabled = page >= pages;
+  const { images } = state.list;
+  renderCounts();
   const selected = new Set(state.sel.map((i) => i.id));
   $("grid").replaceChildren(
     ...images.map((img, i) =>
@@ -333,6 +508,9 @@ function renderList() {
     )
   );
   if (!images.length) $("grid").append(el("div", { class: "muted" }, "No images match."));
+  // Keep the selected image in view (Save & next, arrow keys, a new page); only scrolls if it's
+  // out of view. Not with several selected: those were just clicked.
+  $("grid").querySelector(".thumb.active")?.scrollIntoView({ block: "nearest" });
 }
 
 // ---------------------------------------------------------------- selection
@@ -1030,6 +1208,7 @@ async function save() {
     const res = await api("/api/images/save", { method: "POST", body });
     const fresh = new Map(res.images.map((img) => [img.id, img]));
     for (const img of [...state.list.images, ...state.sel]) if (fresh.has(img.id)) Object.assign(img, fresh.get(img.id));
+    countSaved(res.images.filter((img) => !state.done.has(img.id))); // first save of each: may leave the list
     for (const img of res.images) state.done.add(img.id);
     if (res.created.length) predCache.clear(); // "new" badges are stale now
     else for (const [k, v] of predCache) if (fresh.has(v.image.id)) predCache.set(k, { ...v, image: fresh.get(v.image.id) });
@@ -1058,14 +1237,14 @@ async function next() {
   if (i >= 0) return clickThumb(i);
   // End of page. In filtered modes saved images drop out of the list, so reload the same page.
   const filtered = $("mode").value !== "all";
-  const savedHere = state.list.images.some((img) => state.done.has(img.id));
-  if (!(filtered && savedHere)) state.list.page++;
-  if ((state.list.page - 1) * state.list.perPage >= state.list.count && !(filtered && savedHere)) {
-    state.list.page--;
+  const stay = filtered && state.list.images.some((img) => state.done.has(img.id));
+  if (!stay && !hasMorePages()) {
     toast("That was the last image in this list.");
     return;
   }
-  await loadList(true);
+  const preview = previewOfNext(stay); // the page loaded ahead
+  if (!stay) state.list.page++;
+  await loadList(true, preview);
 }
 
 function prev() {
@@ -1085,6 +1264,13 @@ function wire() {
   const relist = () => { state.list.page = 1; predCache.clear(); updateReviewLabel(); loadList(); };
   for (const id of ["mode", "sort", "review-job"]) $(id).onchange = relist;
   $("direction").onclick = () => { setDirection($("direction").value === "ASC" ? "DESC" : "ASC"); relist(); };
+  $("per-page").onchange = () => { // keep the first image shown on the new page
+    const per = parseInt($("per-page").value, 10);
+    const first = (state.list.page - 1) * state.list.perPage;
+    state.list.perPage = per;
+    state.list.page = Math.floor(first / per) + 1;
+    loadList();
+  };
   let t;
   $("search").oninput = () => { clearTimeout(t); t = setTimeout(() => { state.list.page = 1; loadList(); }, 350); };
   $("prev-page").onclick = () => goToPage(state.list.page - 1);

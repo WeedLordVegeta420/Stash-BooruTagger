@@ -99,21 +99,35 @@ def status():
 
 
 # ---- images ------------------------------------------------------------------
+def _marker_exclude(mode: str) -> str | None:
+    """For the "without marker tag" list: the marker tag's id to leave out."""
+    if mode != "unmarked":
+        return None
+    marker = get_settings().marker_tag
+    if not marker:
+        raise HTTPException(400, "Set a marker tag in Settings to use this filter.")
+    tag = stash().lookup_tag(marker)
+    return tag["id"] if tag else None  # tag not created yet: no image has it
+
+
 @app.get("/api/images")
 def list_images(page: int = 1, per_page: int = 40, mode: str = "untagged", q: str = "",
-                sort: str = "created_at", direction: str = "DESC", job: int | None = None):
+                sort: str = "created_at", direction: str = "DESC", job: int | None = None,
+                with_count: bool = True):
+    """A page of images. with_count=false leaves out the total (count: null), which roughly halves
+    the time Stash takes; the page then asks /api/images/count for it separately."""
     if mode == "review":  # images batch jobs queued for review (kept in the app, not in Stash)
         count, ids = batch.review_page(job, page, per_page)
         return {"count": count, "images": [image_summary(i) for i in stash().get_images(ids)]}
-    exclude = None
-    if mode == "unmarked":
-        marker = get_settings().marker_tag
-        if not marker:
-            raise HTTPException(400, "Set a marker tag in Settings to use this filter.")
-        tag = stash().lookup_tag(marker)
-        exclude = tag["id"] if tag else None  # tag not created yet: no image has it
-    res = stash().find_images(page, per_page, mode, q, sort, direction, exclude)
+    res = stash().find_images(page, per_page, mode, q, sort, direction, _marker_exclude(mode), with_count)
     return {"count": res["count"], "images": [image_summary(i) for i in res["images"]]}
+
+
+@app.get("/api/images/count")
+def count_images(mode: str = "untagged", q: str = "", job: int | None = None):
+    if mode == "review":
+        return {"count": batch.review_page(job, 1, 0)[0]}
+    return {"count": stash().count_images(mode, q, _marker_exclude(mode))}
 
 
 @app.get("/api/image/{image_id}")

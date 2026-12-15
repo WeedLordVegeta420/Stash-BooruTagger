@@ -125,18 +125,25 @@ class StashClient:
         return data["findImages"]["images"]
 
     def find_images(self, page: int, per_page: int, mode: str, query: str, sort: str, direction: str,
-                    exclude_tag_id: str | None = None) -> dict:
+                    exclude_tag_id: str | None = None, with_count: bool = True) -> dict:
+        """A page of images, and the total. Counting is the slow half on a big library (Stash
+        counts every match), so with_count=False skips it: count is then None."""
         image_filter = self.image_filter(mode, exclude_tag_id)
         filt = {"page": page, "per_page": per_page, "sort": sort, "direction": direction}
         if query:
             filt["q"] = query
         data = self.gql(
             f"""query($f: FindFilterType, $i: ImageFilterType) {{
-                  findImages(filter: $f, image_filter: $i) {{ count images {{ {IMAGE_FIELDS} }} }}
+                  findImages(filter: $f, image_filter: $i) {{ {"count" if with_count else ""} images {{ {IMAGE_FIELDS} }} }}
                 }}""",
             {"f": filt, "i": image_filter},
-        )
-        return data["findImages"]
+        )["findImages"]
+        return {"count": data.get("count"), "images": data["images"]}
+
+    def count_images(self, mode: str, query: str, exclude_tag_id: str | None = None) -> int:
+        filt = {"per_page": 0, "q": query} if query else {"per_page": 0}
+        return self.gql("query($f: FindFilterType, $i: ImageFilterType) { findImages(filter: $f, image_filter: $i) { count } }",
+                        {"f": filt, "i": self.image_filter(mode, exclude_tag_id)})["findImages"]["count"]
 
     # ---- library folders (the folder picker) -----------------------------------
     def library_roots(self) -> list[str]:

@@ -48,6 +48,13 @@ Open **Settings** in the app (saved to `config.json`; see `config.example.json`)
    The 📁 button next to the search box (here and on the Batch page) browses Stash's library
    folders; picking one fills the box with the folder's path in quotes (e.g. `"Z:\Pics\Artist\"`),
    which matches the images in that folder and its subfolders.
+   The list shows 30, 60 or 100 images a page (chosen next to the pager). Its total is counted
+   separately, since counting is the slow half of Stash's query: the images show first, and the
+   total follows (kept for a minute and lowered as saved images leave the list). The next page is
+   loaded in the background, so moving on to it (from a page's last image, or with ›) is instant.
+   A background page loaded within the last minute is used as it is; an older one is shown at once
+   and checked with Stash, which updates it if the list changed. Not for *Random* or *Date updated*
+   order, nor for › after saved images left a filtered list (the next page number has shifted then).
 2. Click an image. The model runs (the next image is pre-tagged in the background).
 3. Tick or untick suggestions. Badges show **on image**, **new** (will be created) and
    character/rating tags. Remove existing tags with ×, or add tags by hand (autocompletes from Stash).

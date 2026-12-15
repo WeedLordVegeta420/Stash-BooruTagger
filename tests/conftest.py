@@ -8,6 +8,7 @@ caching code is what gets tested.
 from __future__ import annotations
 
 import copy
+import re
 import threading
 from unittest import mock
 
@@ -89,6 +90,7 @@ class FakeStash(StashClient):
         self._next = 1000
         self.calls: list[str] = []          # mutation names, in order
         self.fail_writes = 0                 # fail the next N bulkImageUpdate calls
+        self.counted = 0                     # findImages queries that asked for the total
         self.libraries: list[dict] = []      # [{"path", "excludeImage"}] as in Stash's settings
         self.folders: dict[str, list[str]] = {}  # folder -> subfolders, for the directory query
         self.lock = threading.Lock()
@@ -256,7 +258,11 @@ class FakeStash(StashClient):
                 found = self._filtered(f, i)
                 per_page, page = f.get("per_page", 25), f.get("page", 1)
                 chunk = found[(page - 1) * per_page: page * per_page]
-                return {"findImages": {"count": len(found), "images": [self._render(im) for im in chunk]}}
+                out = {"images": [self._render(im) for im in chunk]}
+                if re.search(r"\bcount\b", query):  # only when asked: counting is what's slow in Stash
+                    self.counted += 1
+                    out["count"] = len(found)
+                return {"findImages": out}
             if "configuration" in query:
                 return {"configuration": {"general": {"stashes": [dict(x) for x in self.libraries]}}}
             if "directory(" in query:

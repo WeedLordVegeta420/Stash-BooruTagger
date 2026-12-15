@@ -155,3 +155,39 @@ def test_accuracy_apply(api):
     assert api.post("/api/accuracy/apply", json={**ok, "model": "nope", "action": "never"}).status_code == 400
     api.post("/api/accuracy/apply", json={**ok, "action": "never"})
     assert config.get_settings().blacklist == ["smile"]
+
+
+# ---- image list: images and total separately ------------------------------------------
+def test_image_page_without_the_slow_count(api, stash):
+    t = stash.add_tag("tagged")
+    for i in range(1, 8):
+        stash.add_image(i, tags=[t] if i == 4 else [])
+    stash.counted = 0
+    body = api.get("/api/images", params={"mode": "untagged", "per_page": 3, "page": 2, "sort": "id",
+                                          "direction": "ASC", "with_count": "false"}).json()
+    assert body["count"] is None and [im["id"] for im in body["images"]] == ["5", "6", "7"]
+    assert stash.counted == 0
+    assert api.get("/api/images/count", params={"mode": "untagged"}).json() == {"count": 6}
+    assert api.get("/api/images/count", params={"mode": "all"}).json() == {"count": 7}
+
+
+def test_image_page_with_count_by_default(api, stash):
+    stash.add_image(1)
+    assert api.get("/api/images", params={"mode": "all", "sort": "id"}).json()["count"] == 1
+
+
+def test_count_without_marker_tag_and_review_queue(api, stash, model, settings):
+    settings(marker_tag="AI Tagged")
+    marker = stash.add_tag("AI Tagged")
+    stash.add_image(1, tags=[marker])
+    stash.add_image(2)
+    assert api.get("/api/images/count", params={"mode": "unmarked"}).json() == {"count": 1}
+    model.preds["2"] = [pred("cat_ears", 0.9)]
+    batch.runner._run(batch.create_job("auto_review", "unmarked", "", M, {"review_min_confident": 0}, None))
+    assert api.get("/api/images/count", params={"mode": "review"}).json() == {"count": 1}
+    # The review queue is read from the app's database: its total always comes along.
+    assert api.get("/api/images", params={"mode": "review", "with_count": "false"}).json()["count"] == 1
+
+
+def test_unmarked_needs_a_marker_tag(api):
+    assert api.get("/api/images/count", params={"mode": "unmarked"}).status_code == 400
