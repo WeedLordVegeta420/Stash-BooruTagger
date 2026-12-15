@@ -193,9 +193,9 @@ async function openImage(i) {
   state.extra = [];
   $("empty").hidden = true;
   $("editor").hidden = false;
-  $("preview").src = `/api/image/${img.id}/file?kind=${img.is_clip ? "thumbnail" : "image"}`;
+  showPreview(img);
   $("img-title").textContent = img.title || `Image ${img.id}`;
-  $("img-info").textContent = [img.width && `${img.width}×${img.height}`, img.is_clip && "clip (tagging thumbnail)"].filter(Boolean).join(" · ");
+  $("img-info").textContent = [img.width && `${img.width}×${img.height}`, img.is_clip && "clip: tags are suggested from its thumbnail"].filter(Boolean).join(" · ");
   $("img-link").href = `${state.settings.stash_url}/images/${img.id}`;
   $("organized").checked = img.organized || state.settings.mark_organized;
   $("save-summary").textContent = "";
@@ -203,6 +203,27 @@ async function openImage(i) {
   renderTags();
   await runPrediction(token, false);
   prefetch(i + 1);
+}
+
+// Clips (mp4/webm) play as a looping video; the model still tags their thumbnail.
+function showPreview(img) {
+  const pic = $("preview"), vid = $("preview-video");
+  const src = `/api/image/${img.id}/file?kind=image`;
+  if (img.is_clip) {
+    pic.hidden = true;
+    pic.removeAttribute("src");
+    vid.hidden = false;
+    vid.poster = `/api/image/${img.id}/file?kind=thumbnail`;
+    vid.src = src;
+  } else {
+    vid.pause();
+    vid.removeAttribute("src");
+    vid.removeAttribute("poster");
+    vid.load(); // stop downloading the previous clip
+    vid.hidden = true;
+    pic.hidden = false;
+    pic.src = src;
+  }
 }
 
 async function runPrediction(token, refresh) {

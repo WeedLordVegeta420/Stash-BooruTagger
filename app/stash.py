@@ -66,6 +66,18 @@ class StashClient:
             raise StashError(f"Failed to download {url}: HTTP {r.status_code}")
         return r.content, r.headers.get("content-type", "application/octet-stream")
 
+    def open_stream(self, url: str, range_header: str | None = None) -> httpx.Response:
+        """Start a streamed GET; the caller must close the response."""
+        headers = {"Range": range_header} if range_header else {}
+        try:
+            r = self.http.send(self.http.build_request("GET", url, headers=headers), stream=True)
+        except httpx.HTTPError as e:
+            raise StashError(f"Cannot reach Stash at {self.url}: {e}") from e
+        if r.status_code >= 400 and r.status_code != 416:
+            r.close()
+            raise StashError(f"Failed to download {url}: HTTP {r.status_code}")
+        return r
+
     # ---- queries ---------------------------------------------------------
     def version(self) -> str:
         return self.gql("{ version { version } }")["version"]["version"]

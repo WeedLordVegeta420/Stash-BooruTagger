@@ -8,7 +8,7 @@ from collections import OrderedDict
 from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
@@ -189,15 +189,30 @@ def _small_thumbnail(image_id: str, data: bytes) -> bytes | None:
 
 
 @app.get("/api/image/{image_id}/file")
-def image_file(image_id: str, kind: str = "image"):
+def image_file(image_id: str, request: Request, kind: str = "image"):
     img = stash().get_image(image_id)
     key = "thumbnail" if kind == "thumbnail" else "image"
+    if key == "image":
+        # Stream the original (clips can be large) and pass Range through so video can seek.
+        upstream = stash().open_stream(img["paths"]["image"], request.headers.get("range"))
+        headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges")
+                   if k in upstream.headers}
+        headers["Cache-Control"] = "private, max-age=3600"
+        return StreamingResponse(_iter_and_close(upstream), status_code=upstream.status_code, headers=headers,
+                                 media_type=upstream.headers.get("content-type", "application/octet-stream"))
     data, ctype = stash().fetch_bytes(img["paths"][key])
     if key == "thumbnail" and len(data) > 300_000:
         small = _small_thumbnail(image_id, data)
         if small is not None:
             data, ctype = small, "image/jpeg"
     return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _iter_and_close(upstream):
+    try:
+        yield from upstream.iter_bytes(256 * 1024)
+    finally:
+        upstream.close()
 
 
 class PredictRequest(BaseModel):

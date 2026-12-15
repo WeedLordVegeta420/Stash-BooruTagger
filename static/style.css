@@ -52,7 +52,7 @@ main { min-height: 0; overflow: hidden; }
 .empty { height: 100%; display: grid; place-items: center; color: var(--muted); }
 #editor { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: 100%; }
 .viewer { display: flex; flex-direction: column; min-height: 0; padding: 12px; gap: 8px; }
-#preview { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #0c0e11; border-radius: 8px; }
+#preview, #preview-video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #0c0e11; border-radius: 8px; }
 .meta { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .meta a { color: var(--accent); margin-left: auto; }
 
@@ -103,7 +103,7 @@ dialog .actions { position: static; padding: 8px 0 0; border: 0; }
   .layout { grid-template-columns: 240px 1fr; }
   .grid { grid-template-columns: repeat(2, 1fr); }
   #editor { grid-template-columns: 1fr; overflow-y: auto; }
-  #preview { max-height: 55vh; }
+  #preview, #preview-video { max-height: 55vh; }
 }
 h2.gap { margin-top: 12px; }
 .chip.perf { border-color: #c58cff66; }
