@@ -67,17 +67,53 @@ function fillForm() {
   f.filter_mode.value = params.get("mode") || "untagged";
   f.q.value = params.get("q") || "";
   f.model.value = state.settings.model;
-  const r = state.defaults.rules;
-  for (const [k, v] of Object.entries(r)) {
+  setRules(state.defaults.rules);
+  const marker = state.settings.marker_tag;
+  $("opt-unmarked").disabled = !marker;
+  $("opt-unmarked").textContent = marker ? `Without the "${marker}" tag` : "Without the marker tag (set one in Settings)";
+  if (!marker && f.filter_mode.value === "unmarked") f.filter_mode.value = "untagged";
+}
+
+function setRules(rules) {
+  const f = $("new-job");
+  for (const [k, v] of Object.entries(rules)) {
     const input = f.elements[k];
     if (!input) continue;
     if (input.type === "checkbox") input.checked = !!v;
     else input.value = v ?? "";
   }
-  const marker = state.settings.marker_tag;
-  $("opt-unmarked").disabled = !marker;
-  $("opt-unmarked").textContent = marker ? `Without the "${marker}" tag` : "Without the marker tag (set one in Settings)";
-  if (!marker && f.filter_mode.value === "unmarked") f.filter_mode.value = "untagged";
+}
+
+// "Run again…": copy a job's settings into the form to adjust (e.g. a dry run -> auto-apply).
+function runAgain(j) {
+  const f = $("new-job");
+  if (j.filter.mode === "unmarked" && !state.settings.marker_tag) {
+    toast("That job used the marker-tag filter, but no marker tag is set in Settings now.", true);
+  }
+  f.filter_mode.value = j.filter.mode;
+  f.q.value = j.filter.q || "";
+  if ([...f.model.options].some((o) => o.value === j.model)) f.model.value = j.model;
+  f.mode.value = j.mode;
+  f.max_images.value = j.max_images ?? "";
+  setRules({ ...state.defaults.rules, ...j.rules });
+  setChildren($("based-on"),
+    el("span", {}, `Settings copied from job #${j.id} (${MODE_LABELS[j.mode]}). Change anything, then start.`),
+    el("button", { type: "button", class: "link", onclick: resetForm }, "Reset to defaults"));
+  $("based-on").hidden = false;
+  $("sec-new").open = true;
+  $("sec-new").scrollIntoView({ behavior: "smooth", block: "start" });
+  f.classList.remove("flash");
+  void f.offsetWidth; // restart the highlight animation
+  f.classList.add("flash");
+  updateEstimate();
+}
+
+function resetForm() {
+  fillForm();
+  $("new-job").mode.value = "dry_run";
+  $("new-job").max_images.value = 200;
+  $("based-on").hidden = true;
+  updateEstimate();
 }
 
 let estimateTimer;
@@ -124,6 +160,7 @@ async function submitJob(e) {
       rules, max_images: limit > 0 ? limit : null,
     } });
     $("form-msg").textContent = "";
+    $("based-on").hidden = true;
     await loadJobs();
     selectJob(job.id);
   } catch (err) {
@@ -141,6 +178,8 @@ async function loadJobs() {
       el("span", { class: "muted small" }, MODE_LABELS[j.mode])),
     el("div", { class: "muted small" }, `${filterLabel(j.filter)} · ${fmt(j.processed)} / ${fmt(j.target)}`))));
   if (!state.jobs.length) $("jobs").append(el("li", { class: "muted small" }, "No jobs yet."));
+  const active = state.jobs.find((j) => ACTIVE.has(j.status));
+  $("jobs-hint").textContent = `${state.jobs.length}` + (active ? ` · #${active.id} ${STATUS_TEXT[active.status] || active.status}` : "");
 }
 
 // ---------------------------------------------------------------- job view
@@ -205,6 +244,7 @@ function renderJob() {
   if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
   if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
   if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
+  if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", title: "Copy this job's settings into the New job form to adjust and start", onclick: () => runAgain(j) }, "Run again…"));
   if (j.waiting && j.status !== "undone") buttons.unshift(el("a", { class: "button primary", href: `/?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)} waiting`));
   if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
 
@@ -329,8 +369,25 @@ function resultCard(it) {
       chips.length ? el("div", { class: "chips" }, chips) : (it.error ? null : el("span", { class: "muted small" }, "No tags to apply"))));
 }
 
+// ---------------------------------------------------------------- collapsible sections
+// The sidebar's sections fold away (click the heading); open/closed is remembered.
+const SECTIONS_KEY = "boorutagger.batchSections";
+
+function wireSections() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SECTIONS_KEY) || "{}"); } catch { /* ignore */ }
+  for (const sec of document.querySelectorAll(".side-section")) {
+    if (typeof saved[sec.id] === "boolean") sec.open = saved[sec.id];
+    sec.addEventListener("toggle", () => {
+      saved[sec.id] = sec.open;
+      try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
+    });
+  }
+}
+
 // ---------------------------------------------------------------- init
 async function init() {
+  wireSections();
   const [settings, defaults, models, status] = await Promise.all([
     api("/api/settings"), api("/api/batch/defaults"), api("/api/models"), api("/api/status").catch(() => ({})),
   ]);

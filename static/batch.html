@@ -17,8 +17,10 @@
 
 <div class="batch-layout">
   <aside class="batch-side">
-    <form id="new-job" class="card">
-      <h2>New job</h2>
+    <details class="card side-section" id="sec-new" open>
+    <summary><h2>New job</h2></summary>
+    <form id="new-job">
+      <div id="based-on" class="based-on" hidden></div>
       <label>Images
         <select name="filter_mode">
           <option value="untagged">Images with no tags</option>
@@ -53,11 +55,12 @@
         <span id="form-msg" class="muted small"></span>
       </div>
     </form>
+    </details>
 
-    <div class="card">
-      <h2>Jobs</h2>
+    <details class="card side-section" id="sec-jobs" open>
+      <summary><h2>Jobs</h2><span class="sec-hint muted small" id="jobs-hint"></span></summary>
       <ul id="jobs" class="job-list"></ul>
-    </div>
+    </details>
   </aside>
 
   <main id="job-view" class="batch-main">

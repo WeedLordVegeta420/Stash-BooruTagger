@@ -208,3 +208,20 @@ a.button.primary { background: var(--accent); color: #fff; border-color: var(--a
 #page-input { min-width: 5ch; text-align: center; padding: 3px 4px; -moz-appearance: textfield; }
 #page-input::-webkit-inner-spin-button, #page-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .pager button { padding: 3px 10px; }
+
+/* batch sidebar: collapsible sections */
+.side-section > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; user-select: none; margin-top: 0; }
+.side-section > summary::-webkit-details-marker { display: none; }
+.side-section > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; display: inline-block; }
+.side-section[open] > summary::before { transform: rotate(90deg); }
+.side-section > summary h2 { margin: 0; }
+.side-section > summary:hover h2 { color: var(--text); }
+.side-section[open] > summary { margin-bottom: 10px; }
+.side-section[open] .sec-hint { display: none; }
+.sec-hint { margin-left: auto; }
+
+.based-on { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; padding: 6px 8px;
+  border: 1px solid var(--accent); border-radius: 6px; color: var(--text); }
+button.link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: underline; }
+@keyframes flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 2px transparent; } }
+#new-job.flash { animation: flash 1.6s ease-out; border-radius: 6px; }
