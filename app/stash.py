@@ -22,8 +22,8 @@ IMAGE_FIELDS = """
   performers { id name disambiguation }
   visual_files {
     __typename
-    ... on ImageFile { path width height }
-    ... on VideoFile { path width height }
+    ... on ImageFile { path width height size mod_time fingerprints { type value } }
+    ... on VideoFile { path width height size mod_time fingerprints { type value } }
   }
 """
 

@@ -9,6 +9,7 @@ which tags are right, and writes them back to the image in Stash.
 
 ```powershell
 .\run.ps1                # optional: -Port 8080 -HostAddress 0.0.0.0
+.\run.ps1 -Gpu           # NVIDIA GPU build (requirements-gpu.txt); -Cpu switches back
 ```
 
 If PowerShell blocks scripts, run `powershell -ExecutionPolicy Bypass -File run.ps1` instead.
@@ -68,7 +69,14 @@ adds a range). The selection is shown as tiles and the model runs on every image
 | `wd-swinv2` / `wd-convnext` / `wd-vit-large` / `wd-eva02-large` | Larger WD v3 variants, more accurate and slower |
 | `deepdanbooru` | The model used by the DeepDanbooru Space. Needs TensorFlow: `pip install -r requirements-deepdanbooru.txt` |
 
-GPU: install `onnxruntime-gpu` (CUDA) or `onnxruntime-directml` (any DirectX 12 GPU on Windows)
-in place of `onnxruntime`. The app picks the provider automatically.
+GPU (NVIDIA): run `.\run.ps1 -Gpu` once (or manually: `pip uninstall -y onnxruntime` then
+`pip install -r requirements-gpu.txt`). This installs
+`onnxruntime-gpu` with the CUDA/cuDNN libraries from pip (~1.6 GB, no system CUDA install needed).
+`onnxruntime-directml` works for other DirectX 12 GPUs on Windows. The app picks the GPU automatically
+and shows the device next to the suggestions (e.g. "GPU (CUDA)"). WD ViT v3 on an RTX 3080 takes
+~13 ms per image in batches of 8, versus ~410 ms on CPU.
+
+Predictions are saved in `data/boorutagger.db` (SQLite, ~0.8 KB per image), keyed by model and the
+file's MD5, so reopening an image is instant and a replaced file is re-tagged.
 
 Image "clips" (mp4/webm images in Stash) are tagged from their thumbnail.

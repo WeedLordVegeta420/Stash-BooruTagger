@@ -1,0 +1,134 @@
+"""SQLite storage: saved predictions, batch jobs and their per-image results."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+import time
+import zlib
+from pathlib import Path
+
+from .config import ROOT
+
+DB_PATH = Path(os.environ.get("BOORUTAGGER_DB", ROOT / "data" / "boorutagger.db"))
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS predictions (
+    model       TEXT NOT NULL,
+    image_id    TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,   -- file md5 (or path|size|mtime): a changed file is re-tagged
+    data        BLOB NOT NULL,   -- zlib-compressed JSON: [[name, category, score], ...]
+    created     REAL NOT NULL,
+    PRIMARY KEY (model, image_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS jobs (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    created        REAL NOT NULL,
+    updated        REAL NOT NULL,
+    status         TEXT NOT NULL,          -- pending|running|paused|done|cancelled|failed
+    mode           TEXT NOT NULL,          -- dry_run|auto_review|auto_only
+    model          TEXT NOT NULL,
+    filter_json    TEXT NOT NULL,          -- image list filter (mode, q)
+    rules_json     TEXT NOT NULL,          -- thresholds etc., frozen when the job is created
+    max_images     INTEGER,                -- NULL = no limit
+    cursor_last_id INTEGER NOT NULL DEFAULT 0,
+    total_estimate INTEGER,
+    error          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS job_items (
+    job_id              INTEGER NOT NULL REFERENCES jobs(id),
+    image_id            TEXT NOT NULL,
+    status              TEXT NOT NULL,     -- applied|queued|skipped|failed|reviewed|undone
+    reasons             TEXT,              -- JSON list of why it was queued
+    added_tag_ids       TEXT,              -- JSON list: tags this job added (for undo)
+    added_performer_ids TEXT,              -- JSON list: performers this job added (for undo)
+    error               TEXT,
+    processed_at        REAL NOT NULL,
+    PRIMARY KEY (job_id, image_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
+"""
+
+_local = threading.local()
+_init_lock = threading.Lock()
+_initialised = False
+
+CATEGORY_CODES = {"general": 0, "character": 4, "rating": 9}
+CATEGORY_NAMES = {v: k for k, v in CATEGORY_CODES.items()}
+
+
+def conn() -> sqlite3.Connection:
+    """One connection per thread (sqlite3 connections aren't shareable)."""
+    global _initialised
+    c = getattr(_local, "conn", None)
+    if c is None:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        c = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)  # autocommit; use explicit BEGIN
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("PRAGMA synchronous=NORMAL")
+        _local.conn = c
+        with _init_lock:
+            if not _initialised:
+                c.executescript(SCHEMA)
+                _initialised = True
+    return c
+
+
+# ---- predictions ---------------------------------------------------------------
+def _pack(preds: list[dict]) -> bytes:
+    rows = [[p["name"], CATEGORY_CODES.get(p["category"], 0), p["score"]] for p in preds]
+    return zlib.compress(json.dumps(rows, separators=(",", ":")).encode(), 6)
+
+
+def _unpack(blob: bytes) -> list[dict]:
+    return [{"name": n, "category": CATEGORY_NAMES.get(c, "general"), "score": s}
+            for n, c, s in json.loads(zlib.decompress(blob))]
+
+
+def get_prediction(model: str, image_id: str, fingerprint: str) -> list[dict] | None:
+    row = conn().execute(
+        "SELECT fingerprint, data FROM predictions WHERE model = ? AND image_id = ?", (model, image_id)
+    ).fetchone()
+    if row is None or row["fingerprint"] != fingerprint:
+        return None
+    return _unpack(row["data"])
+
+
+def get_predictions(model: str, fingerprints: dict[str, str]) -> dict[str, list[dict]]:
+    """Saved predictions for many images at once: {image_id: predictions} (matching fingerprints only)."""
+    out: dict[str, list[dict]] = {}
+    ids = list(fingerprints)
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        q = f"SELECT image_id, fingerprint, data FROM predictions WHERE model = ? AND image_id IN ({','.join('?' * len(chunk))})"
+        for row in conn().execute(q, (model, *chunk)):
+            if row["fingerprint"] == fingerprints[row["image_id"]]:
+                out[row["image_id"]] = _unpack(row["data"])
+    return out
+
+
+def put_predictions(model: str, items: list[tuple[str, str, list[dict]]]) -> None:
+    """items: [(image_id, fingerprint, predictions)]"""
+    now = time.time()
+    c = conn()
+    c.execute("BEGIN")
+    try:
+        c.executemany(
+            "INSERT OR REPLACE INTO predictions (model, image_id, fingerprint, data, created) VALUES (?, ?, ?, ?, ?)",
+            [(model, image_id, fp, _pack(preds), now) for image_id, fp, preds in items],
+        )
+        c.execute("COMMIT")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+
+
+def stats() -> dict:
+    c = conn()
+    count = c.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
+    size = sum(p.stat().st_size for p in DB_PATH.parent.glob(DB_PATH.name + "*") if p.is_file())
+    return {"predictions": count, "bytes": size, "path": str(DB_PATH)}

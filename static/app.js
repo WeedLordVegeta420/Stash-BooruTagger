@@ -407,6 +407,7 @@ async function runPredictions(refresh) {
       work.images.set(img.id, res.image);
       Object.assign(img, res.image); // keep list/thumbnail data fresh
       work.preds.set(img.id, res.predictions);
+      if (res.device) state.device = res.device;
     } catch (e) {
       if (token !== state.token) return;
       work.errors.set(img.id, e.message);
@@ -420,7 +421,7 @@ async function runPredictions(refresh) {
   const failed = work.errors.size;
   $("pred-status").textContent = failed
     ? `${failed} image${failed > 1 ? "s" : ""} failed — they will still be saved`
-    : `${computeView().suggestions.length} candidates`;
+    : `${computeView().suggestions.length} candidates` + (state.device ? ` · ${state.device}` : "");
   $("save").disabled = false;
   renderTags();
   // Warm the cache for the image after the selection.

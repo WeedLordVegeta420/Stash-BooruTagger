@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import danbooru, taggers
+from . import danbooru, db, taggers
 from .config import ROOT, get_settings, save_settings
 from .stash import StashClient, StashError
 
@@ -29,8 +29,6 @@ KAOMOJI = {
 
 _client_lock = threading.Lock()
 _client: StashClient | None = None
-_predictions: OrderedDict[tuple[str, str], list[dict]] = OrderedDict()
-_pred_lock = threading.Lock()
 
 
 def stash() -> StashClient:
@@ -82,6 +80,15 @@ def perf_label(p: dict) -> str:
     return f'{p["name"]} ({p["disambiguation"]})' if p.get("disambiguation") else p["name"]
 
 
+def fingerprint(image: dict) -> str:
+    """Identifies the file's content, so saved predictions are redone when the file changes."""
+    vf = (image.get("visual_files") or [{}])[0]
+    for fp in vf.get("fingerprints") or []:
+        if fp.get("type") in ("md5", "oshash") and fp.get("value"):
+            return f'{fp["type"]}:{fp["value"]}'
+    return f'{vf.get("path")}|{vf.get("size")}|{vf.get("mod_time")}'
+
+
 def is_clip(image: dict) -> bool:
     files = image.get("visual_files") or []
     return bool(files) and files[0].get("__typename") == "VideoFile"
@@ -126,8 +133,6 @@ def write_settings(data: dict):
         raise HTTPException(400, f"Unknown model {data['model']}")
     save_settings(data)
     reset_stash()
-    with _pred_lock:
-        _predictions.clear()
     return read_settings()
 
 
@@ -138,10 +143,11 @@ def models():
 
 @app.get("/api/status")
 def status():
+    extra = {"url": get_settings().stash_url, "device": taggers.loaded_device(), "db": db.stats()}
     try:
-        return {"ok": True, "version": stash().version(), "url": get_settings().stash_url}
+        return {"ok": True, "version": stash().version(), **extra}
     except StashError as e:
-        return {"ok": False, "error": str(e), "url": get_settings().stash_url}
+        return {"ok": False, "error": str(e), **extra}
 
 
 # ---- images ------------------------------------------------------------------
@@ -228,11 +234,10 @@ def predict(image_id: str, body: PredictRequest):
     model = body.model or s.model
     if model not in taggers.MODELS:
         raise HTTPException(400, f"Unknown model {model}")
-    cache_key = (model, image_id)
-    with _pred_lock:
-        preds = None if body.refresh else _predictions.get(cache_key)
+    img = stash().get_image(image_id)
+    fp = fingerprint(img)
+    preds = None if body.refresh else db.get_prediction(model, image_id, fp)
     if preds is None:
-        img = stash().get_image(image_id)
         # Image "clips" (mp4/webm) can't be read by PIL: tag their thumbnail instead.
         data, _ = stash().fetch_bytes(img["paths"]["thumbnail" if is_clip(img) else "image"])
         try:
@@ -241,12 +246,9 @@ def predict(image_id: str, body: PredictRequest):
             raise HTTPException(500, str(e))
         except Exception as e:  # noqa: BLE001 - surface decode/model errors to the UI
             raise HTTPException(500, f"Tagging failed: {type(e).__name__}: {e}")
-        with _pred_lock:
-            _predictions[cache_key] = preds
-            while len(_predictions) > 500:
-                _predictions.popitem(last=False)
+        db.put_predictions(model, [(image_id, fp, preds)])
 
-    image = image_summary(stash().get_image(image_id))
+    image = image_summary(img)
     on_image = {t["id"] for t in image["tags"]}
     perfs_on_image = {p["id"] for p in image["performers"]}
     blacklist = {b.lower() for b in s.blacklist}
@@ -288,7 +290,7 @@ def predict(image_id: str, body: PredictRequest):
         out.append(item)
     if s.suggest_series:
         out = add_series(out, preds, s, on_image, seen)
-    return {"model": model, "image": image, "predictions": out}
+    return {"model": model, "image": image, "predictions": out, "device": taggers.loaded_device()}
 
 
 SERIES_LOOKUP_MIN = 0.25  # only look up series for characters at least this likely
