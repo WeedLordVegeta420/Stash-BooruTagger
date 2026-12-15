@@ -156,18 +156,32 @@ async function submitJob(e) {
     const marker = state.settings.marker_tag ? ` Checked images also get the "${state.settings.marker_tag}" tag.` : "";
     if (!confirm(`This job writes to Stash: it adds tags and performers to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })}). ${create}${marker}\n\nNothing is removed, and the job can be undone afterwards. Start it?`)) return;
   }
-  $("form-msg").textContent = "Starting…";
+  const body = {
+    mode: f.mode.value, filter_mode: f.filter_mode.value, q: f.q.value, model: f.model.value,
+    rules, max_images: limit > 0 ? limit : null,
+  };
+  // Starting asks Stash how many images match, which can take a while on a big library:
+  // lock the form and show that it's working until the job exists.
+  const controls = [...f.elements];
+  const wasDisabled = controls.map((c) => c.disabled);
+  controls.forEach((c) => (c.disabled = true));
+  f.setAttribute("aria-busy", "true");
+  $("start-job").replaceChildren(el("span", { class: "spinner" }), "Starting…");
+  $("form-msg").textContent = "Counting matching images in Stash…";
+  $("form-msg").classList.add("working");
   try {
-    const job = await api("/api/jobs", { method: "POST", body: {
-      mode: f.mode.value, filter_mode: f.filter_mode.value, q: f.q.value, model: f.model.value,
-      rules, max_images: limit > 0 ? limit : null,
-    } });
+    const job = await api("/api/jobs", { method: "POST", body });
     $("form-msg").textContent = "";
     $("based-on").hidden = true;
     await loadJobs();
     selectJob(job.id);
   } catch (err) {
     $("form-msg").textContent = err.message;
+  } finally {
+    controls.forEach((c, i) => (c.disabled = wasDisabled[i]));
+    f.removeAttribute("aria-busy");
+    $("start-job").replaceChildren("Start job");
+    $("form-msg").classList.remove("working");
   }
 }
 

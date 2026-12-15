@@ -3,8 +3,12 @@
 const $ = (id) => document.getElementById(id);
 // items: the entries on this page (filtered and paged by the server); meta: totals and paging.
 // selected: key -> entry, kept across pages so bulk actions can cover several pages.
-const state = { items: [], meta: null, page: 1, selected: new Map(), aliasing: null, busy: new Set() };
+// working: what an action in progress is doing ("Creating 5 of 40…"); the page is locked meanwhile.
+const state = { items: [], meta: null, page: 1, selected: new Map(), aliasing: null, busy: new Set(), working: null };
+const LOCKED_WHILE_WORKING = ["scope", "show", "kind", "filter", "per-page", "check-all",
+                              "first-page", "prev-page", "next-page", "last-page", "page-input"];
 const KIND_LABELS = { tag: "tag", series: "series", performer: "performer" };
+const CREATE_CHUNK = 5; // entries per create request (progress is shown between requests)
 
 // ---------------------------------------------------------------- helpers
 async function api(path, opts = {}) {
@@ -116,9 +120,25 @@ function render() {
 
 function updateBulk() {
   const n = selectedItems().length;
-  $("sel-count").textContent = n ? `${fmt(n)} selected` : "Tick entries to create or hide several at once (the selection is kept across pages).";
-  $("clear-sel").hidden = !n;
-  $("bulk-create").disabled = $("bulk-hide").disabled = !n;
+  if (state.working) {
+    setWorking();
+  } else {
+    $("sel-count").replaceChildren(n ? `${fmt(n)} selected` : "Tick entries to create or hide several at once (the selection is kept across pages).");
+    $("sel-count").classList.remove("working");
+  }
+  $("clear-sel").hidden = !n || !!state.working;
+  $("bulk-create").disabled = $("bulk-hide").disabled = !n || !!state.working;
+  // While working, nothing else can be changed; afterwards load() re-renders the pager as it should be.
+  if (state.working) for (const id of LOCKED_WHILE_WORKING) $(id).disabled = true;
+  else for (const id of ["scope", "show", "kind", "filter", "per-page", "check-all"]) $(id).disabled = false;
+  document.body.setAttribute("aria-busy", state.working ? "true" : "false");
+}
+
+// Spinner and progress text where the selection count is shown.
+function setWorking(text) {
+  if (text !== undefined) state.working = text;
+  $("sel-count").replaceChildren(el("span", { class: "spinner" }), " ", state.working);
+  $("sel-count").classList.add("working");
 }
 
 function selectedItems() {
@@ -134,20 +154,22 @@ function statusCell(it) {
 function row(it, peak) {
   const k = keyOf(it);
   const busy = state.busy.has(k);
+  const locked = busy || !!state.working;
   const job = scopeJob();
   const open = (id) => `/?mode=review${job ? `&job=${job}` : ""}&image=${id}`;
   const actions = [];
   if (it.state === "missing") {
     actions.push(
-      el("button", { type: "button", class: "primary small-btn", disabled: busy, onclick: () => create([it]) }, "Create"),
-      el("button", { type: "button", class: "small-btn", disabled: busy, onclick: () => startAlias(it) }, "Alias…"),
-      el("button", { type: "button", class: "small-btn", disabled: busy, onclick: () => hide([it]) }, "Hide"));
+      el("button", { type: "button", class: "primary small-btn", disabled: locked, onclick: () => create([it]) }, "Create"),
+      el("button", { type: "button", class: "small-btn", disabled: locked, onclick: () => startAlias(it) }, "Alias…"),
+      el("button", { type: "button", class: "small-btn", disabled: locked, onclick: () => hide([it]) }, "Hide"));
   } else if (it.state === "hidden") {
-    actions.push(el("button", { type: "button", class: "small-btn", disabled: busy, onclick: () => unhide(it) }, "Unhide"));
+    actions.push(el("button", { type: "button", class: "small-btn", disabled: locked, onclick: () => unhide(it) }, "Unhide"));
   }
+  if (busy) actions.unshift(el("span", { class: "spinner", title: "Working…" }));
   const tr = el("tr", { class: it.state !== "missing" ? "handled" : "" },
     el("td", {}, it.state === "missing" ? el("input", {
-      type: "checkbox", checked: state.selected.has(k),
+      type: "checkbox", checked: state.selected.has(k), disabled: !!state.working,
       onchange: (e) => { e.target.checked ? state.selected.set(k, it) : state.selected.delete(k); render(); },
     }) : null),
     el("td", {}, el("div", { class: "mname" }, it.name),
@@ -165,9 +187,11 @@ function row(it, peak) {
 }
 
 // ---------------------------------------------------------------- actions
-async function run(items, fn) {
+async function run(items, fn, working) {
+  if (state.working) return; // one action at a time
   const before = state.meta?.missing ?? 0;
   for (const it of items) state.busy.add(keyOf(it));
+  state.working = working;
   render();
   try {
     await fn();
@@ -175,6 +199,7 @@ async function run(items, fn) {
     toast(e.message, true);
   } finally {
     for (const it of items) state.busy.delete(keyOf(it));
+    state.working = null;
     await load();
   }
   // The last open entry was just handled: offer to re-check the images they held up.
@@ -202,14 +227,25 @@ async function offerRecheck() {
 async function create(items) {
   const kinds = new Set(items.map((it) => it.kind));
   if (items.length > 1 && !confirm(`Create ${items.length} ${kinds.size === 1 ? [...kinds][0] + (items.length > 1 ? "s" : "") : "tags/performers"} in Stash?`)) return;
+  const label = (done) => items.length > 1 ? `Creating ${fmt(done)} of ${fmt(items.length)}…` : `Creating ${items[0].name}…`;
   await run(items, async () => {
-    const res = await api("/api/missing/create", { method: "POST", body: { items: items.map(payload) } });
-    const ok = res.results.filter((r) => r.ok), bad = res.results.filter((r) => !r.ok);
-    for (const r of ok) state.selected.delete(keyOf(r));
+    // A few at a time, to show progress: each new tag also fetches its Danbooru description
+    // (spaced a second apart), so a long selection can take a while.
+    const results = [];
+    try {
+      for (let i = 0; i < items.length; i += CREATE_CHUNK) {
+        setWorking(label(i));
+        const res = await api("/api/missing/create", { method: "POST", body: { items: items.slice(i, i + CREATE_CHUNK).map(payload) } });
+        results.push(...res.results);
+      }
+    } finally {
+      for (const r of results) if (r.ok) state.selected.delete(keyOf(r));
+    }
+    const ok = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok);
     const described = ok.filter((r) => r.result.includes("description")).length;
     toast(`Created ${ok.length}` + (described ? ` (${described} with Danbooru descriptions)` : "") +
       (bad.length ? `; ${bad.length} failed: ${bad[0].result}` : ""), bad.length > 0);
-  });
+  }, label(0));
 }
 
 async function hide(items) {
@@ -217,14 +253,14 @@ async function hide(items) {
     const res = await api("/api/missing/hide", { method: "POST", body: { items: items.map(payload) } });
     for (const it of items) state.selected.delete(keyOf(it));
     toast(`Added ${res.hidden} to Never suggest`);
-  });
+  }, items.length > 1 ? `Hiding ${fmt(items.length)} entries…` : `Hiding ${items[0].name}…`);
 }
 
 async function unhide(it) {
   await run([it], async () => {
     await api("/api/missing/unhide", { method: "POST", body: { items: [payload(it)] } });
     toast(`Removed ${it.booru} from Never suggest`);
-  });
+  }, `Unhiding ${it.name}…`);
 }
 
 function startAlias(it) {
@@ -260,7 +296,7 @@ function aliasForm(it) {
       const res = await api("/api/missing/alias", { method: "POST", body: { items: [payload(it)], target_id: target.id } });
       state.selected.delete(keyOf(it));
       toast(`"${it.kind === "performer" ? it.booru : it.name}" is now an alias of ${res.results[0].existing.name}`);
-    });
+    }, `Adding ${it.name} as an alias of ${target.name}…`);
   };
   go.addEventListener("click", submit);
   input.addEventListener("keydown", (e) => {

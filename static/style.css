@@ -99,6 +99,8 @@ dialog .actions { position: static; padding: 8px 0 0; border: 0; }
 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--border); padding: 8px 16px; border-radius: 8px; box-shadow: 0 6px 20px #0008; max-width: 80vw; }
 .toast.err { border-color: var(--bad); }
+#sel-count.working, #form-msg.working { color: var(--text); }
+button .spinner { border-color: currentColor; border-top-color: transparent; margin-right: 4px; }
 .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
