@@ -118,7 +118,11 @@ jobs or one job), with example images that open in the review queue. For each:
   character tag), so it matches that tag/performer from now on.
 - **Hide** adds it to *Never suggest* (Unhide takes it back off).
 
-Select several to create or hide them at once. Changes apply to later jobs and to the tagger's
+The list is shown 25, 50 or 100 entries a page (filters are applied before paging), and ticked
+entries stay selected across pages, so you can select several to create or hide them at once.
+Building the list means reading every waiting image's plan, so the server keeps it for up to a
+minute: a running job's new pages or your reviews refresh it once it's 15 seconds old, deleting or
+undoing a job refreshes it at once, and create / alias / hide always show immediately. Changes apply to later jobs and to the tagger's
 suggestions; the reasons already recorded for queued images don't change.
 
 ### Tag accuracy (learning from your reviews)

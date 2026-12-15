@@ -5,6 +5,8 @@ Each can be created (tags get their Danbooru description), aliased to an existin
 tag/performer (so it matches from then on), or hidden via the Never-suggest list."""
 from __future__ import annotations
 
+import threading
+import time
 from collections import defaultdict
 
 from . import danbooru, db
@@ -14,11 +16,65 @@ from .stash import StashClient, StashError
 
 KINDS = ("tag", "series", "performer")
 SAMPLES = 4  # example images per entry
+CACHE_SECONDS = 60  # the list is rebuilt after this long at most
+STALE_OK_SECONDS = 15  # after routine changes (a running job's pages, reviews) a list this fresh is reused
+PER_PAGE = (25, 50, 100)
+
+_cache: dict = {}  # job id (None = all jobs) -> (built at, queue version, data)
+_cache_lock = threading.Lock()
 
 
 def booru_for(entry: dict) -> str:
     """The Danbooru tag behind a missing entry (older jobs only recorded the display name)."""
     return entry.get("booru") or danbooru.booru_source(entry["name"], get_settings().tag_prefix)
+
+
+def collect_cached(job_id: int | None = None) -> dict:
+    """collect(), reused while it is fresh enough. Rebuilding scans every waiting image's plan
+    (seconds for a queue of hundreds of thousands), so routine changes, which come every few
+    seconds while a job runs, only trigger it once the list is STALE_OK_SECONDS old; a job
+    deleted or undone rebuilds at once. Entry states (created / aliased / hidden) are always
+    worked out live, so actions on this page show immediately either way."""
+    version, major = db.queue_version()
+    with _cache_lock:
+        hit = _cache.get(job_id)
+    if hit:
+        age = time.time() - hit[0]
+        (old_version, old_major) = hit[1]
+        if age < CACHE_SECONDS and old_major == major and (old_version == version or age < STALE_OK_SECONDS):
+            return hit[2]
+    version = (version, major)
+    data = collect(job_id)
+    with _cache_lock:
+        if len(_cache) > 20:
+            _cache.clear()
+        _cache[job_id] = (time.time(), version, data)
+    return data
+
+
+def page(job_id: int | None, client: StashClient, show: str = "missing", kind: str = "", q: str = "",
+         page_no: int = 1, per_page: int = 50) -> dict:
+    """One page of entries, filtered, with totals for the summary."""
+    data = collect_cached(job_id)
+    items = [dict(it) for it in data["items"]]  # the cached list itself stays state-free
+    with_state(items, client)  # cheap: in-memory Stash indexes, and states change with every action
+    open_ = sum(it["state"] == "missing" for it in items)
+    q = q.strip().lower()
+    q_booru = q.replace(" ", "_")
+    matching = [it for it in items
+                if (show == "all" or (show == "missing") == (it["state"] == "missing"))
+                and (not kind or it["kind"] == kind)
+                and (not q or q in it["name"].lower() or q_booru in it["booru"])]
+    per_page = per_page if per_page in PER_PAGE else 50
+    pages = max(1, -(-len(matching) // per_page))
+    page_no = min(max(1, page_no), pages)
+    start = (page_no - 1) * per_page
+    return {
+        "waiting": data["waiting"], "total": len(items), "missing": open_, "handled": len(items) - open_,
+        "matching": len(matching), "page": page_no, "pages": pages, "per_page": per_page,
+        "peak": max((it["images"] for it in matching), default=1),
+        "items": matching[start:start + per_page],
+    }
 
 
 def collect(job_id: int | None = None) -> dict:

@@ -102,6 +102,28 @@ CATEGORY_CODES = {"general": 0, "character": 4, "rating": 9}
 CATEGORY_NAMES = {v: k for k, v in CATEGORY_CODES.items()}
 
 
+# Bumped whenever job results or the review queue change, so caches built from them
+# (the Missing tags list) know to rebuild.
+# "major" changes (a job deleted or undone) remove whole queues and should show at once;
+# routine ones (pages written, images reviewed) arrive every few seconds during a job.
+_queue_version = 0
+_queue_major = 0
+_queue_lock = threading.Lock()
+
+
+def queue_changed(major: bool = False) -> None:
+    global _queue_version, _queue_major
+    with _queue_lock:
+        _queue_version += 1
+        if major:
+            _queue_major += 1
+
+
+def queue_version() -> tuple[int, int]:
+    """(all changes, major changes)."""
+    return _queue_version, _queue_major
+
+
 def conn() -> sqlite3.Connection:
     """One connection per thread (sqlite3 connections aren't shareable)."""
     global _initialised

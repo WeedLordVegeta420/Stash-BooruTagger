@@ -413,10 +413,9 @@ def missing_page():
 
 
 @app.get("/api/missing")
-def missing_list(job: int | None = None):
-    data = missing.collect(job)
-    missing.with_state(data["items"], stash())
-    return data
+def missing_list(job: int | None = None, show: str = "missing", kind: str = "", q: str = "",
+                 page: int = 1, per_page: int = 50):
+    return missing.page(job, stash(), show, kind, q, page, per_page)
 
 
 @app.post("/api/missing/{action}")

@@ -266,6 +266,8 @@ def mark_reviewed(image_ids: list[str]) -> int:
     cur = db.conn().execute(
         f"UPDATE job_items SET reviewed = ? WHERE status = 'queued' AND reviewed IS NULL "
         f"AND image_id IN ({','.join('?' * len(image_ids))})", (time.time(), *image_ids))
+    if cur.rowcount:
+        db.queue_changed()
     return cur.rowcount
 
 
@@ -322,6 +324,7 @@ def delete_job(job_id: int) -> dict:
     except BaseException:
         c.execute("ROLLBACK")
         raise
+    db.queue_changed(major=True)
     return {"deleted": job_id, "items": items}
 
 
@@ -783,6 +786,7 @@ class Runner:
         except BaseException:
             c.execute("ROLLBACK")
             raise
+        db.queue_changed()
         with self._lock:
             self._window.append((time.time(), ctx.counts["processed"]))
         if page is None:
@@ -862,6 +866,7 @@ class Runner:
                           + (f"; kept {kept} that are still in use" if kept else ""))
             stats["undo"] = {"images": done, "deleted": deleted, "at": time.time()}
             _update(job_id, status="undone", stats_json=json.dumps(stats))
+            db.queue_changed(major=True)
         except Exception as e:
             _update(job_id, status=stats.get("undo_return_status", "done"), error=f"Undo failed: {type(e).__name__}: {e}")
             self._say(f"Undo failed: {e}")

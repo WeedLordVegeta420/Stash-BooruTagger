@@ -1,7 +1,9 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { items: [], waiting: 0, selected: new Set(), aliasing: null, busy: new Set() };
+// items: the entries on this page (filtered and paged by the server); meta: totals and paging.
+// selected: key -> entry, kept across pages so bulk actions can cover several pages.
+const state = { items: [], meta: null, page: 1, selected: new Map(), aliasing: null, busy: new Set() };
 const KIND_LABELS = { tag: "tag", series: "series", performer: "performer" };
 
 // ---------------------------------------------------------------- helpers
@@ -45,44 +47,66 @@ async function loadScopes() {
   const data = await api("/api/review/jobs");
   const wanted = new URLSearchParams(location.search).get("job") || $("scope").value || "";
   $("scope").replaceChildren(
-    el("option", { value: "" }, `all jobs (${fmt(data.all)} images)`),
+    el("option", { value: "" }, "all jobs"), // count filled in by load(): this page includes dry runs
     ...data.jobs.map((j) => el("option", { value: String(j.id) }, `job #${j.id} (${fmt(j.waiting)} images)`)));
   if ([...$("scope").options].some((o) => o.value === wanted)) $("scope").value = wanted;
 }
 
+let loadToken = 0;
 async function load() {
+  const token = ++loadToken;
   $("rows").replaceChildren(el("tr", {}, el("td", { colspan: 7, class: "muted" }, el("span", { class: "spinner" }), " Loading…")));
+  const params = { show: $("show").value, kind: $("kind").value, q: $("filter").value.trim(),
+                   page: state.page, per_page: $("per-page").value };
+  if (scopeJob()) params.job = scopeJob();
+  let data;
   try {
-    const data = await api("/api/missing?" + new URLSearchParams(scopeJob() ? { job: scopeJob() } : {}));
-    state.items = data.items;
-    state.waiting = data.waiting;
+    data = await api("/api/missing?" + new URLSearchParams(params));
   } catch (e) {
     $("rows").replaceChildren(el("tr", {}, el("td", { colspan: 7, class: "err-text" }, e.message)));
     return;
   }
-  const keys = new Set(state.items.map(keyOf));
-  for (const k of [...state.selected]) if (!keys.has(k)) state.selected.delete(k);
+  if (token !== loadToken) return; // a newer request (typing in the filter) replaced this one
+  state.items = data.items;
+  state.meta = data;
+  state.page = data.page; // the server keeps the page in range
+  if (!scopeJob()) $("scope").options[0].textContent = `all jobs (${fmt(data.waiting)} images)`;
+  for (const it of state.items) if (it.state !== "missing") state.selected.delete(keyOf(it));
   render();
 }
 
-function visible() {
-  const show = $("show").value, kind = $("kind").value, q = $("filter").value.trim().toLowerCase();
-  return state.items.filter((it) =>
-    (show === "all" || (show === "missing" ? it.state === "missing" : it.state !== "missing")) &&
-    (!kind || it.kind === kind) &&
-    (!q || it.name.toLowerCase().includes(q) || it.booru.includes(q.replace(/ /g, "_"))));
+function goToPage(n) {
+  const pages = state.meta?.pages || 1;
+  const page = Math.min(pages, Math.max(1, Number.isFinite(n) ? Math.floor(n) : state.page));
+  $("page-input").value = page;
+  if (page === state.page) return;
+  state.page = page;
+  load();
+}
+
+function renderPager() {
+  const { page, pages, matching, per_page: per } = state.meta;
+  const input = $("page-input");
+  input.max = pages;
+  if (document.activeElement !== input) input.value = page;
+  input.style.width = `${String(pages).length + 3}ch`;
+  $("page-total").textContent = `/ ${fmt(pages)}`;
+  $("first-page").disabled = $("prev-page").disabled = page <= 1;
+  $("last-page").disabled = $("next-page").disabled = page >= pages;
+  const from = matching ? (page - 1) * per + 1 : 0;
+  $("page-range").textContent = `${fmt(from)}–${fmt(Math.min(matching, page * per))} of ${fmt(matching)}`;
+  $("pager").hidden = matching <= per && page === 1;
 }
 
 // ---------------------------------------------------------------- rendering
 function render() {
-  const rows = visible();
-  const open = state.items.filter((it) => it.state === "missing");
-  $("summary").textContent = `${fmt(state.waiting)} images waiting · ${fmt(open.length)} still missing, ` +
-    `${fmt(state.items.length - open.length)} handled`;
-  const peak = Math.max(1, ...rows.map((it) => it.images));
-  $("rows").replaceChildren(...rows.map((it) => row(it, peak)));
+  const rows = state.items;
+  const m = state.meta;
+  $("summary").textContent = `${fmt(m.waiting)} images waiting · ${fmt(m.missing)} still missing, ${fmt(m.handled)} handled`;
+  $("rows").replaceChildren(...rows.map((it) => row(it, m.peak)));
+  renderPager();
   $("empty").hidden = rows.length > 0;
-  $("empty").textContent = state.items.length
+  $("empty").textContent = m.total
     ? "Nothing matches these filters."
     : "Nothing is missing: no image waiting for review needs a tag or performer that isn't in Stash.";
   const selectable = rows.filter((it) => it.state === "missing");
@@ -92,12 +116,13 @@ function render() {
 
 function updateBulk() {
   const n = selectedItems().length;
-  $("sel-count").textContent = n ? `${n} selected` : "";
+  $("sel-count").textContent = n ? `${fmt(n)} selected` : "Tick entries to create or hide several at once (the selection is kept across pages).";
+  $("clear-sel").hidden = !n;
   $("bulk-create").disabled = $("bulk-hide").disabled = !n;
 }
 
 function selectedItems() {
-  return state.items.filter((it) => state.selected.has(keyOf(it)) && it.state === "missing");
+  return [...state.selected.values()];
 }
 
 function statusCell(it) {
@@ -123,7 +148,7 @@ function row(it, peak) {
   const tr = el("tr", { class: it.state !== "missing" ? "handled" : "" },
     el("td", {}, it.state === "missing" ? el("input", {
       type: "checkbox", checked: state.selected.has(k),
-      onchange: (e) => { e.target.checked ? state.selected.add(k) : state.selected.delete(k); render(); },
+      onchange: (e) => { e.target.checked ? state.selected.set(k, it) : state.selected.delete(k); render(); },
     }) : null),
     el("td", {}, el("div", { class: "mname" }, it.name),
       el("a", { class: "muted small", href: `https://danbooru.donmai.us/wiki_pages/${encodeURIComponent(it.booru)}`,
@@ -228,19 +253,27 @@ function aliasForm(it) {
 // ---------------------------------------------------------------- init
 async function init() {
   await loadScopes();
+  const restart = () => { state.page = 1; load(); };
   $("scope").onchange = () => {
     history.replaceState(null, "", scopeJob() ? `?job=${scopeJob()}` : location.pathname);
     state.selected.clear();
-    load();
+    restart();
   };
-  for (const id of ["show", "kind"]) $(id).onchange = render;
-  $("filter").oninput = render;
-  $("check-all").onchange = (e) => {
-    for (const it of visible().filter((x) => x.state === "missing")) {
-      e.target.checked ? state.selected.add(keyOf(it)) : state.selected.delete(keyOf(it));
+  for (const id of ["show", "kind", "per-page"]) $(id).onchange = restart;
+  let typing;
+  $("filter").oninput = () => { clearTimeout(typing); typing = setTimeout(restart, 300); };
+  $("check-all").onchange = (e) => { // this page only; the selection is kept when changing pages
+    for (const it of state.items.filter((x) => x.state === "missing")) {
+      e.target.checked ? state.selected.set(keyOf(it), it) : state.selected.delete(keyOf(it));
     }
     render();
   };
+  $("first-page").onclick = () => goToPage(1);
+  $("prev-page").onclick = () => goToPage(state.page - 1);
+  $("next-page").onclick = () => goToPage(state.page + 1);
+  $("last-page").onclick = () => goToPage(state.meta?.pages || 1);
+  $("page-input").onchange = () => goToPage(parseInt($("page-input").value, 10));
+  $("clear-sel").onclick = () => { state.selected.clear(); render(); };
   $("bulk-create").onclick = () => create(selectedItems());
   $("bulk-hide").onclick = () => {
     const items = selectedItems();
