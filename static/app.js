@@ -208,6 +208,7 @@ function updateListControls() {
     $(id).disabled = review;
     $(id).title = review ? why : "";
   }
+  if (!review) setDirection($("direction").value); // its own tooltip back
   $("search").placeholder = review ? "Search isn't available for the review queue" : "Search path / title…";
 }
 
@@ -235,6 +236,16 @@ function saveListPrefs() {
   } catch { /* storage unavailable (private mode): just don't remember */ }
 }
 
+// Sort direction is a toggle button: ↓ descending, ↑ ascending (its value is DESC / ASC).
+function setDirection(dir) {
+  const btn = $("direction");
+  const asc = dir === "ASC";
+  btn.value = asc ? "ASC" : "DESC";
+  btn.textContent = asc ? "↑" : "↓";
+  btn.title = asc ? "Ascending: click for descending" : "Descending: click for ascending";
+  btn.setAttribute("aria-label", asc ? "Sort ascending" : "Sort descending");
+}
+
 function restoreListPrefs() {
   let prefs;
   try {
@@ -242,9 +253,10 @@ function restoreListPrefs() {
   } catch { prefs = null; }
   if (!prefs) return;
   // Only accept values the dropdowns still offer.
-  for (const [id, value] of [["mode", prefs.mode], ["sort", prefs.sort], ["direction", prefs.direction]]) {
+  for (const [id, value] of [["mode", prefs.mode], ["sort", prefs.sort]]) {
     if ([...$(id).options].some((o) => o.value === value)) $(id).value = value;
   }
+  if (prefs.direction === "ASC" || prefs.direction === "DESC") setDirection(prefs.direction);
   if (typeof prefs.q === "string") $("search").value = prefs.q;
   if (typeof prefs.reviewJob === "string") state.wantedReviewJob = prefs.reviewJob;
   if (Number.isInteger(prefs.page) && prefs.page > 0) state.list.page = prefs.page;
@@ -1070,7 +1082,9 @@ function wire() {
   $("open-settings").onclick = openSettings;
   $("review-recheck").onclick = recheckQueue;
   $("settings-save").onclick = saveSettings;
-  for (const id of ["mode", "sort", "direction", "review-job"]) $(id).onchange = () => { state.list.page = 1; predCache.clear(); updateReviewLabel(); loadList(); };
+  const relist = () => { state.list.page = 1; predCache.clear(); updateReviewLabel(); loadList(); };
+  for (const id of ["mode", "sort", "review-job"]) $(id).onchange = relist;
+  $("direction").onclick = () => { setDirection($("direction").value === "ASC" ? "DESC" : "ASC"); relist(); };
   let t;
   $("search").oninput = () => { clearTimeout(t); t = setTimeout(() => { state.list.page = 1; loadList(); }, 350); };
   $("prev-page").onclick = () => goToPage(state.list.page - 1);
@@ -1121,6 +1135,7 @@ function wire() {
 }
 
 (async function init() {
+  setDirection("DESC");
   wire();
   addFolderButton($("search"));
   restoreListPrefs(); // before loadSettings(), which drops the marker filter if no marker tag is set

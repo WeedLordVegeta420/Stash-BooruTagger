@@ -96,6 +96,7 @@ dialog::backdrop { background: #0009; }
 .search-with-folder { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
 .search-with-folder > input { flex: 1; min-width: 0; }
 .folder-btn { padding: 0 8px; font-size: 14px; line-height: 1; }
+.dir-btn { min-width: 32px; padding: 0 8px; font-size: 15px; line-height: 1; align-self: stretch; }
 dialog.folder-picker { width: min(640px, 95vw); }
 .fp-body { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
 .fp-body h2 { margin: 0; }
