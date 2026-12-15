@@ -68,8 +68,18 @@ model over every matching image in the background (one job at a time; it survive
 back paused), going through images in ascending id order so it can resume and isn't thrown off as
 images leave the filter.
 
-- **Dry run** writes nothing: every image is recorded with what the rules *would* do. (Auto-apply
-  modes and the review queue come in the next phases.)
+- **Modes**
+  - **Dry run** writes nothing: every image is recorded with what the rules *would* do.
+  - **Auto-apply + review queue** writes images that pass the rules and leaves the rest untouched,
+    queued for review inside the app (no review tag is added in Stash).
+  - **Auto-apply only** writes every image's confident tags and queues nothing.
+  Writing only ever *adds* tags/performers (plus the marker tag, also on images with nothing to
+  add, so the "without marker tag" filter skips them next time); it never removes anything or
+  changes *organized*. Writing modes ask for confirmation first.
+- **Undo job** removes exactly the tags/performers the job added to each image (ones already on an
+  image are kept) and can also delete the tags/performers it created if nothing uses them any more.
+- **Retry failed** re-processes a job's failed images. If Stash refuses 10 writes in a row the job
+  pauses (the rest of that page is marked failed): fix Stash, Retry failed, then Resume.
 - **Rules** (frozen with the job): existing tags are applied at ≥ 0.85, existing performers and their
   series at ≥ 0.95, missing tags/performers are created at ≥ the auto-create threshold (default never).
   An image is queued for review when a confident tag (≥ its auto threshold) or a likely performer

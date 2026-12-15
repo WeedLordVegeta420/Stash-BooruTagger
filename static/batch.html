@@ -32,8 +32,8 @@
       <fieldset>
         <legend>Mode</legend>
         <label class="inline"><input type="radio" name="mode" value="dry_run" checked> Dry run: write nothing, show what would happen</label>
-        <label class="inline muted"><input type="radio" name="mode" value="auto_review" disabled> Auto-apply + review queue <span class="small">(coming next)</span></label>
-        <label class="inline muted"><input type="radio" name="mode" value="auto_only" disabled> Auto-apply only <span class="small">(coming next)</span></label>
+        <label class="inline"><input type="radio" name="mode" value="auto_review"> Auto-apply + review queue: write confident images, leave the rest for review</label>
+        <label class="inline"><input type="radio" name="mode" value="auto_only"> Auto-apply only: write every image's confident tags, queue nothing</label>
       </fieldset>
       <label>Limit (blank = every matching image) <input name="max_images" type="number" min="1" value="200"></label>
       <details open>

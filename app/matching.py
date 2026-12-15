@@ -17,8 +17,8 @@ SERIES_LOOKUP_MIN = 0.25  # only look up series for characters at least this lik
 
 
 def _title(words: str) -> str:
-    """'frozen (disney)' -> 'Frozen (Disney)'; only first letters change."""
-    return re.sub(r"(^|[\s(])([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), words)
+    """'frozen (disney)' -> 'Frozen (Disney)', 'nier:automata' -> 'Nier:Automata'; only first letters change."""
+    return re.sub(r"(^|[\s(:/])([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), words)
 
 
 def display_name(model_tag: str, category: str, s: Settings) -> str:

@@ -188,3 +188,7 @@ h2.big { font-size: 18px; color: var(--text); text-transform: none; letter-spaci
 .result-body a { color: var(--accent); }
 .reasons { margin: 0; padding-left: 16px; color: var(--warn); font-size: 12px; }
 .result .chip { padding: 2px 9px; }
+.jstatus.undone { color: var(--muted); }
+.jstatus.undo_pending, .jstatus.undoing { color: var(--warn); border-color: var(--warn); }
+.chip.deleted { text-decoration: line-through; opacity: .6; }
+button.danger { border-color: var(--bad); color: var(--bad); }

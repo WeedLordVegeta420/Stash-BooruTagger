@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const state = { settings: null, defaults: null, jobs: [], selected: null, job: null, tab: "queued", items: [], offset: 0 };
-const ACTIVE = new Set(["pending", "running"]);
+const ACTIVE = new Set(["pending", "running", "undo_pending", "undoing"]);
 
 // ---------------------------------------------------------------- helpers
 async function api(path, opts = {}) {
@@ -49,9 +49,11 @@ function duration(sec) {
 const FILTER_LABELS = { untagged: "no tags", unorganized: "not organized", unmarked: "without marker tag", all: "all images" };
 const filterLabel = (f) => FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}”` : "");
 const isDry = (job) => job.mode === "dry_run";
+const MODE_LABELS = { dry_run: "dry run", auto_review: "auto-apply + review", auto_only: "auto-apply only" };
+const STATUS_TEXT = { undo_pending: "undo queued", undoing: "undoing" };
 const STATUS_LABELS = (job) => isDry(job)
-  ? { applied: "Would auto-apply", queued: "Would queue for review", skipped: "Nothing to do", failed: "Failed" }
-  : { applied: "Auto-applied", queued: "Queued for review", skipped: "Nothing to do", failed: "Failed" };
+  ? { applied: "Would auto-apply", queued: "Would queue for review", skipped: "Nothing to add", failed: "Failed" }
+  : { applied: "Auto-applied", queued: "Queued for review", skipped: "Nothing to add", failed: "Failed", undone: "Undone" };
 
 // ---------------------------------------------------------------- new job form
 function fillForm() {
@@ -103,6 +105,13 @@ async function submitJob(e) {
     rules[k] = input.type === "checkbox" ? input.checked : input.value;
   }
   const limit = parseInt(f.max_images.value, 10);
+  if (f.mode.value !== "dry_run") {
+    const n = limit > 0 ? `up to ${fmt(limit)}` : "all matching";
+    const create = rules.auto_create_threshold === "" ? "Missing tags and performers will not be created."
+      : `Missing tags and performers at ≥ ${rules.auto_create_threshold} will be created.`;
+    const marker = state.settings.marker_tag ? ` Checked images also get the "${state.settings.marker_tag}" tag.` : "";
+    if (!confirm(`This job writes to Stash: it adds tags and performers to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })}). ${create}${marker}\n\nNothing is removed, and the job can be undone afterwards. Start it?`)) return;
+  }
   $("form-msg").textContent = "Starting…";
   try {
     const job = await api("/api/jobs", { method: "POST", body: {
@@ -123,8 +132,8 @@ async function loadJobs() {
   $("jobs").replaceChildren(...state.jobs.map((j) => el("li", {
       class: "job-row" + (j.id === state.selected ? " active" : ""), onclick: () => selectJob(j.id),
     },
-    el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, j.status),
-      el("span", { class: "muted small" }, isDry(j) ? "dry run" : j.mode.replace("_", " "))),
+    el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, STATUS_TEXT[j.status] || j.status),
+      el("span", { class: "muted small" }, MODE_LABELS[j.mode])),
     el("div", { class: "muted small" }, `${filterLabel(j.filter)} · ${fmt(j.processed)} / ${fmt(j.target)}`))));
   if (!state.jobs.length) $("jobs").append(el("li", { class: "muted small" }, "No jobs yet."));
 }
@@ -148,8 +157,16 @@ async function refreshJob(reloadItems = false) {
 }
 
 async function action(what) {
+  let query = "";
+  if (what === "undo") {
+    const j = state.job;
+    const created = j.stats?.created || {};
+    const nCreated = Object.keys(created.tags || {}).length + Object.keys(created.performers || {}).length;
+    if (!confirm(`Remove every tag and performer job #${j.id} added, from ${fmt(j.applied + j.skipped)} images? Tags that were already on an image before the job are kept.`)) return;
+    if (nCreated && confirm(`The job created ${nCreated} tags/performers. Also delete the ones nothing else uses any more?\n\nOK = delete unused ones, Cancel = keep them.`)) query = "?delete_created=true";
+  }
   try {
-    await api(`/api/jobs/${state.selected}/${what}`, { method: "POST" });
+    await api(`/api/jobs/${state.selected}/${what}${query}`, { method: "POST" });
     await refreshJob();
     loadJobs();
   } catch (e) {
@@ -182,6 +199,8 @@ function renderJob() {
   if (j.status === "running" || j.status === "pending") buttons.push(el("button", { type: "button", onclick: () => action("pause") }, "Pause"));
   if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
   if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
+  if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
+  if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
 
   const r = j.rules;
   const ruleText = [
@@ -198,13 +217,14 @@ function renderJob() {
   $("job-view").replaceChildren(
     el("div", { class: "card job-head" },
       el("div", { class: "row" },
-        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, j.status),
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, STATUS_TEXT[j.status] || j.status),
         j.phase ? el("span", { class: "muted small" }, j.phase) : null,
         el("div", { class: "spacer" }), ...buttons),
       el("div", { class: "muted small" },
-        `${isDry(j) ? "Dry run (nothing is written to Stash)" : j.mode.replace("_", " ")} · ${filterLabel(j.filter)} · model ${j.model} · started ${new Date(j.created * 1000).toLocaleString()}`),
+        `${isDry(j) ? "Dry run (nothing is written to Stash)" : MODE_LABELS[j.mode] + " (writes to Stash)"} · ${filterLabel(j.filter)} · model ${j.model} · started ${new Date(j.created * 1000).toLocaleString()}`),
       el("div", { class: "muted small" }, "Rules: " + ruleText),
       j.error ? el("div", { class: "err-text" }, j.error) : null,
+      j.stats?.undo ? el("div", { class: "muted" }, undoText(j.stats.undo)) : null,
       el("div", { class: "progress" }, el("span", { style: `width:${progress * 100}%` })),
       el("div", { class: "row small" },
         el("span", {}, `${fmt(j.processed)} of ${fmt(target)} images (${pct(j.processed, target)})`),
@@ -221,6 +241,7 @@ function renderJob() {
       barList("Most common missing tags / performers", missing, null,
         (k) => { const [kind, ...rest] = k.split(":"); return `${rest.join(":")} (${kind})`; }, 15),
       barList(isDry(j) ? "Tags that would be auto-applied most" : "Most auto-applied tags", top, j.processed)),
+    createdCard(j),
     missing.length ? el("p", { class: "muted small" },
       "Missing tags are queued instead of created. Create the common ones in Stash (or alias them), add unwanted ones to Never suggest in Settings, or set an auto-create threshold.") : null,
     j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
@@ -228,13 +249,31 @@ function renderJob() {
     renderResults(j));
 }
 
+function undoText(u) {
+  const del = u.deleted || {};
+  const n = (del.tags?.length || 0) + (del.performers?.length || 0);
+  return `Undone ${new Date(u.at * 1000).toLocaleString()}: removed this job's tags/performers from ${fmt(u.images)} images` +
+    (n ? `, deleted ${n} unused tags/performers it had created.` : ".");
+}
+
+function createdCard(j) {
+  const c = j.stats?.created || {};
+  const tags = Object.values(c.tags || {}), perfs = Object.values(c.performers || {});
+  if (!tags.length && !perfs.length) return null;
+  const deleted = new Set([...(j.stats.undo?.deleted?.tags || []), ...(j.stats.undo?.deleted?.performers || [])]);
+  const chipFor = (name, cls) => chip(name, cls + (deleted.has(name) ? " deleted" : ""), deleted.has(name) ? "Deleted by undo" : "");
+  return el("div", { class: "card" }, el("h2", {}, `Created in Stash by this job (${tags.length + perfs.length})`),
+    el("div", { class: "chips" }, perfs.map((n) => chipFor(n, "perf new")), tags.map((n) => chipFor(n, "new"))));
+}
+
 // ---------------------------------------------------------------- results
 function renderResults(j) {
   const labels = STATUS_LABELS(j);
-  const tabs = ["queued", "applied", "skipped", "failed"].map((st) => el("button", {
+  const counts = { ...j, undone: j.stats?.undo?.images };
+  const tabs = ["queued", "applied", "skipped", "failed", ...(j.stats?.undo ? ["undone"] : [])].map((st) => el("button", {
     type: "button", class: "tab" + (state.tab === st ? " active" : ""),
     onclick: () => { state.tab = st; loadItems(true); },
-  }, `${labels[st]} (${fmt(j[st])})`));
+  }, `${labels[st]} (${fmt(counts[st])})`));
   const box = el("div", { class: "card", id: "results" },
     el("div", { class: "row" }, el("h2", {}, "Results"), el("div", { class: "spacer" }),
       el("button", { type: "button", onclick: () => loadItems(true) }, "Refresh")),

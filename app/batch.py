@@ -17,10 +17,10 @@ from dataclasses import asdict, dataclass, fields
 from . import danbooru, db, media, taggers
 from .config import Settings, get_settings
 from .matching import fingerprint, image_summary, match_predictions
-from .stash import StashClient
+from .stash import StashClient, StashError
 
 MODES = ("dry_run", "auto_review", "auto_only")
-ENABLED_MODES = ("dry_run",)  # writing modes arrive with auto-apply
+ENABLED_MODES = MODES
 FILTER_MODES = ("untagged", "unorganized", "unmarked", "all")
 PAGE_SIZE = 200
 DOWNLOAD_WORKERS = 16  # ~50-90 img/s from Stash when reading in id order
@@ -198,7 +198,10 @@ def job_items(job_id: int, status: str | None, limit: int, offset: int) -> dict:
     } for r in rows]}
 
 
-def set_status(job_id: int, action: str) -> dict:
+TERMINAL = ("done", "cancelled", "paused", "failed")
+
+
+def set_status(job_id: int, action: str, delete_created: bool = False) -> dict:
     job = job_row(job_id)
     if not job:
         raise KeyError(job_id)
@@ -216,8 +219,18 @@ def set_status(job_id: int, action: str) -> dict:
             runner.request("cancel")
         else:
             _update(job_id, status="cancelled")
+    elif action == "retry" and st in ("done", "cancelled", "paused") and job["failed"]:
+        _update(job_id, status="pending", retry_failed=1)
+        runner.wake()
+    elif action == "undo" and st in TERMINAL and job["mode"] != "dry_run":
+        stats = job["stats"]
+        stats["undo_delete_created"] = bool(delete_created)
+        stats["undo_return_status"] = st
+        _update(job_id, status="undo_pending", stats_json=json.dumps(stats))
+        runner.wake()
     else:
-        raise ValueError(f"Can't {action} a {st} job")
+        dry = action == "undo" and job["mode"] == "dry_run"
+        raise ValueError("A dry run wrote nothing, so there is nothing to undo" if dry else f"Can't {action} a {st} job")
     return job_row(job_id)
 
 
@@ -238,11 +251,48 @@ def _reason_kind(reason: str) -> str:
     return reason.split(":", 1)[0] if ":" in reason else "Few confident tags"
 
 
+class WritePaused(Exception):
+    """Stash keeps refusing writes: pause the job instead of failing every image."""
+
+
+MAX_WRITE_ERRORS = 10  # consecutive write failures before the job pauses
+WRITE_WORKERS = 8      # Stash takes ~190 ms per image update but handles them in parallel (~30/s with 8)
+
+
+class _Ctx:
+    """State of the job being run, shared by the scoring loop and the writer thread."""
+
+    def __init__(self, row, rules: Rules, s: Settings, client: StashClient, retry: bool):
+        self.row, self.rules, self.s, self.client, self.retry = row, rules, s, client, retry
+        self.job_id = row["id"]
+        self.dry = row["mode"] == "dry_run"
+        stats = json.loads(row["stats_json"] or "{}")
+        self.stats = stats
+        self.top = Counter(stats.get("top", {}))
+        self.reasons = Counter(stats.get("reasons", {}))
+        self.missing = Counter(stats.get("missing", {}))
+        self.created = stats.get("created") or {"tags": {}, "performers": {}}
+        self.counts = {k: row[k] for k in ("processed", "applied", "queued", "skipped", "failed")}
+        self.cursor = row["cursor_last_id"]
+        self.run_seconds = row["run_seconds"]
+        self.marker_id: str | None = None
+        self.write_errors = 0
+        self.stop: str | None = None
+        self.lock = threading.Lock()
+        self.write_pool = ThreadPoolExecutor(WRITE_WORKERS, thread_name_prefix="batch-stash-write")
+
+    def stats_json(self) -> str:
+        self.stats.update(top=dict(self.top.most_common(40)), reasons=dict(self.reasons),
+                          missing=dict(self.missing.most_common(60)), created=self.created)
+        return json.dumps(self.stats)
+
+
 class Runner:
     """Single background thread; processes one job at a time, oldest first.
 
-    Pages are listed one ahead: while page N is scored, matched and saved, page N+1 is
-    already downloading, so the download pool (the bottleneck) never sits idle."""
+    Pages are listed one ahead: while page N is scored and matched, page N+1 is already
+    downloading (the download pool is the bottleneck), and page N-1 is being written to
+    Stash by a separate writer thread."""
 
     def __init__(self):
         self._wake = threading.Event()
@@ -256,8 +306,9 @@ class Runner:
         self._thread: threading.Thread | None = None
 
     def start(self):
-        # Jobs that were running when the server stopped come back paused.
+        # Jobs interrupted by a server stop come back paused; an interrupted undo restarts.
         db.conn().execute("UPDATE jobs SET status = 'paused' WHERE status = 'running'")
+        db.conn().execute("UPDATE jobs SET status = 'undo_pending' WHERE status = 'undoing'")
         self._thread = threading.Thread(target=self._loop, name="batch-runner", daemon=True)
         self._thread.start()
 
@@ -290,16 +341,27 @@ class Runner:
         with self._lock:
             self._phase = phase
 
+    def _begin(self, job_id: int, processed: int):
+        with self._lock:
+            self._job_id = self._log_job_id = job_id
+            self._request = None
+            self._log.clear()
+            self._window.clear()
+            self._window.append((time.time(), processed))
+
     def _loop(self):
         while True:
             row = db.conn().execute(
-                "SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 1").fetchone()
+                "SELECT id, status FROM jobs WHERE status IN ('pending', 'undo_pending') ORDER BY id LIMIT 1").fetchone()
             if row is None:
                 self._wake.wait(5)
                 self._wake.clear()
                 continue
             try:
-                self._run(row["id"])
+                if row["status"] == "undo_pending":
+                    self._undo(row["id"])
+                else:
+                    self._run(row["id"])
             except Exception as e:  # noqa: BLE001 - record and move on to the next job
                 _update(row["id"], status="failed", error=f"{type(e).__name__}: {e}")
                 self._say(f"Job failed: {type(e).__name__}: {e}")
@@ -309,6 +371,7 @@ class Runner:
                     self._request = None
                     self._phase = ""
 
+    # ---- running a job ---------------------------------------------------------
     def _run(self, job_id: int):
         row = db.conn().execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         frozen = json.loads(row["rules_json"])
@@ -319,33 +382,51 @@ class Runner:
                         **{k: v for k, v in frozen["settings"].items() if k in known},
                         "stash_url": get_settings().stash_url, "stash_api_key": get_settings().stash_api_key})
         filt = json.loads(row["filter_json"])
-        stats = json.loads(row["stats_json"] or "{}")
-        top = Counter(stats.get("top", {}))
-        reasons = Counter(stats.get("reasons", {}))
-        missing = Counter(stats.get("missing", {}))
-        counts = {k: row[k] for k in ("processed", "applied", "queued", "skipped", "failed")}
-        cursor, run_seconds = row["cursor_last_id"], row["run_seconds"]
-        with self._lock:
-            self._job_id = self._log_job_id = job_id
-            self._request = None
-            self._log.clear()
-            self._window.clear()
-            self._window.append((time.time(), counts["processed"]))
-        _update(job_id, status="running", error=None)
-        self._say(f"Started job #{job_id} ({row['mode'].replace('_', ' ')}, model {row['model']})")
-
         client = StashClient(s)
+        ctx = _Ctx(row, rules, s, client, retry=bool(row["retry_failed"]))
+        self._begin(job_id, ctx.counts["processed"])
+        _update(job_id, status="running", error=None)
+        what = "Retrying failed images" if ctx.retry else "Started"
+        self._say(f"{what}: job #{job_id} ({row['mode'].replace('_', ' ')}, model {row['model']})")
+
         self._set_phase("loading model")
         tagger = taggers.get_tagger(row["model"])
         self._say(f"Model on {tagger.device}")
         pool = ThreadPoolExecutor(DOWNLOAD_WORKERS, thread_name_prefix="batch-dl")
-        listed_cursor, listed_count, exhausted = cursor, counts["processed"], False
+        writer = ThreadPoolExecutor(1, thread_name_prefix="batch-write")
+        pending_write = None
         pages: deque[_Page] = deque()
+        listed_cursor, listed_count, exhausted = ctx.cursor, ctx.counts["processed"], False
+        retry_ids: list[str] = []
+        if ctx.retry:
+            retry_ids = [r["image_id"] for r in db.conn().execute(
+                "SELECT image_id FROM job_items WHERE job_id = ? AND status = 'failed' ORDER BY CAST(image_id AS INTEGER)",
+                (job_id,))]
 
         def list_next() -> None:
             nonlocal listed_cursor, listed_count, exhausted
+            if exhausted:
+                return
+            if ctx.retry:
+                chunk, retry_ids[:] = retry_ids[:PAGE_SIZE], retry_ids[PAGE_SIZE:]
+                if not chunk:
+                    exhausted = True
+                    return
+                images, gone = [], []
+                for image_id in chunk:
+                    try:
+                        images.append(client.get_image(image_id))
+                    except StashError as e:
+                        gone.append({"image_id": image_id, "status": "failed", "error": str(e)})
+                if gone:
+                    self._commit(ctx, gone, None)
+                if images:
+                    pages.append(self._submit(images, row["model"], client, tagger, pool))
+                else:
+                    list_next()
+                return
             limit = PAGE_SIZE if not row["max_images"] else min(PAGE_SIZE, row["max_images"] - listed_count)
-            if exhausted or limit <= 0:
+            if limit <= 0:
                 exhausted = True
                 return
             exclude = _marker_id(client, s) if filt["mode"] == "unmarked" else None
@@ -364,60 +445,35 @@ class Runner:
                 with self._lock:
                     req = self._request
                 if req:
-                    _update(job_id, status="paused" if req == "pause" else "cancelled")
+                    if pending_write:
+                        pending_write.result()
+                    _update(job_id, status="paused" if req == "pause" else "cancelled",
+                            **({"retry_failed": 0} if ctx.retry and req == "cancel" else {}))
                     self._say("Paused" if req == "pause" else "Cancelled")
                     return
                 page = pages.popleft()
                 list_next()  # start the next page's downloads before working on this one
                 results, timing = self._finish(page, row, rules, s, client, tagger)
-                c = db.conn()
-                c.execute("BEGIN")
-                try:
-                    c.executemany(
-                        """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, error, processed_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                        [(job_id, r["image_id"], r["status"], json.dumps(r.get("reasons", [])),
-                          json.dumps(r["plan"]) if r.get("plan") else None, r.get("error"), time.time())
-                         for r in results])
-                    for r in results:
-                        counts["processed"] += 1
-                        counts[r["status"]] += 1
-                        plan = r.get("plan") or {}
-                        for t in plan.get("tags", []) + plan.get("new_tags", []):
-                            top[t["name"]] += 1
-                        if r["status"] == "queued":
-                            reasons.update({_reason_kind(x) for x in r["reasons"]})
-                            missing.update(f'{m["kind"]}:{m["name"]}' for m in plan.get("missing", []))
-                    cursor = int(page.images[-1]["id"])
-                    now = time.time()
-                    with self._lock:
-                        last = self._window[-1][0] if self._window else now
-                    run_seconds += now - last
-                    c.execute(
-                        """UPDATE jobs SET cursor_last_id = ?, processed = ?, applied = ?, queued = ?, skipped = ?,
-                           failed = ?, run_seconds = ?, stats_json = ?, updated = ? WHERE id = ?""",
-                        (cursor, counts["processed"], counts["applied"], counts["queued"], counts["skipped"],
-                         counts["failed"], run_seconds,
-                         json.dumps({"top": dict(top.most_common(40)), "reasons": dict(reasons),
-                                     "missing": dict(missing.most_common(60))}),
-                         now, job_id))
-                    c.execute("COMMIT")
-                except BaseException:
-                    c.execute("ROLLBACK")
-                    raise
-                with self._lock:
-                    self._window.append((time.time(), counts["processed"]))
-                if danbooru.rate_limited_for() > 0 and s.suggest_series:
-                    self._say(f"Danbooru rate limit: series lookups paused for {danbooru.rate_limited_for():.0f}s "
-                              "(images in the meantime get no series suggestions)")
-                tally = Counter(r["status"] for r in results)
-                self._say(f"{len(results)} images to #{cursor}: "
-                          + ", ".join(f"{tally[k]} {k}" for k in ("applied", "queued", "skipped", "failed") if tally[k])
-                          + f" · {timing}")
-            _update(job_id, status="done")
-            self._say(f"Finished: {counts['processed']} images")
+                if pending_write:
+                    pending_write.result()  # one page in flight at most; re-raises write problems
+                pending_write = writer.submit(self._write_and_commit, ctx, page, results, timing)
+            if pending_write:
+                pending_write.result()
+            if ctx.retry:
+                finished = ctx.stats.get("finished")
+                _update(job_id, status="done" if finished else "paused", retry_failed=0)
+                self._say(f"Retry finished; {ctx.counts['failed']} still failed")
+            else:
+                ctx.stats["finished"] = True
+                _update(job_id, status="done", stats_json=ctx.stats_json())
+                self._say(f"Finished: {ctx.counts['processed']} images")
+        except WritePaused as e:
+            _update(job_id, status="paused", error=str(e))
+            self._say(f"Paused: {e}")
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
+            writer.shutdown(wait=True)
+            ctx.write_pool.shutdown(wait=True)
             client.close()
 
     def _submit(self, images, model, client, tagger, pool) -> _Page:
@@ -481,6 +537,231 @@ class Runner:
         timing = (f"download wait {t_wait:.1f}s, inference {infer_time:.1f}s, "
                   f"matching {time.time() - t1:.1f}s")
         return results, timing
+
+    # ---- writing to Stash --------------------------------------------------------
+    def _resolve_tag(self, ctx: _Ctx, name: str, series: bool = False) -> str:
+        client, s = ctx.client, ctx.s
+        tag = client.lookup_tag(name)
+        if tag is None:
+            parents = None
+            if series and s.series_parent_tag:
+                parent = client.lookup_tag(s.series_parent_tag)
+                if parent is None:
+                    parent = client.create_tag(s.series_parent_tag)
+                    ctx.created["tags"][parent["id"]] = parent["name"]
+                parents = [parent["id"]]
+            tag = client.create_tag(name, parents)
+            ctx.created["tags"][tag["id"]] = tag["name"]
+            self._say(f"Created tag {tag['name']}")
+        return tag["id"]
+
+    def _resolve_performer(self, ctx: _Ctx, np_: dict) -> str:
+        perf = ctx.client.lookup_performer(np_["name"], np_.get("disambiguation", ""), np_.get("alias", ""))
+        if perf is None:
+            perf = ctx.client.create_performer(np_["name"], np_.get("disambiguation", ""), [np_.get("alias", "")])
+            label = f'{perf["name"]} ({perf["disambiguation"]})' if perf.get("disambiguation") else perf["name"]
+            ctx.created["performers"][perf["id"]] = label
+            self._say(f"Created performer {label}")
+        return perf["id"]
+
+    def _apply(self, ctx: _Ctx, page: _Page, results: list[dict]) -> str | None:
+        """Add each auto-applied image's planned tags/performers (plus the marker tag) in Stash,
+        recording exactly what was newly added so the job can be undone. Skipped images only
+        get the marker tag (they were checked; there was nothing confident to add). Queued
+        images are left untouched. Returns an error message if the job should pause."""
+        images = {img["id"]: img for img in page.images}
+        # 1. Work out each image's additions; tags/performers are looked up or created one at a time.
+        todo = []
+        for r in results:
+            if r["status"] not in ("applied", "skipped"):
+                continue
+            plan, img = r["plan"], images[r["image_id"]]
+            if r["status"] == "skipped":
+                plan = {**plan, "tags": [], "new_tags": [], "performers": [], "new_performers": []}
+            try:
+                if ctx.s.marker_tag and ctx.marker_id is None:
+                    ctx.marker_id = self._resolve_tag(ctx, ctx.s.marker_tag)
+                tag_ids = [t["id"] for t in plan["tags"]]
+                tag_ids += [self._resolve_tag(ctx, t["name"], t.get("series", False)) for t in plan["new_tags"]]
+                if ctx.marker_id:
+                    tag_ids.append(ctx.marker_id)
+                perf_ids = [x["id"] for x in plan["performers"]]
+                perf_ids += [self._resolve_performer(ctx, x) for x in plan["new_performers"]]
+            except StashError as e:
+                r.update(status="failed", error=f"Creating a tag/performer in Stash failed: {e}")
+                continue
+            had_tags = {t["id"] for t in img.get("tags") or []}
+            had_perfs = {x["id"] for x in img.get("performers") or []}
+            new_tags = [t for t in dict.fromkeys(tag_ids) if t not in had_tags]
+            new_perfs = [x for x in dict.fromkeys(perf_ids) if x not in had_perfs]
+            todo.append((r, new_tags, new_perfs))
+
+        # 2. Update the images in parallel.
+        def write(job):
+            r, new_tags, new_perfs = job
+            if ctx.stop:
+                r.update(status="failed", error="Not written: the job paused after repeated Stash errors")
+                return
+            try:
+                if new_tags or new_perfs:
+                    ctx.client.bulk_update_images([r["image_id"]], new_tags, [], new_perfs, [], None, fields="id")
+            except StashError as e:
+                r.update(status="failed", error=f"Writing to Stash failed: {e}")
+                with ctx.lock:
+                    ctx.write_errors += 1
+                    if ctx.write_errors >= MAX_WRITE_ERRORS and not ctx.stop:
+                        # The rest of the page is marked failed (Retry failed redoes it) and the job pauses.
+                        ctx.stop = (f"Paused after {ctx.write_errors} failed writes to Stash in a row (last error: {e}). "
+                                    "Once Stash is working again, use Retry failed, then Resume.")
+                return
+            r["added_tag_ids"], r["added_performer_ids"] = new_tags, new_perfs
+            with ctx.lock:
+                ctx.write_errors = 0
+
+        list(ctx.write_pool.map(write, todo))
+        stop, ctx.stop = ctx.stop, None
+        return stop
+
+    def _write_and_commit(self, ctx: _Ctx, page: _Page, results: list[dict], timing: str) -> None:
+        stop = None
+        if not ctx.dry:
+            self._set_phase("writing to Stash")
+            t = time.time()
+            stop = self._apply(ctx, page, results)
+            timing += f", writing {time.time() - t:.1f}s"
+        self._commit(ctx, results, page, timing)  # always record what was written, for undo
+        if stop:
+            raise WritePaused(stop)
+
+    def _commit(self, ctx: _Ctx, results: list[dict], page: _Page | None, timing: str = "") -> None:
+        """Record a page's results and the job's progress in one transaction."""
+        c = db.conn()
+        prev = {}
+        if ctx.retry:
+            prev = {r["image_id"]: r["status"] for r in c.execute(
+                f"SELECT image_id, status FROM job_items WHERE job_id = ? AND image_id IN ({','.join('?' * len(results))})",
+                (ctx.job_id, *[r["image_id"] for r in results]))}
+        c.execute("BEGIN")
+        try:
+            c.executemany(
+                """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, added_tag_ids,
+                   added_performer_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [(ctx.job_id, r["image_id"], r["status"], json.dumps(r.get("reasons", [])),
+                  json.dumps(r["plan"]) if r.get("plan") else None,
+                  json.dumps(r["added_tag_ids"]) if r.get("added_tag_ids") else None,
+                  json.dumps(r["added_performer_ids"]) if r.get("added_performer_ids") else None,
+                  r.get("error"), time.time()) for r in results])
+            for r in results:
+                if r["image_id"] in prev:  # retrying: replace the old "failed" outcome
+                    ctx.counts[prev[r["image_id"]]] -= 1
+                else:
+                    ctx.counts["processed"] += 1
+                ctx.counts[r["status"]] += 1
+                plan = r.get("plan") or {}
+                for t in plan.get("tags", []) + plan.get("new_tags", []):
+                    ctx.top[t["name"]] += 1
+                if r["status"] == "queued":
+                    ctx.reasons.update({_reason_kind(x) for x in r["reasons"]})
+                    ctx.missing.update(f'{m["kind"]}:{m["name"]}' for m in plan.get("missing", []))
+            if page is not None and not ctx.retry:
+                ctx.cursor = int(page.images[-1]["id"])
+            now = time.time()
+            with self._lock:
+                last = self._window[-1][0] if self._window else now
+            ctx.run_seconds += now - last
+            c.execute(
+                """UPDATE jobs SET cursor_last_id = ?, processed = ?, applied = ?, queued = ?, skipped = ?,
+                   failed = ?, run_seconds = ?, stats_json = ?, updated = ? WHERE id = ?""",
+                (ctx.cursor, ctx.counts["processed"], ctx.counts["applied"], ctx.counts["queued"],
+                 ctx.counts["skipped"], ctx.counts["failed"], ctx.run_seconds, ctx.stats_json(), now, ctx.job_id))
+            c.execute("COMMIT")
+        except BaseException:
+            c.execute("ROLLBACK")
+            raise
+        with self._lock:
+            self._window.append((time.time(), ctx.counts["processed"]))
+        if page is None:
+            return
+        if danbooru.rate_limited_for() > 0 and ctx.s.suggest_series:
+            self._say(f"Danbooru rate limit: series lookups paused for {danbooru.rate_limited_for():.0f}s "
+                      "(images in the meantime get no series suggestions)")
+        tally = Counter(r["status"] for r in results)
+        label = "to #" + page.images[-1]["id"] if not ctx.retry else "retried"
+        self._say(f"{len(results)} images {label}: "
+                  + ", ".join(f"{tally[k]} {k}" for k in ("applied", "queued", "skipped", "failed") if tally[k])
+                  + (f" · {timing}" if timing else ""))
+
+    # ---- undo --------------------------------------------------------------------
+    def _undo(self, job_id: int):
+        """Remove exactly what the job added (grouped into bulk updates), then optionally delete
+        tags/performers the job created if nothing uses them any more."""
+        row = db.conn().execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        stats = json.loads(row["stats_json"] or "{}")
+        self._begin(job_id, 0)
+        _update(job_id, status="undoing", error=None)
+        self._say(f"Undoing job #{job_id}")
+        client = StashClient(get_settings())
+        try:
+            rows = db.conn().execute(
+                """SELECT image_id, added_tag_ids, added_performer_ids FROM job_items
+                   WHERE job_id = ? AND (added_tag_ids IS NOT NULL OR added_performer_ids IS NOT NULL)
+                   AND status != 'undone'""", (job_id,)).fetchall()
+            groups: dict[tuple, list[str]] = {}
+            for r in rows:
+                key = (tuple(json.loads(r["added_tag_ids"] or "[]")), tuple(json.loads(r["added_performer_ids"] or "[]")))
+                groups.setdefault(key, []).append(r["image_id"])
+            done = 0
+            done_lock = threading.Lock()
+            # Stash spends ~190 ms per image whether or not images are batched, so small chunks
+            # spread over several threads finish much sooner than big ones.
+            chunks = [(tag_ids, perf_ids, image_ids[i:i + 10])
+                      for (tag_ids, perf_ids), image_ids in groups.items() for i in range(0, len(image_ids), 10)]
+
+            def remove(job):
+                nonlocal done
+                tag_ids, perf_ids, chunk = job
+                try:
+                    client.bulk_update_images(chunk, [], list(tag_ids), [], list(perf_ids), None, fields="id")
+                except StashError as e:
+                    if "not found" not in str(e).lower():
+                        raise
+                    for image_id in chunk:  # an image was deleted from Stash: do the rest one by one
+                        try:
+                            client.bulk_update_images([image_id], [], list(tag_ids), [], list(perf_ids), None,
+                                                      fields="id")
+                        except StashError:
+                            pass
+                db.conn().executemany("UPDATE job_items SET status = 'undone' WHERE job_id = ? AND image_id = ?",
+                                      [(job_id, x) for x in chunk])
+                with done_lock:
+                    done += len(chunk)
+                    self._set_phase(f"removing tags ({done}/{len(rows)} images)")
+
+            with ThreadPoolExecutor(WRITE_WORKERS, thread_name_prefix="batch-undo") as pool:
+                list(pool.map(remove, chunks))  # re-raises the first failure
+            self._say(f"Removed this job's tags/performers from {done} images")
+            deleted = {"tags": [], "performers": []}
+            if stats.get("undo_delete_created"):
+                created = stats.get("created") or {}
+                self._set_phase("deleting unused created tags/performers")
+                for tag_id, name in (created.get("tags") or {}).items():
+                    if client.tag_in_use(tag_id) is False:
+                        client.destroy_tag(tag_id)
+                        deleted["tags"].append(name)
+                for perf_id, name in (created.get("performers") or {}).items():
+                    if client.performer_in_use(perf_id) is False:
+                        client.destroy_performer(perf_id)
+                        deleted["performers"].append(name)
+                kept = sum(len(v) for v in created.values()) - len(deleted["tags"]) - len(deleted["performers"])
+                self._say(f"Deleted {len(deleted['tags'])} tags and {len(deleted['performers'])} performers"
+                          + (f"; kept {kept} that are still in use" if kept else ""))
+            stats["undo"] = {"images": done, "deleted": deleted, "at": time.time()}
+            _update(job_id, status="undone", stats_json=json.dumps(stats))
+        except Exception as e:
+            _update(job_id, status=stats.get("undo_return_status", "done"), error=f"Undo failed: {type(e).__name__}: {e}")
+            self._say(f"Undo failed: {e}")
+        finally:
+            client.close()
 
 
 runner = Runner()

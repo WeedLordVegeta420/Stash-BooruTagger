@@ -146,6 +146,30 @@ class StashClient:
             {"id": performer_id},
         )["findPerformer"]
 
+    def tag_in_use(self, tag_id: str) -> bool | None:
+        """Whether anything in Stash still uses the tag (None if it no longer exists)."""
+        t = self.gql("""query($id: ID!) { findTag(id: $id) { scene_count scene_marker_count image_count
+                        gallery_count performer_count studio_count group_count child_count } }""",
+                     {"id": tag_id})["findTag"]
+        return None if t is None else any(t.values())
+
+    def performer_in_use(self, performer_id: str) -> bool | None:
+        p = self.gql("query($id: ID!) { findPerformer(id: $id) { scene_count image_count gallery_count group_count } }",
+                     {"id": performer_id})["findPerformer"]
+        return None if p is None else any(p.values())
+
+    def destroy_tag(self, tag_id: str) -> None:
+        self.gql("mutation($id: ID!) { tagDestroy(input: {id: $id}) }", {"id": tag_id})
+        with self._tags_lock:
+            if self._tag_index is not None:
+                self._tag_index = {k: v for k, v in self._tag_index.items() if v["id"] != tag_id}
+
+    def destroy_performer(self, performer_id: str) -> None:
+        self.gql("mutation($id: ID!) { performerDestroy(input: {id: $id}) }", {"id": performer_id})
+        with self._tags_lock:
+            if self._perf_index is not None:
+                self._perf_index = {k: [p for p in v if p["id"] != performer_id] for k, v in self._perf_index.items()}
+
     def get_image(self, image_id: str) -> dict:
         data = self.gql(
             f"query($id: ID!) {{ findImage(id: $id) {{ {IMAGE_FIELDS} }} }}", {"id": image_id}
@@ -266,9 +290,10 @@ class StashClient:
 
     def bulk_update_images(self, ids: list[str], add_tags: list[str], remove_tags: list[str],
                            add_performers: list[str], remove_performers: list[str],
-                           organized: bool | None) -> list[dict]:
-        """Add/remove tags and performers on several images, keeping their other tags."""
-        mutation = f"mutation($i: BulkImageUpdateInput!) {{ bulkImageUpdate(input: $i) {{ {IMAGE_FIELDS} }} }}"
+                           organized: bool | None, fields: str = IMAGE_FIELDS) -> list[dict]:
+        """Add/remove tags and performers on several images, keeping their other tags.
+        Batch jobs pass fields="id" to skip fetching the updated images back."""
+        mutation = f"mutation($i: BulkImageUpdateInput!) {{ bulkImageUpdate(input: $i) {{ {fields} }} }}"
         calls = []
         add: dict = {"ids": ids}
         if add_tags:
@@ -290,5 +315,5 @@ class StashClient:
         for inp in calls:
             images = self.gql(mutation, {"i": inp})["bulkImageUpdate"]
         if images is None:  # nothing to change
-            images = [self.get_image(i) for i in ids]
+            images = [self.get_image(i) for i in ids] if fields == IMAGE_FIELDS else []
         return images

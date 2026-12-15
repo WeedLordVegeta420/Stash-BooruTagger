@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     skipped        INTEGER NOT NULL DEFAULT 0,
     failed         INTEGER NOT NULL DEFAULT 0,
     run_seconds    REAL NOT NULL DEFAULT 0,      -- time spent running (excludes pauses)
-    stats_json     TEXT                          -- top tags etc.
+    stats_json     TEXT,                         -- top tags, created tags/performers, undo info…
+    retry_failed   INTEGER NOT NULL DEFAULT 0    -- next run re-processes the failed images
 );
 
 CREATE TABLE IF NOT EXISTS job_items (
@@ -106,7 +107,7 @@ def _migrate(c: sqlite3.Connection) -> None:
         "jobs": {"processed": "INTEGER NOT NULL DEFAULT 0", "applied": "INTEGER NOT NULL DEFAULT 0",
                  "queued": "INTEGER NOT NULL DEFAULT 0", "skipped": "INTEGER NOT NULL DEFAULT 0",
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
-                 "stats_json": "TEXT"},
+                 "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0"},
         "job_items": {"plan": "TEXT"},
     }
     for table, cols in wanted.items():
