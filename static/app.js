@@ -595,6 +595,27 @@ function select(images, keepChoices = false) {
   runPredictions(false);
 }
 
+// Under the title: the file's folder (the file name is the title) and the galleries it's in.
+function renderPlace(img) {
+  const path = (img.path || "").replace(/[\\/][^\\/]*$/, "");
+  const pathEl = $("img-path");
+  pathEl.replaceChildren(path ? document.createElement("bdi") : "");
+  if (path) pathEl.firstChild.textContent = path;
+  pathEl.title = img.path ? `${img.path}\nClick to copy` : "";
+  pathEl.onclick = img.path ? () => navigator.clipboard.writeText(img.path).then(() => toast("Path copied"), () => {}) : null;
+  const gal = img.galleries || [];
+  $("img-galleries").replaceChildren(...(gal.length ? [gal.length === 1 ? "Gallery: " : "Galleries: ",
+    ...gal.flatMap((g, i) => {
+      const a = document.createElement("a");
+      a.href = `${stashLink()}/galleries/${g.id}`;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = g.path || g.name;
+      a.textContent = g.name + " ↗";
+      return i ? [", ", a] : [a];
+    })] : []));
+}
+
 function renderViewer() {
   const multi = isMulti();
   $("single-view").hidden = multi;
@@ -605,6 +626,7 @@ function renderViewer() {
     $("img-title").textContent = img.title || `Image ${img.id}`;
     $("img-info").textContent = [img.width && `${img.width}×${img.height}`, img.is_clip && "clip: tags are suggested from its thumbnail"].filter(Boolean).join(" · ");
     $("img-link").href = `${stashLink()}/images/${img.id}`;
+    renderPlace(img);
     return;
   }
   stopVideo();

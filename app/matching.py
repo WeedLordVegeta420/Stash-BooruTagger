@@ -87,7 +87,20 @@ def image_summary(img: dict) -> dict:
         "height": vf.get("height"),
         "path": vf.get("path"),
         "is_clip": is_clip(img),
+        "galleries": [{"id": g["id"], "name": gallery_name(g), "path": _gallery_path(g)} for g in img.get("galleries") or []],
     }
+
+
+def _gallery_path(g: dict) -> str:
+    return ((g.get("files") or [{}])[0].get("path") or (g.get("folder") or {}).get("path") or "")
+
+
+def gallery_name(g: dict) -> str:
+    """A gallery's title, else its zip file's or folder's name (as Stash shows it)."""
+    if g.get("title"):
+        return g["title"]
+    path = _gallery_path(g).replace("\\", "/").rstrip("/")
+    return path.rsplit("/", 1)[-1] or f"Gallery {g['id']}"
 
 
 def match_predictions(preds: list[dict], image: dict, s: Settings, client: StashClient,

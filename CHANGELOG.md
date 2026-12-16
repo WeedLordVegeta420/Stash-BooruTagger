@@ -11,6 +11,8 @@ breaking changes; they'll be called out here.
 
 - Missing tags: example images open in the review queue in a new tab, and pausing the mouse on one
   shows a larger preview (clips play muted).
+- Tagging: under the image's title, its folder (hover for the full path, click to copy) and the
+  galleries it's in, each linking to the gallery in Stash.
 
 ## [0.3.0] - 2026-12-15
 

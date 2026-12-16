@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from . import __version__, batch, config, danbooru, db, details, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
-from .stash import StashClient, StashError
+from .stash import IMAGE_FIELDS_UI, StashClient, StashError
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -139,8 +139,9 @@ def list_images(page: int = 1, per_page: int = 40, mode: str = "untagged", q: st
     the time Stash takes; the page then asks /api/images/count for it separately."""
     if mode == "review":  # images batch jobs queued for review (kept in the app, not in Stash)
         count, ids = batch.review_page(job, page, per_page)
-        return {"count": count, "images": [image_summary(i) for i in stash().get_images(ids)]}
-    res = stash().find_images(page, per_page, mode, q, sort, direction, _marker_exclude(mode), with_count)
+        return {"count": count, "images": [image_summary(i) for i in stash().get_images(ids, IMAGE_FIELDS_UI)]}
+    res = stash().find_images(page, per_page, mode, q, sort, direction, _marker_exclude(mode), with_count,
+                              IMAGE_FIELDS_UI)
     return {"count": res["count"], "images": [image_summary(i) for i in res["images"]]}
 
 
@@ -153,7 +154,7 @@ def count_images(mode: str = "untagged", q: str = "", job: int | None = None):
 
 @app.get("/api/image/{image_id}")
 def get_image(image_id: str):
-    return image_summary(stash().get_image(image_id))
+    return image_summary(stash().get_image(image_id, IMAGE_FIELDS_UI))
 
 
 _thumbs: OrderedDict[str, bytes] = OrderedDict()

@@ -29,6 +29,12 @@ IMAGE_FIELDS = """
   }
 """
 
+# For the tagging page: also the galleries an image is in (most are untitled zip files, named by
+# their file). Kept out of batch jobs' queries, which don't need them.
+IMAGE_FIELDS_UI = IMAGE_FIELDS + """
+  galleries { id title files { path } folder { path } }
+"""
+
 
 class StashClient:
     def __init__(self, settings: Settings):
@@ -125,7 +131,8 @@ class StashClient:
         return data["findImages"]["images"]
 
     def find_images(self, page: int, per_page: int, mode: str, query: str, sort: str, direction: str,
-                    exclude_tag_id: str | None = None, with_count: bool = True) -> dict:
+                    exclude_tag_id: str | None = None, with_count: bool = True,
+                    fields: str = IMAGE_FIELDS) -> dict:
         """A page of images, and the total. Counting is the slow half on a big library (Stash
         counts every match), so with_count=False skips it: count is then None."""
         image_filter = self.image_filter(mode, exclude_tag_id)
@@ -134,7 +141,7 @@ class StashClient:
             filt["q"] = query
         data = self.gql(
             f"""query($f: FindFilterType, $i: ImageFilterType) {{
-                  findImages(filter: $f, image_filter: $i) {{ {"count" if with_count else ""} images {{ {IMAGE_FIELDS} }} }}
+                  findImages(filter: $f, image_filter: $i) {{ {"count" if with_count else ""} images {{ {fields} }} }}
                 }}""",
             {"f": filt, "i": image_filter},
         )["findImages"]
@@ -261,18 +268,18 @@ class StashClient:
             self.gql("mutation($i: ImageUpdateInput!) { imageUpdate(input: $i) { id } }",
                      {"i": {"id": image_id, "rating100": None}})
 
-    def get_images(self, ids: list[str]) -> list[dict]:
+    def get_images(self, ids: list[str], fields: str = IMAGE_FIELDS) -> list[dict]:
         """Several images by id, in the order given (deleted ones are left out)."""
         if not ids:
             return []
-        data = self.gql(f"query($ids: [ID!]) {{ findImages(ids: $ids, filter: {{per_page: -1}}) {{ images {{ {IMAGE_FIELDS} }} }} }}",
+        data = self.gql(f"query($ids: [ID!]) {{ findImages(ids: $ids, filter: {{per_page: -1}}) {{ images {{ {fields} }} }} }}",
                         {"ids": ids})
         found = {img["id"]: img for img in data["findImages"]["images"]}
         return [found[i] for i in ids if i in found]
 
-    def get_image(self, image_id: str) -> dict:
+    def get_image(self, image_id: str, fields: str = IMAGE_FIELDS) -> dict:
         data = self.gql(
-            f"query($id: ID!) {{ findImage(id: $id) {{ {IMAGE_FIELDS} }} }}", {"id": image_id}
+            f"query($id: ID!) {{ findImage(id: $id) {{ {fields} }} }}", {"id": image_id}
         )
         if not data["findImage"]:
             raise StashError(f"Image {image_id} not found")
