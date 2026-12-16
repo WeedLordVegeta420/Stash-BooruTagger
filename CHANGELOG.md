@@ -7,6 +7,12 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The review queue and the Missing tags page were slow with a large queue (20–30 seconds with a few
+  hundred thousand queued images; now well under 2). The first start after upgrading indexes the
+  queue's missing tags once, which takes a few seconds on a large queue.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added
