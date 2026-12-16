@@ -113,6 +113,7 @@ def test_reader_api_and_settings(stash):
     assert api.post("/api/settings", json={"reader_direction": "sideways"}).status_code == 400
     s = api.post("/api/settings", json={"reader_direction": "rtl", "reader_mode": "double"}).json()
     assert (s["reader_direction"], s["reader_mode"], s["reader_cover_alone"]) == ("rtl", "double", True)
+    assert api.post("/api/settings", json={"reader_mode": "webtoon"}).json()["reader_mode"] == "webtoon"
     assert api.post("/api/reading/1/position", json={"session": "", "page": 0, "pages": 1}).status_code == 400
     for path in ("/library", "/library/gallery/5", "/read/5"):
         assert api.get(path).status_code == 200, path

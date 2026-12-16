@@ -288,6 +288,10 @@ The **Library** (`/library`) browses and reads your Stash galleries in the app, 
 - **The reader**: one page or two side by side, left to right (Western) or right to left (manga),
   fitted to the screen's height or width, or at actual size. With two pages the cover is shown alone
   so the spreads pair up as in the book; wide pages (already a spread) and clips are always alone.
+  - **Webtoon** mode shows every page in one long vertical strip, with no gaps, for long-strip
+    comics. Pages keep their own width (fit to the screen if wider), or fill it at *Fit width*.
+    Scroll to read; Space, PageDown, the arrow keys and the sides of the screen move a screen at a
+    time. The page at the top of the screen is where you are. Clips play while on screen.
   - Turn pages with the arrow keys (in manga order ← goes forward), Space / PageDown, the mouse
     wheel, swiping or clicking the left or right side of the screen; Home / End, F for full screen,
     Esc to go back. Turning past the first or last page says so; turning again within five

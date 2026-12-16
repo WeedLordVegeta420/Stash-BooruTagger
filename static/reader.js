@@ -1,5 +1,6 @@
 "use strict";
-// The reader: one or two pages at a time, left to right (Western) or right to left (manga).
+// The reader: one or two pages at a time, left to right (Western) or right to left (manga), or
+// webtoon: every page in one vertical strip, scrolled.
 // Where you are, and each sitting, are saved in the app's database (see app/library.py).
 
 const galleryId = decodeURIComponent(location.pathname.split("/").pop());
@@ -20,7 +21,8 @@ let saveTimer, lastActivity = Date.now();
 const session = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 const prefs = () => ({ ...defaults, ...own });
-const rtl = () => prefs().direction === "rtl";
+const webtoon = () => prefs().mode === "webtoon";
+const rtl = () => prefs().direction === "rtl" && !webtoon(); // (a vertical strip has no left or right)
 
 // ---------------------------------------------------------------- layout
 // Two-page spreads pair up after the cover (when it's alone); a wide page (already a spread) and
@@ -54,24 +56,113 @@ function pageEl(i) {
 
 function show(index, { save = true } = {}) {
   cur = Math.max(0, Math.min(views.length - 1, index));
-  const v = views[cur];
-  const order = rtl() && v.length === 2 ? [v[1], v[0]] : v;
   const stage = $("stage");
-  stage.style.setProperty("--count", v.length);
-  stage.replaceChildren(el("div", { class: "spread" }, ...order.map(pageEl)));
-  stage.scrollTop = 0;
-  stage.scrollLeft = rtl() ? stage.scrollWidth : 0;
+  if (webtoon()) {
+    const page = stripPages()[cur];
+    if (page && stage.scrollTop !== page.offsetTop) { stripScrolling = true; stage.scrollTop = page.offsetTop; }
+  } else {
+    const v = views[cur];
+    const order = rtl() && v.length === 2 ? [v[1], v[0]] : v;
+    stage.style.setProperty("--count", v.length);
+    stage.replaceChildren(el("div", { class: "spread" }, ...order.map(pageEl)));
+    stage.scrollTop = 0;
+    stage.scrollLeft = rtl() ? stage.scrollWidth : 0;
+    attachClip(stage.querySelector("video"));
+  }
+  arrived({ save });
+}
+
+// Showing (or, in webtoon, scrolling to) another page: the page number, slider and address follow.
+function arrived({ save = true } = {}) {
+  const v = views[cur];
   $("where").textContent = `${v.length === 2 ? `${v[0] + 1}–${v[1] + 1}` : v[0] + 1} / ${fmt(pages.length)}`;
   $("slider").value = v[0];
-  history.replaceState(null, "", `${location.pathname}?page=${v[0] + 1}`);
-  attachClip(stage.querySelector("video"));
+  const params = new URLSearchParams({ page: v[0] + 1 });
+  if (incognito) params.set("incognito", "1"); // (a reload stays incognito)
+  history.replaceState(null, "", `${location.pathname}?${params}`);
+  if (webtoon()) attachClip(pages[cur].clip ? stripPages()[cur]?.querySelector("video") : null);
   if (edge) { // turned back into the gallery: the start/end notice goes, and the next try asks again
     edge = null;
     clearTimeout(messageTimer);
     $("hint").hidden = true;
   }
-  preload();
+  if (!webtoon()) preload();
   if (save) scheduleSave();
+}
+
+// ---------------------------------------------------------------- webtoon
+// Every page in one strip, each taking its known size before it loads (so the place never jumps);
+// pictures load as they come near, clips play only while on screen. The page in the top part of
+// the screen is where you are.
+let stripScrolling = false; // a scroll the reader made itself (no need to work out the page)
+const stripPages = () => $("stage").querySelectorAll(".strip > .strip-page");
+
+function renderStrip() {
+  const stage = $("stage");
+  const strip = el("div", { class: "strip" }, ...pages.map((p, i) => {
+    const w = p.w || 800, h = p.h || 1200;
+    const media = p.clip
+      ? el("video", { class: "page", width: w, height: h, loop: true, playsinline: true, preload: "none", "data-src": imageUrl(p.id) })
+      : el("img", { class: "page", src: imageUrl(p.id), width: w, height: h, loading: "lazy", decoding: "async", alt: `Page ${i + 1}` });
+    if (p.clip) { media.muted = clipMuted; media.volume = clipVolume; }
+    return el("div", { class: "strip-page", "data-i": i }, media);
+  }));
+  stage.replaceChildren(strip);
+  // Clips near the screen are loaded (and let go of, with their connection, once far away);
+  // only those on screen play.
+  clipWatchers.forEach((w) => w.disconnect());
+  const near = new IntersectionObserver((entries) => {
+    for (const { target: v, isIntersecting } of entries) {
+      if (isIntersecting && !v.src) v.src = v.dataset.src;
+      else if (!isIntersecting && v.src) { v.pause(); v.removeAttribute("src"); v.load(); }
+    }
+  }, { root: stage, rootMargin: "50% 0px" });
+  const onScreen = new IntersectionObserver((entries) => {
+    for (const { target: v, intersectionRatio } of entries) {
+      if (intersectionRatio < 0.02) { v.pause(); continue; } // (one just touching the edge isn't on screen)
+      if (!v.src) v.src = v.dataset.src;
+      v.muted = clipMuted;
+      v.volume = clipVolume;
+      v.play().catch(() => {});
+    }
+  }, { root: stage, threshold: [0, 0.02] });
+  clipWatchers = [near, onScreen];
+  for (const v of strip.querySelectorAll("video")) { near.observe(v); onScreen.observe(v); }
+}
+let clipWatchers = [];
+
+// Which page is in the top part of the screen (the last page once the bottom is reached).
+function stripPageAtTop() {
+  const stage = $("stage");
+  const items = stripPages();
+  if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2) return items.length - 1;
+  const line = stage.scrollTop + stage.clientHeight * 0.25;
+  let lo = 0, hi = items.length - 1;
+  while (lo < hi) { // the last page starting above the line
+    const mid = (lo + hi + 1) >> 1;
+    if (items[mid].offsetTop <= line) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+function onStripScroll() {
+  if (!webtoon()) return;
+  if (stripScrolling) { stripScrolling = false; return; }
+  const i = stripPageAtTop();
+  if (i !== cur) { cur = i; arrived(); }
+}
+
+// Turning in a webtoon moves a screen down or up (a long page isn't skipped), and past the
+// bottom or top gives the end/start notice as usual.
+function stripNext() {
+  const stage = $("stage");
+  if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2) { pastEdge("end"); return; }
+  stage.scrollBy({ top: stage.clientHeight * 0.9 });
+}
+function stripPrev() {
+  const stage = $("stage");
+  if (stage.scrollTop <= 2) { pastEdge("start"); return; }
+  stage.scrollBy({ top: -stage.clientHeight * 0.9 });
 }
 
 // ---------------------------------------------------------------- clips
@@ -132,10 +223,12 @@ function preload() {
 }
 
 function next() {
+  if (webtoon()) { stripNext(); return; }
   if (cur >= views.length - 1) { pastEdge("end"); return; }
   show(cur + 1);
 }
 function prev() {
+  if (webtoon()) { stripPrev(); return; }
   if (cur <= 0) { pastEdge("start"); return; }
   show(cur - 1);
 }
@@ -213,12 +306,18 @@ function applyChoices(page) {
   }
   $("cover-alone").checked = p.cover_alone;
   $("cover-alone-label").hidden = p.mode !== "double";
+  for (const b of $("direction").querySelectorAll("button")) {
+    b.disabled = p.mode === "webtoon";
+    b.title = p.mode === "webtoon" ? "A webtoon reads top to bottom" : b.dataset.value === "rtl" ? "Manga: right to left" : "Western: left to right";
+  }
   $("fit").value = p.fit;
-  $("stage").className = `reader-stage fit-${p.fit}`;
+  $("stage").className = `reader-stage fit-${p.fit}` + (p.mode === "webtoon" ? " webtoon" : "");
   $("slider").dir = p.direction === "rtl" ? "rtl" : "ltr";
   $("bottom-bar").classList.toggle("rtl", p.direction === "rtl"); // (the page slider's row)
   $("use-defaults").hidden = !Object.keys(own).length;
   computeViews();
+  if (p.mode === "webtoon") renderStrip();
+  else clipWatchers.forEach((w) => w.disconnect());
   show(viewOf(page), { save: false });
 }
 
@@ -245,6 +344,9 @@ function wire() {
 
   // Clicking the left or right side turns the page that way (in manga order the left side is
   // forward); the middle shows or hides the header and footer, which stay as they are otherwise.
+  // In a webtoon the sides scroll a screen up (left) or down (right).
+  $("stage").addEventListener("scroll", onStripScroll, { passive: true });
+  window.addEventListener("resize", () => { if (webtoon()) show(cur, { save: false }); }); // the strip reflowed: keep the page
   $("stage").addEventListener("click", (e) => {
     const x = e.clientX / window.innerWidth;
     if (x < 0.35) goLeft();
@@ -264,7 +366,7 @@ function wire() {
     else if (key === "ArrowRight") goRight();
     else if (key === "c" || key === "C" || (key === "Enter" && !e.target.closest("button, a, input"))) {
       document.body.classList.toggle("ui-hidden");
-    } else if (key === " " && clip) clipPlay(); // on a clip, Space plays or pauses it
+    } else if (key === " " && clip && !webtoon()) clipPlay(); // on a clip, Space plays or pauses it (in a webtoon it scrolls)
     else if ((key === "m" || key === "M") && clip) clipSound();
     else if ((key === " " && !e.shiftKey) || key === "PageDown") {
       if (canScrollDown) stage.scrollBy({ top: stage.clientHeight * 0.9 }); else next();
@@ -285,7 +387,7 @@ function wire() {
     const stage = $("stage");
     const atBottom = stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2;
     const atTop = stage.scrollTop <= 2;
-    if (prefs().fit !== "height" && !(e.deltaY > 0 ? atBottom : atTop)) return;
+    if ((webtoon() || prefs().fit !== "height") && !(e.deltaY > 0 ? atBottom : atTop)) return; // (a webtoon just scrolls)
     e.preventDefault();
     if (Date.now() - wheelAt < 350 || Math.abs(e.deltaY) < 4) return;
     wheelAt = Date.now();
@@ -342,9 +444,10 @@ function wire() {
 
 // On opening: which way this gallery reads, and how to show or hide the controls.
 function showHint() {
-  flash((incognito ? "Incognito: nothing is saved · " : "") +
-    (rtl() ? "Reading right to left (manga)" : "Reading left to right") +
-    " · Click the sides to turn pages, the middle (or C) for the controls", HINT_MS);
+  flash((incognito ? "Incognito: nothing is saved · " : "") + (webtoon()
+    ? "Webtoon: scroll down to read (or click the sides) · Click the middle (or C) for the controls"
+    : (rtl() ? "Reading right to left (manga)" : "Reading left to right") +
+      " · Click the sides to turn pages, the middle (or C) for the controls"), HINT_MS);
 }
 
 async function init() {

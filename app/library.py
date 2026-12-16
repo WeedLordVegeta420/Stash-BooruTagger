@@ -26,7 +26,7 @@ FAVORITE_TAG = "Favorite"  # a favorite gallery has this tag in Stash (made the 
 FAVORITE_SECONDS = 300
 
 READER_DIRECTIONS = ("ltr", "rtl")
-READER_MODES = ("single", "double")
+READER_MODES = ("single", "double", "webtoon")  # webtoon: every page in one vertical strip
 READER_FITS = ("height", "width", "original")
 
 GALLERY_FIELDS = """id title date details image_count rating100 organized
