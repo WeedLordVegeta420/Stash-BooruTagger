@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, library, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, library, duplicates, feedback, hierarchy, media, missing, people, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -86,6 +86,18 @@ def library_page():
     return FileResponse(ROOT / "static" / "library.html")
 
 
+@app.get("/library/studios")
+@app.get("/library/performers")
+def people_page():
+    return FileResponse(ROOT / "static" / "people.html")
+
+
+@app.get("/library/studio/{entity_id}")
+@app.get("/library/performer/{entity_id}")
+def person_page(entity_id: str):
+    return FileResponse(ROOT / "static" / "person.html")
+
+
 @app.get("/library/gallery/{gallery_id}")
 def gallery_page(gallery_id: str):
     return FileResponse(ROOT / "static" / "gallery.html")
@@ -98,12 +110,13 @@ def reader_page(gallery_id: str):
 
 @app.get("/api/library/galleries")
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
-                      status: str = "", sort: str = "added", direction: str = "desc", seed: int = 1,
-                      page: int = 1, per_page: int = 60):
+                      status: str = "", favorites: bool = False, sort: str = "added", direction: str = "desc",
+                      seed: int = 1, page: int = 1, per_page: int = 60):
     if sort not in (*library.SORTS, "read"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
-                                       "rating": rating, "status": status, "sort": sort, "direction": direction,
+                                       "rating": rating, "status": status, "favorites": favorites,
+                                       "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})
 
 
@@ -123,11 +136,12 @@ class GalleryEdit(BaseModel):
     rating100: int | None = None
     clear_rating: bool = False
     organized: bool | None = None
+    favorite: bool | None = None  # adds or removes the Favorite tag
 
 
 @app.post("/api/library/gallery/{gallery_id}")
 def library_gallery_edit(gallery_id: str, body: GalleryEdit):
-    library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized)
+    library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized, body.favorite)
     return _gallery_or_404(gallery_id)
 
 
@@ -167,6 +181,59 @@ def reading_read(gallery_id: str):
 def reading_unread(gallery_id: str):
     library.mark_unread(gallery_id)
     return {"ok": True}
+
+
+def _kind(kind: str) -> str:
+    if kind not in people.KINDS:
+        raise HTTPException(404, "No such list")
+    return kind
+
+
+@app.get("/api/library/{kinds}s")
+def library_people(kinds: str, q: str = "", favorites: bool = False, rating: str = "", reading: str = "",
+                   empty: bool = False, sort: str = "name", direction: str = "asc", seed: int = 1,
+                   page: int = 1, per_page: int = 60):
+    kind = _kind(kinds)
+    if sort not in (*people.SORTS, "read"):
+        raise HTTPException(400, f"Unknown sort {sort}")
+    return people.entities(stash(), kind, {"q": q.strip(), "favorites": favorites, "rating": rating, "reading": reading,
+                                           "empty": empty, "sort": sort, "direction": direction, "seed": seed,
+                                           "page": page, "per_page": per_page})
+
+
+def _person_or_404(kind: str, entity_id: str) -> dict:
+    e = people.entity(stash(), _kind(kind), entity_id)
+    if e is None:
+        raise HTTPException(404, f"No such {kind}")
+    return e
+
+
+@app.get("/api/library/{kind}/{entity_id}")
+def library_person(kind: str, entity_id: str):
+    return _person_or_404(kind, entity_id)
+
+
+class PersonEdit(BaseModel):
+    rating100: int | None = None
+    clear_rating: bool = False
+    favorite: bool | None = None
+
+
+@app.post("/api/library/{kind}/{entity_id}")
+def library_person_edit(kind: str, entity_id: str, body: PersonEdit):
+    people.update(stash(), _kind(kind), entity_id, body.rating100, body.clear_rating, body.favorite)
+    return _person_or_404(kind, entity_id)
+
+
+@app.get("/api/library/picture/{kind}/{entity_id}")
+def library_picture(kind: str, entity_id: str):
+    """A studio's or performer's own picture (Stash needs the API key, which the browser hasn't got).
+    The URL carries the picture's version, so it can be cached for long."""
+    url = people.picture_url(stash(), _kind(kind), entity_id)
+    if url is None:
+        raise HTTPException(404, "No picture")
+    data, ctype = stash().fetch_bytes(url)
+    return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/api/studios/search")

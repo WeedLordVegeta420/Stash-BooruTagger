@@ -192,7 +192,7 @@ the Settings page shows them as fixed, and they're never written into it.
 | General / character threshold | Confidence at which a suggestion starts out ticked. The slider in the UI adjusts the general threshold for the session. |
 | Underscores → spaces, Title Case, Tag prefix | How model tags (`long_hair`) map to Stash tag names. Existing Stash tags are matched case-insensitively by name **and alias**, so you can alias e.g. `Long Hair` to `long_hair`. |
 | Create missing tags | Create tags in Stash that don't exist yet; otherwise they are skipped. |
-| Image rating | How the rating above *Save & next* is entered: 5 stars, 10 stars, or a decimal 0.0–10.0. Stash stores ratings as 0–100 (a star is 20 or 10; 7.5 is 75). Click the current star again (or ×) to clear; ↺ undoes the change. The rating is saved with the tags; with several images selected it applies to all, and "mixed" ratings are left alone unless you set one. |
+| Ratings (*Library*) | How every rating is shown and entered: 5 stars, 10 stars, or a decimal 0.0–10.0. It applies to the rating above *Save & next* on the Tagging page and to galleries, studios and performers in the Library. Stash stores ratings as 0–100 (a star is 20 or 10; 7.5 is 75). On the Tagging page, click the current star again (or ×) to clear; ↺ undoes the change. The rating is saved with the tags; with several images selected it applies to all, and "mixed" ratings are left alone unless you set one. |
 | Danbooru wiki descriptions for new tags | Tags the app creates (from the tagger or a batch job) get the Danbooru wiki summary and a link to the page as their Stash description. Looked up by the model's tag name, so Title Case or a prefix don't matter. The marker and series parent tags are left blank, as are tags with no wiki page. |
 | Suggest characters / Create missing performers | Character tags from the model become **performers**. `rem_(re:zero)` is matched case-insensitively against performer names, aliases and "Name (Disambiguation)"; the series picks between same-named performers. New ones are created as `Rem`, disambiguation `re:zero`, with `rem_(re:zero)` as an alias. |
 | Suggest series tags / Parent tag for new series tags | For each detected character the app asks Danbooru which series (copyright) tags are on ≥ 60% of that character's posts (`korra` → *The Legend of Korra*), and suggests them with the character's confidence and threshold. Names are matched to Stash with a leading "The" or a "(series)" suffix dropped, so *Legend of Korra* matches. Lookups are saved in the database (refreshed after 90 days; "no series" after 14). New series tags can be created under a parent tag such as *Copyright*. Add a series' Danbooru name (e.g. `avatar_legends`) to *Never suggest* to hide it. |
@@ -261,13 +261,26 @@ Thresholds can also be set or reset by hand on the page.
 
 ## Library
 
-The **Library** (`/library`) browses and reads your Stash galleries in the app.
+The **Library** (`/library`) browses and reads your Stash galleries in the app, with tabs for
+**Galleries**, **Studios** and **Performers**.
 
 - **Galleries**: covers in a grid, searchable by name or path, and filtered by studio, performer, tag,
-  rating and reading status (unread, in progress, finished). Order by recently added, name, pages,
+  rating, favorites and reading status (unread, in progress, finished). The ♡ on a card (or
+  **♥ Favorite** on a gallery's page) marks a favorite: it adds or removes the gallery's *Favorite*
+  tag in Stash, made the first time it's needed. Order by recently added, name, pages,
   rating, date, recently read or random. Untitled galleries are named from their file: for
   `(C84) [Circle (Artist)] Title (Series) [English].zip` the name is *Title*, with the circle and the
   series as labels.
+- **Studios** and **Performers**: each with its picture or, without one, the cover of its first
+  gallery (marked 🖼). Shows the number of galleries and images, and your reading of them ("Read 5
+  of 120 · 2 In Progress"). Search by name, filter by favorites, rating and reading, and order by
+  name, galleries, images, rating, recently added, recently read or random. Those without galleries
+  are left out unless *Include ones without galleries* is ticked. The ♡ on a card marks a favorite
+  in Stash.
+- **A studio's or performer's page**: its details, aliases and tags, **Continue** for the gallery
+  of theirs you were reading last, its rating and favorite (saved in Stash), and its galleries in
+  the same grid as the Galleries tab. A studio's page also shows the characters most often in its
+  galleries.
 - **A gallery's page**: its details, **Read** (or **Continue** where you stopped), its rating and
   *Organized* (saved in Stash), its pages, and **Tag these images**, which lists them on the Tagging page.
 - **The reader**: one page or two side by side, left to right (Western) or right to left (manga),

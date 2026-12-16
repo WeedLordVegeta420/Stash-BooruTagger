@@ -17,7 +17,11 @@ breaking changes; they'll be called out here.
   choices per gallery. A gallery's page can also open it incognito (nothing saved) or mark it read,
   and the Library's covers and a gallery's page thumbnails can be resized. Reading a finished
   gallery again keeps your place (it stays finished), and the times each gallery has been read are
-  counted.
+  counted. **Studios** and **Performers** tabs list them with their pictures (or their first
+  gallery's cover), gallery counts and your reading of their galleries; each has its own page with
+  **Continue**, rating and favorite, its galleries and, for a studio, the characters most often in
+  them. A gallery's studio and performers link to those pages. A ♥ marks favorites: in Stash a
+  studio's or performer's own favorite, and a gallery's *Favorite* tag.
 
 ### Changed
 

@@ -23,8 +23,9 @@ function render() {
   const fact = (term, ...value) => value.flat().some(Boolean) ? [el("dt", {}, term), el("dd", {}, ...value)] : [];
   const links = (items, param) => items.map((it, i) => [i ? ", " : "", el("a", { href: libLink(param, it) }, it.name)]);
   $("facts").replaceChildren(
-    ...fact("Studio", g.studio ? el("a", { href: libLink("studio", g.studio) }, g.studio.name) : null),
-    ...fact("Performers", links(g.performers, "performer")),
+    // The studio and performers open their own pages; tags list the Library's galleries with that tag.
+    ...fact("Studio", g.studio ? el("a", { href: `/library/studio/${g.studio.id}` }, g.studio.name) : null),
+    ...fact("Performers", g.performers.map((p, i) => [i ? ", " : "", el("a", { href: `/library/performer/${p.id}` }, p.name)])),
     ...fact("Pages", fmt(g.pages)),
     ...fact("Date", g.date),
     ...fact("Reading", progressText(g.progress)),
@@ -44,13 +45,10 @@ function render() {
   $("mark-read").hidden = !!p?.finished && !p.rereading;
   $("unread").hidden = !p;
 
-  $("rating").replaceChildren(el("option", { value: "" }, "None"),
-    ...ratingChoices(settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
-  // The choice nearest Stash's rating (set in Stash with another scale, it may fall between two).
-  const values = [...$("rating").options].map((o) => o.value).filter(Boolean);
-  $("rating").value = g.rating100 == null ? ""
-    : values.reduce((best, v) => (Math.abs(v - g.rating100) < Math.abs(best - g.rating100) ? v : best), values[0]);
+  ratingControl($("rating"), { value: g.rating100, system: settings.rating_system,
+    onChange: (v) => edit(v == null ? { clear_rating: true } : { rating100: v }) });
   $("organized").checked = !!g.organized;
+  $("favorite").checked = !!g.favorite;
   $("tagging").href = `/tagging?${new URLSearchParams({ mode: "all", q: g.path })}`;
   $("stash").href = `${settings.stash_public_url || settings.stash_url}/galleries/${galleryId}`;
   $("top").hidden = false;
@@ -95,8 +93,8 @@ async function init() {
   render();
   renderPages();
   $("more").onclick = () => renderPages(true);
-  $("rating").onchange = () => edit($("rating").value ? { rating100: parseInt($("rating").value, 10) } : { clear_rating: true });
   $("organized").onchange = () => edit({ organized: $("organized").checked });
+  $("favorite").onchange = () => edit({ favorite: $("favorite").checked });
   const mark = (what) => async () => {
     try {
       await api(`/api/reading/${galleryId}/${what}`, { method: "POST" });

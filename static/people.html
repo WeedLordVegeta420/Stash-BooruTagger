@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="library-page">
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Library</h1>
+  <nav id="tabs" class="lib-tabs" aria-label="Library"></nav>
+  <span id="summary" class="muted small"></span>
+</header>
+
+<main class="lib-main" id="lib-main">
+  <div class="lib-head">
+    <div class="row lib-filters">
+      <input id="q" type="search" placeholder="Search names…">
+      <label class="check" title="Only those marked favorite in Stash"><input id="favorites" type="checkbox"> ♥ Favorites</label>
+      <select id="rating" title="Rating"></select>
+      <select id="reading" title="Your reading of their galleries">
+        <option value="">Read or not</option>
+        <option value="read">Some read</option>
+        <option value="reading">Some in progress</option>
+        <option value="finished">Some finished</option>
+        <option value="unread">None read</option>
+      </select>
+      <label class="check" id="empty-label"><input id="empty" type="checkbox"> <span id="empty-text">Include ones without galleries</span></label>
+      <div class="spacer"></div>
+      <select id="sort" title="Order">
+        <option value="name">Name</option>
+        <option value="galleries">Galleries</option>
+        <option value="images">Images</option>
+        <option value="rating">Rating</option>
+        <option value="added">Recently added</option>
+        <option value="read">Recently read</option>
+        <option value="random">Random</option>
+      </select>
+      <button id="direction" type="button" class="dir-btn" title="Ascending">↑</button>
+      <button id="shuffle" type="button" title="Shuffle again" hidden>🔀</button>
+      <select id="per-page" title="Per page">
+        <option value="30">30</option>
+        <option value="60" selected>60</option>
+        <option value="100">100</option>
+      </select>
+      <div class="gal-zoom" title="Picture size">
+        <button id="zoom-out" type="button" title="Smaller">−</button>
+        <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Picture size">
+        <button id="zoom-in" type="button" title="Larger">+</button>
+      </div>
+    </div>
+    <div class="pager" id="pager-top" hidden></div>
+  </div>
+  <div id="grid" class="lib-grid" aria-live="polite"></div>
+  <p id="empty-list" class="muted lib-empty" hidden></p>
+  <div class="pager" id="pager-bottom" hidden></div>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/people.js"></script>
+</body>
+</html>

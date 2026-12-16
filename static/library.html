@@ -13,6 +13,7 @@
 <script src="/static/nav.js"></script>
 <header class="page-bar">
   <h1 class="page-title">Library</h1>
+  <nav id="tabs" class="lib-tabs" aria-label="Library"></nav>
   <span id="summary" class="muted small"></span>
 </header>
 
@@ -30,6 +31,7 @@
         <option value="finished">Finished</option>
       </select>
       <select id="rating" title="Rating"></select>
+      <label class="check" title="Only galleries with the Favorite tag"><input id="favorites" type="checkbox"> ♥ Favorites</label>
       <div class="spacer"></div>
       <select id="sort" title="Order">
         <option value="added">Recently added</option>

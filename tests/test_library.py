@@ -13,9 +13,15 @@ class Galleries:
         self.galleries = galleries          # in Stash's sort order
         self.pages = pages or {}            # gallery id -> [(image id, path, w, h, clip)]
         self.updates = []
+        self.favorite_tag = None            # the Favorite tag's id, once there is one
 
     def gql(self, query, variables=None):
         v = variables or {}
+        if "findTags(" in query:
+            return {"findTags": {"tags": [{"id": t} for t in [self.favorite_tag] if t]}}
+        if "bulkGalleryUpdate" in query:
+            self.updates.append(("bulk", v["i"]))
+            return {"bulkGalleryUpdate": [{"id": i} for i in v["i"]["ids"]]}
         if "galleryUpdate" in query:
             self.updates.append(v["i"])
             return {"galleryUpdate": {"id": v["i"]["id"]}}
@@ -166,3 +172,25 @@ def test_upgrading_counts_galleries_already_finished_as_read_once(monkeypatch, t
     monkeypatch.setattr(db, "_initialised", False)
     marks = library.progress(["1", "2"])
     assert (marks["1"]["reads"], marks["1"]["rereading"], marks["2"]["reads"]) == (1, False, 0)
+
+
+def test_favorite_galleries_use_the_favorite_tag(stash, monkeypatch):
+    monkeypatch.setattr(library, "_favorite", [0.0, None])
+    client = Galleries([gallery("1", "a.zip", 3)])
+    client.create_tag = lambda name: (setattr(client, "favorite_tag", "fav"), {"id": "fav", "name": name})[1]
+    library.update_gallery(client, "1", favorite=False)   # no Favorite tag yet: nothing to remove
+    assert client.updates == [] and client.favorite_tag is None
+    library.update_gallery(client, "1", favorite=True)    # made the first time it's needed
+    assert client.favorite_tag == "fav"
+    library.update_gallery(client, "1", favorite=False)
+    assert client.updates == [("bulk", {"ids": ["1"], "tag_ids": {"ids": ["fav"], "mode": "ADD"}}),
+                              ("bulk", {"ids": ["1"], "tag_ids": {"ids": ["fav"], "mode": "REMOVE"}})]
+    assert library.summary({**gallery("2", "b.zip", 1), "tags": [{"id": "fav", "name": "favorite"}]})["favorite"] is True
+    assert library.summary(gallery("2", "b.zip", 1))["favorite"] is False
+    assert library._gallery_filter({"tag": "t9", "favorite_tag": "fav"})["tags"] == {
+        "value": ["t9", "fav"], "modifier": "INCLUDES_ALL", "depth": 0}
+
+
+def test_the_favorites_filter_without_a_favorite_tag_lists_nothing(stash, monkeypatch):
+    monkeypatch.setattr(library, "_favorite", [0.0, None])
+    assert library.galleries(Galleries([gallery("1", "a.zip", 3)]), {"favorites": True})["count"] == 0

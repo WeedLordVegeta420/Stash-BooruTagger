@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="gallery-page">
+<script>document.body.dataset.fixed = location.pathname.includes("/performer/") ? "performer" : "studio";</script>
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <a id="back" class="button" href="/library/studios">← Studios</a>
+  <h1 class="page-title" id="title">Library</h1>
+</header>
+
+<main class="lib-main" id="lib-main">
+  <section class="gal-top person-top" id="top" hidden>
+    <div class="gal-cover person-picture" id="picture"></div>
+    <div class="gal-info">
+      <h2 id="name"></h2>
+      <div id="labels" class="gal-labels"></div>
+      <dl id="facts" class="gal-facts"></dl>
+      <p id="details" class="gal-details" hidden></p>
+      <div class="row gal-actions" id="continue-row" hidden>
+        <a id="continue" class="button primary gal-read"></a>
+      </div>
+      <div class="row gal-edit">
+        <span class="lib-rating"><span class="muted">Rating</span> <span id="ent-rating" class="lib-rating-box"></span></span>
+        <label class="check" title="Saved in Stash"><input id="ent-favorite" type="checkbox"> ♥ Favorite</label>
+        <div class="spacer"></div>
+        <a id="stash" class="button" target="_blank" rel="noopener" title="Open in Stash">Stash ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="characters-section" hidden>
+    <h3 class="gal-h">Characters <span class="muted small">most often in its galleries</span></h3>
+    <div id="characters" class="lib-grid person-characters"></div>
+  </section>
+
+  <section id="galleries">
+    <h3 class="gal-h person-galleries-h">Galleries <span id="summary" class="muted small"></span></h3>
+    <div class="lib-head">
+      <div class="row lib-filters">
+        <input id="q" type="search" placeholder="Search names and paths…" title="Searches gallery titles and file names">
+        <span id="pick-studio"></span>
+        <span id="pick-performer"></span>
+        <span id="pick-tag"></span>
+        <select id="status" title="Reading status">
+          <option value="">Read or not</option>
+          <option value="unread">Unread</option>
+          <option value="reading">In progress</option>
+          <option value="finished">Finished</option>
+        </select>
+        <select id="rating" title="Rating"></select>
+        <label class="check" title="Only galleries with the Favorite tag"><input id="favorites" type="checkbox"> ♥ Favorites</label>
+        <div class="spacer"></div>
+        <select id="sort" title="Order">
+          <option value="added">Recently added</option>
+          <option value="name">Name</option>
+          <option value="pages">Pages</option>
+          <option value="rating">Rating</option>
+          <option value="date">Date</option>
+          <option value="read">Recently read</option>
+          <option value="random">Random</option>
+        </select>
+        <button id="direction" type="button" class="dir-btn" title="Descending">↓</button>
+        <button id="shuffle" type="button" title="Shuffle again" hidden>🔀</button>
+        <select id="per-page" title="Galleries per page">
+          <option value="30">30</option>
+          <option value="60" selected>60</option>
+          <option value="100">100</option>
+        </select>
+        <div class="gal-zoom" title="Cover size">
+          <button id="zoom-out" type="button" title="Smaller">−</button>
+          <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
+          <button id="zoom-in" type="button" title="Larger">+</button>
+        </div>
+      </div>
+      <div class="pager" id="pager-top" hidden></div>
+    </div>
+    <div id="grid" class="lib-grid" aria-live="polite"></div>
+    <p id="empty" class="muted lib-empty" hidden></p>
+    <div class="pager" id="pager-bottom" hidden></div>
+  </section>
+  <p id="error" class="muted lib-empty" hidden></p>
+</main>
+
+<datalist id="pick-options"></datalist>
+<div id="toast" class="toast" hidden></div>
+<script>
+  // The studio's (or performer's) own picker isn't needed: these are its galleries.
+  document.getElementById(`pick-${document.body.dataset.fixed}`).remove();
+</script>
+<script src="/static/library-common.js"></script>
+<script src="/static/person.js"></script>
+<script src="/static/library.js"></script>
+</body>
+</html>

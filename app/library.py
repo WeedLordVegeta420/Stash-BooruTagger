@@ -22,6 +22,8 @@ STATUSES = ("unread", "reading", "finished")
 IDS_SECONDS = 300      # a full id list (for reading-status filters) is reused this long
 PAGES_SECONDS = 600    # a gallery's page list is reused this long
 IDLE_SECONDS = 300     # a gap longer than this in a sitting isn't counted as reading time
+FAVORITE_TAG = "Favorite"  # a favorite gallery has this tag in Stash (made the first time it's needed)
+FAVORITE_SECONDS = 300
 
 READER_DIRECTIONS = ("ltr", "rtl")
 READER_MODES = ("single", "double")
@@ -34,6 +36,7 @@ GALLERY_FIELDS = """id title date details image_count rating100 organized
 _ids_cache: OrderedDict = OrderedDict()   # query key -> (at, [ids])
 _pages_cache: OrderedDict = OrderedDict()  # gallery id -> (at, pages)
 _lock = threading.Lock()
+_favorite: list = [0.0, None]  # [at, the Favorite tag's id]
 
 
 # ---- names --------------------------------------------------------------------------------------
@@ -99,6 +102,33 @@ def _read_ids(status: str) -> list[str]:
         f"SELECT gallery_id FROM reading_progress WHERE {where} ORDER BY last_read DESC")]
 
 
+# ---- favorites (the Favorite tag) -------------------------------------------------------------
+def favorite_tag_id(client: StashClient, create: bool = False) -> str | None:
+    """The Favorite tag's id (by name, whatever its case), making it when asked and it's missing."""
+    with _lock:
+        if _favorite[1] and time.time() - _favorite[0] < FAVORITE_SECONDS:
+            return _favorite[1]
+    found = client.gql("query($n: String!) { findTags(tag_filter: {name: {value: $n, modifier: EQUALS}}) { tags { id } } }",
+                       {"n": FAVORITE_TAG})["findTags"]["tags"]
+    tag_id = found[0]["id"] if found else client.create_tag(FAVORITE_TAG)["id"] if create else None
+    with _lock:
+        _favorite[:] = [time.time(), tag_id]
+    return tag_id
+
+
+def is_favorite(g: dict) -> bool:
+    return any(t["name"].casefold() == FAVORITE_TAG.casefold() for t in g.get("tags") or [])
+
+
+def set_favorite(client: StashClient, gallery_id: str, on: bool) -> None:
+    """Adds or removes the Favorite tag (only that one: its other tags are left as they are)."""
+    tag_id = favorite_tag_id(client, create=on)
+    if tag_id is None:
+        return  # no Favorite tag: nothing to remove
+    client.gql("mutation($i: BulkGalleryUpdateInput!) { bulkGalleryUpdate(input: $i) { id } }",
+               {"i": {"ids": [gallery_id], "tag_ids": {"ids": [tag_id], "mode": "ADD" if on else "REMOVE"}}})
+
+
 # ---- listing ----------------------------------------------------------------------------------
 def _gallery_filter(q: dict) -> dict:
     f: dict = {}
@@ -106,8 +136,9 @@ def _gallery_filter(q: dict) -> dict:
         f["studios"] = {"value": [q["studio"]], "modifier": "INCLUDES", "depth": 0}
     if q.get("performer"):
         f["performers"] = {"value": [q["performer"]], "modifier": "INCLUDES"}
-    if q.get("tag"):
-        f["tags"] = {"value": [q["tag"]], "modifier": "INCLUDES", "depth": 0}
+    tags = [t for t in (q.get("tag"), q.get("favorite_tag")) if t]
+    if tags:
+        f["tags"] = {"value": tags, "modifier": "INCLUDES_ALL", "depth": 0}
     if q.get("rating"):  # at least this rating (0-100)
         f["rating100"] = {"value": int(q["rating"]) - 1, "modifier": "GREATER_THAN"}
     return f
@@ -158,6 +189,10 @@ def galleries(client: StashClient, q: dict) -> dict:
     status = q.get("status") or ""
     if status not in STATUSES:
         status = ""
+    if q.get("favorites"):
+        q = {**q, "favorite_tag": favorite_tag_id(client)}
+        if not q["favorite_tag"]:  # no Favorite tag yet: no favorites
+            return {"count": 0, "page": 1, "pages": 1, "per_page": per_page, "items": []}
     if status or q.get("sort") == "read":
         if q.get("sort") == "read":
             read = _read_ids("finished" if status == "finished" else "reading" if status == "reading" else "read")
@@ -193,7 +228,7 @@ def galleries(client: StashClient, q: dict) -> dict:
 def summary(g: dict, mark: dict | None = None) -> dict:
     return {"id": g["id"], **display_name(g), "path": path_of(g), "pages": g["image_count"],
             "cover_id": (g.get("cover") or {}).get("id"), "rating100": g.get("rating100"), "organized": g.get("organized"),
-            "studio": g.get("studio"), "date": g.get("date"), "progress": mark}
+            "studio": g.get("studio"), "date": g.get("date"), "favorite": is_favorite(g), "progress": mark}
 
 
 # ---- one gallery ------------------------------------------------------------------------------
@@ -242,14 +277,26 @@ def gallery(client: StashClient, gallery_id: str) -> dict | None:
             "position": row["page"] if row else 0}
 
 
+def gallery_summary(client: StashClient, gallery_id: str) -> dict | None:
+    """A gallery's card, with where reading goes on from (for Continue elsewhere)."""
+    found = _by_ids(client, [gallery_id])
+    if not found:
+        return None
+    row = db.conn().execute("SELECT page FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone()
+    return {**summary(found[0], progress([gallery_id]).get(gallery_id)), "position": row["page"] if row else 0}
+
+
 def update_gallery(client: StashClient, gallery_id: str, rating100: int | None = None, clear_rating: bool = False,
-                   organized: bool | None = None) -> None:
+                   organized: bool | None = None, favorite: bool | None = None) -> None:
+    if favorite is not None:
+        set_favorite(client, gallery_id, favorite)
     inp: dict = {"id": gallery_id}
     if rating100 is not None or clear_rating:
         inp["rating100"] = None if clear_rating else max(0, min(100, int(rating100)))
     if organized is not None:
         inp["organized"] = organized
-    client.gql("mutation($i: GalleryUpdateInput!) { galleryUpdate(input: $i) { id } }", {"i": inp})
+    if len(inp) > 1:
+        client.gql("mutation($i: GalleryUpdateInput!) { galleryUpdate(input: $i) { id } }", {"i": inp})
 
 
 # ---- reader choices ---------------------------------------------------------------------------

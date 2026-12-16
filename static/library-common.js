@@ -22,7 +22,8 @@ function el(tag, attrs = {}, ...children) {
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of children.flat()) if (c != null && c !== false) e.append(c);
+  // (Flattened all the way: a list of [separator, link] pairs would otherwise be written out as text.)
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) e.append(c);
   return e;
 }
 
@@ -49,6 +50,12 @@ function ratingChoices(system) {
   if (system === "stars5") return [1, 2, 3, 4, 5].map((n) => [n * 20, "★".repeat(n)]);
   if (system === "stars10") return [...Array(10)].map((_, i) => [(i + 1) * 10, `${i + 1}/10`]);
   return [...Array(10)].map((_, i) => [(i + 1) * 10, `${i + 1}.0`]);
+}
+
+// The rating filters' choices: "≥ 1" to "≥ 5" (5 stars) or "≥ 10" (10 stars, decimal).
+function ratingFilterChoices(system) {
+  const steps = system === "stars5" ? 5 : 10;
+  return [...Array(steps)].map((_, i) => [(i + 1) * (100 / steps), `≥ ${i + 1}`]);
 }
 
 // "Page 14 of 26" / "Finished · Read 2 Times" / "Finished · Rereading (Page 5 of 26)".
@@ -120,4 +127,137 @@ function sizeSlider({ slider, smaller, larger, grid, storageKey, fallback }) {
   slider.oninput = () => set(+slider.value);
   smaller.onclick = () => set(+slider.value - 30);
   larger.onclick = () => set(+slider.value + 30);
+}
+
+// The Library's tabs (Galleries | Studios | Performers), into the page bar's #tabs.
+function libraryTabs(active) {
+  const box = $("tabs");
+  if (!box) return;
+  box.replaceChildren(...[["galleries", "Galleries", "/library"], ["studios", "Studios", "/library/studios"],
+    ["performers", "Performers", "/library/performers"]].map(([key, label, href]) =>
+    el("a", { href, class: "lib-tab" + (key === active ? " active" : ""), "aria-current": key === active ? "page" : null }, label)));
+}
+
+// The same pager above and below a grid. go(n) is asked for page n; render(data) with
+// {page, pages, count, per_page}.
+function pagerPair(boxes, go) {
+  let data = { page: 1, pages: 1, count: 0, per_page: 1 };
+  const want = (n) => {
+    const page = Math.min(data.pages, Math.max(1, Number.isFinite(n) ? Math.floor(n) : data.page));
+    if (page !== data.page) go(page);
+  };
+  const make = (box) => {
+    const button = (text, title, n) => el("button", { type: "button", title, onclick: () => want(n()) }, text);
+    const p = { box, first: button("«", "First page", () => 1), prev: button("‹", "Previous page", () => data.page - 1),
+      input: el("input", { type: "number", class: "page-input", min: 1, step: 1, inputmode: "numeric", title: "Type a page number and press Enter" }),
+      total: el("span", { class: "muted" }), next: button("›", "Next page", () => data.page + 1),
+      last: button("»", "Last page", () => data.pages), range: el("span", { class: "muted small" }) };
+    p.input.onchange = () => want(parseInt(p.input.value, 10));
+    box.replaceChildren(p.first, p.prev, el("span", { class: "page-jump" }, p.input, p.total), p.next, p.last, p.range);
+    return p;
+  };
+  const all = boxes.map(make);
+  return {
+    render(d) {
+      data = d;
+      const { page, pages, count, per_page: per } = d;
+      const from = count ? (page - 1) * per + 1 : 0;
+      for (const p of all) {
+        p.input.max = pages;
+        if (document.activeElement !== p.input) p.input.value = page;
+        p.input.style.width = `${String(pages).length + 3}ch`;
+        p.total.textContent = `/ ${fmt(pages)}`;
+        p.first.disabled = p.prev.disabled = page <= 1;
+        p.last.disabled = p.next.disabled = page >= pages;
+        p.range.textContent = `${fmt(from)}–${fmt(Math.min(count, page * per))} of ${fmt(count)}`;
+        p.box.hidden = pages <= 1;
+      }
+    },
+  };
+}
+
+// "Read 5 of 120 · 2 In Progress" for a studio's or performer's galleries.
+function peopleReadingText(r, galleries) {
+  if (!r) return "";
+  return [`Read ${fmt(r.read)} of ${fmt(galleries)}`, r.reading ? `${fmt(r.reading)} In Progress` : "",
+    r.finished ? `${fmt(r.finished)} Finished` : ""].filter(Boolean).join(" · ");
+}
+
+// A studio's or performer's card: its picture, or the cover of its first gallery standing in
+// (marked as such). With onFavorite, a ♥ toggles its favorite.
+function personCard(p, { onFavorite, extra } = {}) {
+  const pic = p.picture
+    ? el("img", { src: p.picture, alt: "", loading: "lazy" })
+    : p.stand_in ? el("img", { src: imageUrl(p.stand_in, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No picture");
+  const allRead = p.reading && p.galleries && p.reading.finished >= p.galleries;
+  const name = p.disambiguation ? `${p.name} (${p.disambiguation})` : p.name;
+  return el("a", { class: "lib-card", href: `/library/${p.kind}/${p.id}`, title: [name, ...p.aliases].join("\n") },
+    el("div", { class: "lib-cover" },
+      pic,
+      !p.picture && p.stand_in ? el("span", { class: "lib-standin", title: "No picture of its own: the cover of its first gallery" }, "🖼") : null,
+      allRead ? el("span", { class: "lib-badge done" }, "✓ All read") : null,
+      onFavorite ? favoriteButton(p) : null),
+    el("div", { class: "lib-card-name" }, name),
+    el("div", { class: "lib-card-meta muted small" }, extra ||
+      [`${fmt(p.galleries)} ${p.galleries === 1 ? "gallery" : "galleries"}`, `${fmt(p.images)} images`].join(" · ")),
+    p.reading ? el("div", { class: "lib-card-meta small lib-card-read" }, peopleReadingText(p.reading, p.galleries)) : null);
+}
+
+// The ♥ on a card (gallery, studio or performer): toggles the favorite in Stash; a gallery's is
+// its Favorite tag.
+const HEART = { on: "♥", off: "♡" };
+function favoriteButton(item) {
+  const b = el("button", { type: "button", class: "lib-fav",
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFavorite(item, b); } });
+  showFavorite(b, item.favorite);
+  return b;
+}
+function showFavorite(button, on) {
+  button.textContent = on ? HEART.on : HEART.off;
+  button.classList.toggle("on", on);
+  button.title = on ? "Favorite (click to unmark)" : "Mark as favorite";
+}
+async function toggleFavorite(item, button) {
+  try {
+    const next = !item.favorite;
+    await api(`/api/library/${item.kind}/${item.id}`, { method: "POST", body: { favorite: next } });
+    item.favorite = next;
+    if (button) showFavorite(button, next);
+  } catch (e) { toast(e.message, true); }
+}
+
+// The rating control, as on the Tagging page: stars (5 or 10) or a 0.0-10.0 box, by the Settings'
+// Ratings choice. Saved as soon as it's changed: onChange(rating100 or null to clear).
+function ratingControl(box, { value, system, onChange }) {
+  const steps = { stars5: 5, stars10: 10 }[system] || 0; // 0 = decimal
+  const text = (v) => (v == null ? "not rated" : steps ? `${+(v / (100 / steps)).toFixed(2)} / ${steps}` : `${(v / 10).toFixed(1)} / 10`);
+  const set = (v) => { value = v; render(); onChange(v); };
+  const render = () => {
+    const clear = value != null
+      ? el("button", { type: "button", class: "rating-clear", title: "Clear the rating", onclick: () => set(null) }, "×") : null;
+    if (steps) {
+      const step = 100 / steps;
+      const filled = value == null ? 0 : Math.round(value / step);
+      const stars = [];
+      for (let i = 1; i <= steps; i++) {
+        stars.push(el("button", {
+          type: "button", class: "star" + (i <= filled ? " on" : ""), title: `${i} / ${steps}` + (i === filled ? " (click again to clear)" : ""),
+          onclick: () => set(i === filled ? null : Math.round(i * step)),
+          onmouseenter: () => box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i)),
+        }, "★"));
+      }
+      box.replaceChildren(el("span", { class: "stars" + (steps > 5 ? " many" : ""),
+        onmouseleave: () => box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover")) }, stars),
+        el("span", { class: "rating-label small muted" }, text(value)), clear);
+    } else {
+      const input = el("input", { type: "number", min: 0, max: 10, step: 0.1, class: "rating-input", placeholder: "–",
+        title: "Rating 0.0 – 10.0", value: value == null ? "" : (value / 10).toFixed(1) });
+      input.addEventListener("change", () => {
+        const v = parseFloat(input.value);
+        set(input.value.trim() === "" || Number.isNaN(v) ? null : Math.round(Math.min(10, Math.max(0, v)) * 10));
+      });
+      box.replaceChildren(input, el("span", { class: "muted small" }, "/ 10"), clear);
+    }
+  };
+  render();
 }
