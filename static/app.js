@@ -541,7 +541,8 @@ function select(images, keepChoices = false) {
   runPredictions(false);
 }
 
-// Under the title: the file's folder (the file name is the title) and the galleries it's in.
+// Under the title: the file's folder (the file name is the title) and the galleries it's in, linking
+// to their pages in the Library.
 function renderPlace(img) {
   const path = (img.path || "").replace(/[\\/][^\\/]*$/, "");
   const pathEl = $("img-path");
@@ -553,10 +554,10 @@ function renderPlace(img) {
   $("img-galleries").replaceChildren(...(gal.length ? [gal.length === 1 ? "Gallery: " : "Galleries: ",
     ...gal.flatMap((g, i) => {
       const a = document.createElement("a");
-      a.href = `${stashLink()}/galleries/${g.id}`;
+      a.href = `/library/gallery/${g.id}`; // its page in the Library, in a new tab (this one keeps its place)
       a.target = "_blank";
       a.rel = "noopener";
-      a.title = g.path || g.name;
+      a.title = (g.path ? `${g.path}\n` : "") + "Open in the Library (new tab)";
       a.textContent = g.name + " ↗";
       return i ? [", ", a] : [a];
     })] : []));

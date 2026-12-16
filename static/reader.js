@@ -6,7 +6,9 @@ const galleryId = decodeURIComponent(location.pathname.split("/").pop());
 const SAVE_AFTER_MS = 2000;      // a page shown this long is where you are
 const HEARTBEAT_MS = 60000;      // while reading a long page, the sitting's time still adds up
 const ACTIVE_MS = 5 * 60000;     // no input for this long: away from the screen, no heartbeat
-const HIDE_UI_MS = 2500;
+const HINT_MS = 4000;            // the opening hint stays this long, then fades
+const EDGE_MS = 5000;            // "start/end of the gallery": turning again meanwhile goes back to it
+const EDGE_ARM_MS = 600;         // …but not the same flick of the wheel or a held key
 
 let g;                 // the gallery (from /api/library/gallery)
 let pages = [];        // [{id, w, h, clip}] in reading order
@@ -56,7 +58,11 @@ function show(index, { save = true } = {}) {
   $("where").textContent = `${v.length === 2 ? `${v[0] + 1}–${v[1] + 1}` : v[0] + 1} / ${fmt(pages.length)}`;
   $("slider").value = v[0];
   history.replaceState(null, "", `${location.pathname}?page=${v[0] + 1}`);
-  $("end").hidden = true;
+  if (edge) { // turned back into the gallery: the start/end notice goes, and the next try asks again
+    edge = null;
+    clearTimeout(messageTimer);
+    $("hint").hidden = true;
+  }
   preload();
   if (save) scheduleSave();
 }
@@ -69,18 +75,48 @@ function preload() {
 }
 
 function next() {
-  if (cur >= views.length - 1) { showEnd(); return; }
+  if (cur >= views.length - 1) { pastEdge("end"); return; }
   show(cur + 1);
 }
-function prev() { if (cur > 0) show(cur - 1); }
+function prev() {
+  if (cur <= 0) { pastEdge("start"); return; }
+  show(cur - 1);
+}
 // Screen sides follow the reading direction: in manga order the left side is forward.
 const goLeft = () => (rtl() ? next() : prev());
 const goRight = () => (rtl() ? prev() : next());
 
-function showEnd() {
-  $("end-name").textContent = g.name;
-  $("end").hidden = false;
-  save();
+// Turning past the first or last page: say so first; turning that way again while it's shown goes
+// back to the gallery's page. Once the message has gone, the next try says so again.
+let edge = null; // {which, from, until}
+function pastEdge(which) {
+  const now = Date.now();
+  if (edge?.which === which && now < edge.until) {
+    if (now >= edge.from) leave();
+    return;
+  }
+  edge = { which, from: now + EDGE_ARM_MS, until: now + EDGE_MS };
+  flash(`${which === "end" ? "End" : "Start"} of the gallery · Turn the page again to go back to the gallery's page`, EDGE_MS);
+  if (which === "end") save(); // the last page was reached: finished
+}
+
+function leave() {
+  save(true);
+  location.href = $("back").href;
+}
+
+// The message box above the footer (the opening hint, the start/end notice).
+let messageTimer;
+function flash(text, ms) {
+  const box = $("hint");
+  clearTimeout(messageTimer);
+  box.textContent = text;
+  box.classList.remove("fading");
+  box.hidden = false;
+  messageTimer = setTimeout(() => {
+    box.classList.add("fading");
+    messageTimer = setTimeout(() => { box.hidden = true; }, 600); // after the fade
+  }, ms);
 }
 
 // ---------------------------------------------------------------- saving
@@ -126,16 +162,6 @@ function applyChoices(page) {
   show(viewOf(page), { save: false });
 }
 
-// ---------------------------------------------------------------- controls that fade away
-function poke() {
-  lastActivity = Date.now();
-  document.body.classList.remove("ui-hidden");
-  clearTimeout(poke.timer);
-  poke.timer = setTimeout(() => {
-    if (!document.querySelector(".reader-bar:hover, .reader-bar :focus")) document.body.classList.add("ui-hidden");
-  }, HIDE_UI_MS);
-}
-
 function wire() {
   for (const id of ["direction", "mode"]) {
     $(id).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setChoice(id, b.dataset.value); });
@@ -150,17 +176,15 @@ function wire() {
   };
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $("fullscreen").onclick = toggleFull;
-  $("end-again").onclick = () => show(0);
-  $("end-stay").onclick = () => { $("end").hidden = true; };
 
-  // Clicking the sides turns the page; the middle shows or hides the controls.
+  // Clicking the left or right side turns the page that way (in manga order the left side is
+  // forward); the middle shows or hides the header and footer, which stay as they are otherwise.
   $("stage").addEventListener("click", (e) => {
-    if (e.target.closest("video")) return;
+    if (e.target.closest("video")) return; // its own controls
     const x = e.clientX / window.innerWidth;
     if (x < 0.35) goLeft();
     else if (x > 0.65) goRight();
     else document.body.classList.toggle("ui-hidden");
-    lastActivity = Date.now();
   });
 
   document.addEventListener("keydown", (e) => {
@@ -180,7 +204,7 @@ function wire() {
     } else if (key === "Home") show(0);
     else if (key === "End") show(views.length - 1);
     else if (key === "f" || key === "F") toggleFull();
-    else if (key === "Escape") { if (!document.fullscreenElement && $("end").hidden) location.href = $("back").href; else $("end").hidden = true; }
+    else if (key === "Escape") { if (!document.fullscreenElement) leave(); }
     else return;
     e.preventDefault();
   });
@@ -234,7 +258,10 @@ function wire() {
   });
   slider.addEventListener("change", () => { $("bubble").hidden = true; show(viewOf(parseInt(slider.value, 10))); });
 
-  for (const ev of ["mousemove", "keydown", "touchstart"]) document.addEventListener(ev, poke, { passive: true });
+  // Any input means you're still there (for the reading time; see HEARTBEAT_MS).
+  for (const ev of ["mousemove", "mousedown", "keydown", "touchstart"]) {
+    document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true });
+  }
 
   // Long pages still count as reading while you're there; leaving saves at once.
   setInterval(() => {
@@ -242,6 +269,12 @@ function wire() {
   }, HEARTBEAT_MS);
   window.addEventListener("pagehide", () => save(true));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(true); });
+}
+
+// On opening: which way this gallery reads, and how to show or hide the controls.
+function showHint() {
+  flash((rtl() ? "Reading right to left (manga)" : "Reading left to right") +
+    " · Click the sides to turn pages, the middle for the controls", HINT_MS);
 }
 
 async function init() {
@@ -253,7 +286,6 @@ async function init() {
   $("name").textContent = g.name;
   $("name").title = g.full;
   $("back").href = `/library/gallery/${galleryId}`;
-  $("end-gallery").href = $("back").href;
   if (!pages.length) throw new Error("This gallery has no pages.");
   $("slider").max = pages.length - 1;
   $("last-label").textContent = fmt(pages.length);
@@ -262,7 +294,7 @@ async function init() {
   const start = Number.isFinite(asked) ? asked - 1 : g.progress && !g.progress.finished ? g.position : 0;
   applyChoices(Math.min(Math.max(start, 0), pages.length - 1));
   scheduleSave();
-  poke();
+  showHint();
   $("stage").focus();
 }
 

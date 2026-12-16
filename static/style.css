@@ -588,7 +588,6 @@ body.reader-page { background: #000; overflow: hidden; }
 .reader-bottom { bottom: 0; border-top: 1px solid #ffffff14; }
 .reader-bottom.rtl { flex-direction: row-reverse; }
 body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
-body.ui-hidden { cursor: none; }
 .reader-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .reader-where { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .reader-slider-wrap { flex: 1; position: relative; display: flex; }
@@ -597,7 +596,9 @@ body.ui-hidden { cursor: none; }
   border-radius: 8px; padding: 5px; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
 .reader-bubble img { width: 90px; height: 128px; object-fit: cover; border-radius: 4px; }
 .reader-bubble span { font-size: 11px; color: var(--muted); }
-.reader-end { position: fixed; inset: 0; z-index: 20; background: #000c; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 14px; font-size: 16px; }
-.reader-end .row { gap: 10px; }
+/* Above the footer, so it's seen whether the controls are shown or not. */
+.reader-hint { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 15; pointer-events: none;
+  background: #000d; color: var(--text); border: 1px solid #ffffff26; border-radius: 18px; padding: 8px 16px;
+  font-size: 14px; white-space: nowrap; transition: opacity .6s; }
+.reader-hint.fading { opacity: 0; }
 .reader-error { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--bad); }

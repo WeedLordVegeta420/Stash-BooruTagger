@@ -22,6 +22,8 @@ breaking changes; they'll be called out here.
   drops out and the ones below move up) instead of jumping back to the top. The selection buttons and
   a second pager sit in a header that stays at the top while scrolling, with the column headings
   just under it.
+- Tagging: the galleries under an image's title open the gallery's page in the Library (in a new
+  tab) instead of the gallery in Stash.
 
 ### Fixed
 

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/blur.js"></script>
 </head>
-<body class="reader-page">
+<body class="reader-page ui-hidden"><!-- the controls start hidden: a click shows them -->
 <div id="stage" class="reader-stage fit-height" tabindex="-1"></div>
 
 <header id="top-bar" class="reader-bar reader-top">
@@ -45,16 +45,7 @@
   <span id="last-label" class="muted small"></span>
 </footer>
 
-<div id="end" class="reader-end" hidden>
-  <p>End of <b id="end-name"></b></p>
-  <div class="row">
-    <a id="end-gallery" class="button primary">Back to the gallery</a>
-    <a class="button" href="/library">Library</a>
-    <button id="end-again" type="button">Read from the start</button>
-    <button id="end-stay" type="button">Stay here</button>
-  </div>
-</div>
-
+<div id="hint" class="reader-hint" role="status" hidden></div>
 <p id="error" class="reader-error" hidden></p>
 <div id="toast" class="toast" hidden></div>
 <script src="/static/library-common.js"></script>

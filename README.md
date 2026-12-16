@@ -273,9 +273,12 @@ The **Library** (`/library`) browses and reads your Stash galleries in the app.
 - **The reader**: one page or two side by side, left to right (Western) or right to left (manga),
   fitted to the screen's height or width, or at actual size. With two pages the cover is shown alone
   so the spreads pair up as in the book; wide pages (already a spread) and clips are always alone.
-  - Turn pages with the arrow keys (in manga order ← goes forward), Space / PageDown, clicking the
-    sides of the screen, the mouse wheel or swiping; Home / End, F for full screen, Esc to go back.
-    The slider at the bottom jumps anywhere and previews the page under the mouse.
+  - Turn pages with the arrow keys (in manga order ← goes forward), Space / PageDown, the mouse
+    wheel, swiping or clicking the left or right side of the screen; Home / End, F for full screen,
+    Esc to go back. Turning past the first or last page says so; turning again within five
+    seconds goes back to the gallery's page. The controls start hidden; clicking the middle of the
+    screen shows or hides them. The slider at the bottom jumps anywhere and previews the page
+    under the mouse.
   - The defaults are under *Settings → Reader*. Changing them in the reader keeps them for that
     gallery only; **Use my defaults** forgets that gallery's own choices.
 
