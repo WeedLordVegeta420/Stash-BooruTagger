@@ -108,18 +108,9 @@ async function init() {
   $("mark-read").onclick = mark("read");
   $("unread").onclick = mark("unread");
 
-  // Thumbnail size: the slider, or − and + a step at a time; remembered for every gallery.
-  const zoom = $("zoom");
-  const setZoom = (px) => {
-    px = Math.min(+zoom.max, Math.max(+zoom.min, Math.round(px / 10) * 10));
-    zoom.value = px;
-    $("pages").style.setProperty("--thumb", `${px}px`);
-    localStorage.setItem(ZOOM_KEY, px);
-  };
-  setZoom(parseInt(localStorage.getItem(ZOOM_KEY), 10) || 110);
-  zoom.oninput = () => setZoom(+zoom.value);
-  $("zoom-out").onclick = () => setZoom(+zoom.value - 30);
-  $("zoom-in").onclick = () => setZoom(+zoom.value + 30);
+  // Thumbnail size, the same for every gallery.
+  sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("pages"),
+               storageKey: ZOOM_KEY, fallback: 110 });
 }
 
 init().catch((e) => { $("error").textContent = e.message; $("error").hidden = false; });

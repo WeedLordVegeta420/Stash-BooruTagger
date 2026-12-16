@@ -106,3 +106,18 @@ async function loadSettings() {
   if (window.applyBlur) applyBlur(s.blur_images);
   return s;
 }
+
+// A thumbnail size slider (the input, with − and + buttons a step at a time): sets --thumb (px) on
+// grid, and remembers it under storageKey.
+function sizeSlider({ slider, smaller, larger, grid, storageKey, fallback }) {
+  const set = (px) => {
+    px = Math.min(+slider.max, Math.max(+slider.min, Math.round(px / 10) * 10));
+    slider.value = px;
+    grid.style.setProperty("--thumb", `${px}px`);
+    localStorage.setItem(storageKey, px);
+  };
+  set(parseInt(localStorage.getItem(storageKey), 10) || fallback);
+  slider.oninput = () => set(+slider.value);
+  smaller.onclick = () => set(+slider.value - 30);
+  larger.onclick = () => set(+slider.value + 30);
+}

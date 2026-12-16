@@ -135,6 +135,8 @@ function goToPage(n) {
 
 // ---------------------------------------------------------------- wiring
 async function init() {
+  sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("grid"),
+               storageKey: "library-cover-size", fallback: 170 });
   state.settings = await loadSettings().catch(() => ({}));
   $("rating").replaceChildren(el("option", { value: "" }, "Any rating"),
     ...ratingChoices(state.settings.rating_system).map(([v, label]) => el("option", { value: v }, `${label} or more`)));

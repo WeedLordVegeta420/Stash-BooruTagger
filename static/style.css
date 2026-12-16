@@ -527,13 +527,13 @@ a.button[hidden] { display: none; }
   border-bottom: 1px solid var(--border); margin-bottom: 14px; }
 .lib-head .pager { border-top: none; padding: 2px 0 0; }
 .lib-filters { gap: 8px; flex-wrap: wrap; align-items: center; }
-.lib-filters #q { width: 240px; }
+.lib-filters #q { width: 220px; }
 .picker-input { width: 150px; }
 .pick-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 14px;
   background: var(--panel-2); border: 1px solid var(--accent); white-space: nowrap; }
 .pick-x { border: 0; background: none; padding: 0 6px; font-size: 15px; line-height: 1; color: var(--muted); }
 .pick-x:hover { color: var(--text); }
-.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 14px; transition: opacity .15s; }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 170px), 1fr)); gap: 18px 14px; transition: opacity .15s; }
 .lib-grid.loading { opacity: .45; }
 .lib-empty { text-align: center; padding: 60px 0; }
 .lib-card { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; min-width: 0; }
@@ -571,6 +571,7 @@ a.button[hidden] { display: none; }
 .gal-zoom { display: flex; align-items: center; gap: 6px; }
 .gal-zoom button { padding: 1px 9px; font-size: 15px; line-height: 1.2; }
 .gal-zoom input { width: 180px; accent-color: var(--accent); }
+.lib-filters .gal-zoom input { width: 90px; }
 .gal-page { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); }
 .gal-page img { width: 100%; height: 100%; object-fit: cover; }
 .gal-page:hover, .gal-page.current { border-color: var(--accent); }
