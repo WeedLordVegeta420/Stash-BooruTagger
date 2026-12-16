@@ -7,6 +7,8 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
 ### Added
 
 - **Dashboard** (the new homepage): tagging progress over the whole library, counted as images with
@@ -18,7 +20,6 @@ breaking changes; they'll be called out here.
 
 - The Tagging page moved from `/` to `/tagging`. Old links (`/?mode=review&job=5`, `/?image=12`)
   still lead there.
-
 - Missing tags: example images open in the review queue in a new tab, and pausing the mouse on one
   shows a larger preview (clips play muted).
 - Settings are a page of their own (`/settings`, **⚙ Settings** in the navigation bar) instead of a
@@ -184,7 +185,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/releases/tag/v0.1.0

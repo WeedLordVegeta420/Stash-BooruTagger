@@ -172,7 +172,7 @@ docker compose up -d
 
 (with `-f docker-compose.yml -f docker-compose.gpu.yml` after `docker compose` for the GPU image).
 The volumes are kept and the database updates itself. To stay on one version, use a version tag
-such as `:0.3.0` (or `:0.3.0-gpu`) in place of `:latest`.
+such as `:0.4.0` (or `:0.4.0-gpu`) in place of `:latest`.
 
 **Building the image yourself:** in a clone of this repository, swap the `image:` line for the
 `build:` line in `docker-compose.yml` (the GPU file shows its build lines too), then start with
