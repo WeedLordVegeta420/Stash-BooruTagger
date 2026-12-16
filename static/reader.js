@@ -41,9 +41,15 @@ const viewOf = (page) => Math.max(0, views.findIndex((v) => v.includes(page)));
 
 function pageEl(i) {
   const p = pages[i];
-  return p.clip
-    ? el("video", { class: "page", src: imageUrl(p.id), controls: true, autoplay: true, muted: true, loop: true, playsinline: true })
-    : el("img", { class: "page", src: imageUrl(p.id), alt: `Page ${i + 1}`, decoding: "async" });
+  if (!p.clip) return el("img", { class: "page", src: imageUrl(p.id), alt: `Page ${i + 1}`, decoding: "async" });
+  // Muted set on the element itself: the attribute, added after it's made, is ignored, and a clip
+  // with sound isn't allowed to start on its own.
+  const v = el("video", { class: "page", loop: true, playsinline: true });
+  v.muted = clipMuted;
+  v.volume = clipVolume;
+  v.autoplay = true;
+  v.src = imageUrl(p.id);
+  return v;
 }
 
 function show(index, { save = true } = {}) {
@@ -58,6 +64,7 @@ function show(index, { save = true } = {}) {
   $("where").textContent = `${v.length === 2 ? `${v[0] + 1}–${v[1] + 1}` : v[0] + 1} / ${fmt(pages.length)}`;
   $("slider").value = v[0];
   history.replaceState(null, "", `${location.pathname}?page=${v[0] + 1}`);
+  attachClip(stage.querySelector("video"));
   if (edge) { // turned back into the gallery: the start/end notice goes, and the next try asks again
     edge = null;
     clearTimeout(messageTimer);
@@ -65,6 +72,56 @@ function show(index, { save = true } = {}) {
   }
   preload();
   if (save) scheduleSave();
+}
+
+// ---------------------------------------------------------------- clips
+// A clip (always shown alone) is driven from the footer's clip row: play/pause, position, sound.
+// Sound stays as last set while reading (clips start muted).
+let clip = null;
+let clipMuted = true;
+// The volume (0-1) is remembered between visits; sound itself starts off each time.
+let clipVolume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem("reader-volume") ?? "1"))) || 0;
+const clock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+
+// The message box sits just above the footer, which is taller with a clip's row.
+new ResizeObserver(([entry]) => document.body.style.setProperty("--foot-h", `${Math.round(entry.target.offsetHeight)}px`))
+  .observe(document.querySelector(".reader-bottom"));
+
+function attachClip(video) {
+  clip = video || null;
+  $("clip-bar").hidden = !clip;
+  if (!clip) return;
+  const seek = $("clip-seek");
+  const showPlay = () => { $("clip-play").textContent = clip.paused ? "▶" : "⏸"; };
+  const showSound = () => {
+    const silent = clip.muted || clip.volume === 0;
+    $("clip-mute").textContent = silent ? "🔇" : clip.volume < 0.5 ? "🔉" : "🔊";
+    $("clip-volume").value = Math.round(clip.volume * 100);
+    $("clip-volume").classList.toggle("muted-volume", clip.muted);
+  };
+  const showTime = () => {
+    $("clip-time").textContent = clock(clip.currentTime);
+    $("clip-length").textContent = clock(clip.duration);
+    if (!seek.matches(":active")) seek.value = clip.duration ? Math.round((clip.currentTime / clip.duration) * 1000) : 0;
+  };
+  for (const ev of ["play", "pause"]) clip.addEventListener(ev, showPlay);
+  for (const ev of ["timeupdate", "loadedmetadata", "durationchange"]) clip.addEventListener(ev, showTime);
+  clip.addEventListener("volumechange", showSound);
+  showPlay(); showSound(); showTime();
+}
+function clipPlay() { if (clip) clip.paused ? clip.play().catch(() => {}) : clip.pause(); }
+function clipSound() {
+  if (!clip) return;
+  clip.muted = !clip.muted;
+  if (!clip.muted && clip.volume === 0) setVolume(0.5); // sound on at no volume: something to hear
+  clipMuted = clip.muted;
+}
+function setVolume(v) {
+  clipVolume = Math.min(1, Math.max(0, v));
+  localStorage.setItem("reader-volume", clipVolume);
+  if (!clip) return;
+  clip.volume = clipVolume;
+  if (clipVolume > 0 && clip.muted) { clip.muted = false; clipMuted = false; } // moving it means "I want sound"
 }
 
 // The next two turns and the previous one, so turning is instant.
@@ -159,7 +216,7 @@ function applyChoices(page) {
   $("fit").value = p.fit;
   $("stage").className = `reader-stage fit-${p.fit}`;
   $("slider").dir = p.direction === "rtl" ? "rtl" : "ltr";
-  $("bottom-bar").classList.toggle("rtl", p.direction === "rtl");
+  $("bottom-bar").classList.toggle("rtl", p.direction === "rtl"); // (the page slider's row)
   $("use-defaults").hidden = !Object.keys(own).length;
   computeViews();
   show(viewOf(page), { save: false });
@@ -179,11 +236,16 @@ function wire() {
   };
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $("fullscreen").onclick = toggleFull;
+  $("clip-play").onclick = clipPlay;
+  $("clip-mute").onclick = clipSound;
+  $("clip-volume").addEventListener("input", () => setVolume($("clip-volume").value / 100));
+  $("clip-seek").addEventListener("input", () => {
+    if (clip?.duration) clip.currentTime = ($("clip-seek").value / 1000) * clip.duration;
+  });
 
   // Clicking the left or right side turns the page that way (in manga order the left side is
   // forward); the middle shows or hides the header and footer, which stay as they are otherwise.
   $("stage").addEventListener("click", (e) => {
-    if (e.target.closest("video")) return; // its own controls
     const x = e.clientX / window.innerWidth;
     if (x < 0.35) goLeft();
     else if (x > 0.65) goRight();
@@ -200,6 +262,10 @@ function wire() {
     const key = e.key;
     if (key === "ArrowLeft") goLeft();
     else if (key === "ArrowRight") goRight();
+    else if (key === "c" || key === "C" || (key === "Enter" && !e.target.closest("button, a, input"))) {
+      document.body.classList.toggle("ui-hidden");
+    } else if (key === " " && clip) clipPlay(); // on a clip, Space plays or pauses it
+    else if ((key === "m" || key === "M") && clip) clipSound();
     else if ((key === " " && !e.shiftKey) || key === "PageDown") {
       if (canScrollDown) stage.scrollBy({ top: stage.clientHeight * 0.9 }); else next();
     } else if ((key === " " && e.shiftKey) || key === "PageUp") {
@@ -278,7 +344,7 @@ function wire() {
 function showHint() {
   flash((incognito ? "Incognito: nothing is saved · " : "") +
     (rtl() ? "Reading right to left (manga)" : "Reading left to right") +
-    " · Click the sides to turn pages, the middle for the controls", HINT_MS);
+    " · Click the sides to turn pages, the middle (or C) for the controls", HINT_MS);
 }
 
 async function init() {

@@ -607,11 +607,20 @@ body.reader-page { background: #000; overflow: hidden; }
 .reader-stage.fit-width .spread { width: 100%; margin: 0 auto; }
 .reader-stage.fit-width .page { width: calc(100% / var(--count, 1)); height: auto; }
 .reader-stage.fit-original .page { max-width: none; max-height: none; }
+/* A playing clip can't be scrolled around like a page: at actual size it still stays on screen. */
+.reader-stage.fit-original video.page { max-width: 100vw; max-height: 100vh; }
 .reader-bar { position: fixed; left: 0; right: 0; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 8px 14px;
   background: #0d0f12e6; transition: opacity .25s; }
 .reader-top { top: 0; border-bottom: 1px solid #ffffff14; flex-wrap: wrap; }
-.reader-bottom { bottom: 0; border-top: 1px solid #ffffff14; }
-.reader-bottom.rtl { flex-direction: row-reverse; }
+.reader-bottom { bottom: 0; border-top: 1px solid #ffffff14; flex-direction: column; align-items: stretch; gap: 6px; }
+.reader-row { display: flex; align-items: center; gap: 10px; }
+.reader-row.rtl { flex-direction: row-reverse; }
+.reader-row[hidden] { display: none; }
+.reader-clip button { padding: 2px 10px; min-width: 38px; }
+.reader-clip input { flex: 1; accent-color: var(--accent); }
+.reader-clip input.reader-volume { flex: none; width: 110px; }
+.reader-volume.muted-volume { opacity: .45; }
+.reader-clip-time { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
 body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .reader-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .reader-where { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
@@ -623,7 +632,7 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .reader-bubble span { font-size: 11px; color: var(--muted); }
 /* Above the footer, so it's seen whether the controls are shown or not. */
 .reader-incognito { font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
-.reader-hint { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 15; pointer-events: none;
+.reader-hint { position: fixed; left: 50%; bottom: calc(var(--foot-h, 50px) + 14px); transform: translateX(-50%); z-index: 15; pointer-events: none;
   background: #000d; color: var(--text); border: 1px solid #ffffff26; border-radius: 18px; padding: 8px 16px;
   font-size: 14px; white-space: nowrap; transition: opacity .6s; }
 .reader-hint.fading { opacity: 0; }

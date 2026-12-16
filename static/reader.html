@@ -37,13 +37,24 @@
   <button id="fullscreen" type="button" title="Full screen (F)">⛶</button>
 </header>
 
-<footer id="bottom-bar" class="reader-bar reader-bottom">
-  <span id="first-label" class="muted small">1</span>
-  <div class="reader-slider-wrap">
-    <input id="slider" type="range" min="0" value="0" step="1" aria-label="Page">
-    <div id="bubble" class="reader-bubble" hidden><img id="bubble-img" alt=""><span id="bubble-n"></span></div>
+<footer class="reader-bar reader-bottom">
+  <!-- A clip's own controls (the browser's player is hidden, so clicks on it work like on a picture). -->
+  <div id="clip-bar" class="reader-row reader-clip" hidden>
+    <button id="clip-play" type="button" title="Play / pause (Space)">⏸</button>
+    <span id="clip-time" class="muted small reader-clip-time">0:00</span>
+    <input id="clip-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the clip">
+    <span id="clip-length" class="muted small reader-clip-time">0:00</span>
+    <button id="clip-mute" type="button" title="Sound on / off (M)">🔇</button>
+    <input id="clip-volume" class="reader-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume">
   </div>
-  <span id="last-label" class="muted small"></span>
+  <div id="bottom-bar" class="reader-row">
+    <span id="first-label" class="muted small">1</span>
+    <div class="reader-slider-wrap">
+      <input id="slider" type="range" min="0" value="0" step="1" aria-label="Page">
+      <div id="bubble" class="reader-bubble" hidden><img id="bubble-img" alt=""><span id="bubble-n"></span></div>
+    </div>
+    <span id="last-label" class="muted small"></span>
+  </div>
 </footer>
 
 <div id="hint" class="reader-hint" role="status" hidden></div>

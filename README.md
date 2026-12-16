@@ -290,8 +290,11 @@ The **Library** (`/library`) browses and reads your Stash galleries in the app, 
     wheel, swiping or clicking the left or right side of the screen; Home / End, F for full screen,
     Esc to go back. Turning past the first or last page says so; turning again within five
     seconds goes back to the gallery's page. The controls start hidden; clicking the middle of the
-    screen shows or hides them. The slider at the bottom jumps anywhere and previews the page
-    under the mouse.
+    screen (or C, or Enter) shows or hides them. The slider at the bottom jumps anywhere and
+    previews the page under the mouse.
+  - Clips play muted and on a loop, and clicks on them work as on a picture. Their controls are in
+    the footer with the rest: play/pause (Space), the position, sound on/off (M), which stays as
+    set for the next clip, and the volume, which is remembered between visits. At *Actual size* a clip still fits the screen.
   - **Read incognito** on a gallery's page opens the reader where you are without saving anything:
     not your place, the reading time, or reader choices. **Mark as read** counts a gallery as
     finished without reading it here.
