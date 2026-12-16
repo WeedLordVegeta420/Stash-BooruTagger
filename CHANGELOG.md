@@ -15,8 +15,9 @@ breaking changes; they'll be called out here.
   mode; it remembers where you are in each gallery and records each sitting (pages and time read)
   in the app's database. Defaults are under *Settings → Reader*, and the reader can keep its own
   choices per gallery. A gallery's page can also open it incognito (nothing saved) or mark it read,
-  and its page thumbnails can be resized. Reading a finished gallery again keeps your place (it stays
-  finished), and the times each gallery has been read are counted.
+  and the Library's covers and a gallery's page thumbnails can be resized. Reading a finished
+  gallery again keeps your place (it stays finished), and the times each gallery has been read are
+  counted.
 
 ### Changed
 
