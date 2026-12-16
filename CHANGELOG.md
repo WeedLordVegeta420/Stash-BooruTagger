@@ -37,6 +37,10 @@ breaking changes; they'll be called out here.
 - The review queue and the Missing tags page were slow with a large queue (20–30 seconds with a few
   hundred thousand queued images; now well under 2). The first start after upgrading indexes the
   queue's missing tags once, which takes a few seconds on a large queue.
+- The app could lose its connection to Stash after viewing video clips: each clip the browser gave up
+  on partway (turning the page, or seeking) left a connection to Stash open, and after 100 of them
+  every request to Stash waited until the app was restarted. Abandoned clips now close their
+  connection, and pictures are fetched whole.
 
 ## [0.4.0] - 2026-12-15
 

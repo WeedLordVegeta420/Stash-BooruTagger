@@ -10,6 +10,7 @@ from dataclasses import asdict
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
@@ -388,13 +389,22 @@ def image_file(image_id: str, request: Request, kind: str = "image"):
     img = stash().get_image(image_id)
     key = "thumbnail" if kind == "thumbnail" else "image"
     if key == "image":
-        # Stream the original (clips can be large) and pass Range through so video can seek.
+        # Pass Range through so video can seek.
         upstream = stash().open_stream(img["paths"]["image"], request.headers.get("range"))
+        ctype = upstream.headers.get("content-type", "application/octet-stream")
+        size = int(upstream.headers.get("content-length") or 0)
+        cache = {"Cache-Control": "private, max-age=3600"}
+        if ctype.startswith("image/") and upstream.status_code == 200 and size <= WHOLE_IMAGE_MAX:
+            # A picture: fetched whole, so the connection to Stash is free again at once.
+            try:
+                data = upstream.read()
+            finally:
+                upstream.close()
+            return Response(data, media_type=ctype, headers=cache)
+        # A clip (or a huge picture): streamed.
         headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges")
                    if k in upstream.headers}
-        headers["Cache-Control"] = "private, max-age=3600"
-        return StreamingResponse(_iter_and_close(upstream), status_code=upstream.status_code, headers=headers,
-                                 media_type=upstream.headers.get("content-type", "application/octet-stream"))
+        return _ClosingStream(upstream, status_code=upstream.status_code, headers={**headers, **cache}, media_type=ctype)
     with _thumb_lock:
         cached = _thumbs.get(image_id)
     if cached is not None:
@@ -416,11 +426,30 @@ def image_file(image_id: str, request: Request, kind: str = "image"):
     return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
 
 
-def _iter_and_close(upstream):
-    try:
-        yield from upstream.iter_bytes(256 * 1024)
-    finally:
-        upstream.close()
+WHOLE_IMAGE_MAX = 64 * 1024 * 1024  # pictures up to this size are fetched whole rather than streamed
+
+
+class _ClosingStream(StreamingResponse):
+    """Streams a response from Stash and closes it however the stream ends. When the browser gives
+    up on a clip partway (seeking, or turning the page), Starlette stops reading but never closes a
+    plain generator, so its connection to Stash stayed open; at 100 of those every request to
+    Stash waited, and the app looked cut off from Stash."""
+
+    def __init__(self, upstream, **kwargs):
+        super().__init__(self._chunks(upstream), **kwargs)
+        self._upstream = upstream
+
+    @staticmethod
+    async def _chunks(upstream):
+        chunks = upstream.iter_bytes(256 * 1024)
+        while (chunk := await run_in_threadpool(next, chunks, None)) is not None:
+            yield chunk
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await run_in_threadpool(self._upstream.close)
 
 
 class PredictRequest(BaseModel):
