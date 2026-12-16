@@ -279,8 +279,10 @@ The **Library** (`/library`) browses and reads your Stash galleries in the app, 
   in Stash.
 - **A studio's or performer's page**: its details, aliases and tags, **Continue** for the gallery
   of theirs you were reading last, its rating and favorite (saved in Stash), and its galleries in
-  the same grid as the Galleries tab. A studio's page also shows the characters most often in its
-  galleries.
+  the same grid as the Galleries tab. Above them, its **image tags**: the 20 tags on most of its
+  tagged images, with the share of those images each is on (counted over a random sample of 5,000
+  when there are more; the marker tag left out). A studio's page also shows the characters most
+  often in its galleries.
 - **A gallery's page**: its details, **Read** (or **Continue** where you stopped), its rating and
   *Organized* (saved in Stash), its pages, and **Tag these images**, which lists them on the Tagging page.
 - **The reader**: one page or two side by side, left to right (Western) or right to left (manga),

@@ -19,8 +19,8 @@ breaking changes; they'll be called out here.
   gallery again keeps your place (it stays finished), and the times each gallery has been read are
   counted. **Studios** and **Performers** tabs list them with their pictures (or their first
   gallery's cover), gallery counts and your reading of their galleries; each has its own page with
-  **Continue**, rating and favorite, its galleries and, for a studio, the characters most often in
-  them. A gallery's studio and performers link to those pages. A ♥ marks favorites: in Stash a
+  **Continue**, rating and favorite, the tags most used on its images, its galleries and, for a
+  studio, the characters most often in them. A gallery's studio and performers link to those pages. A ♥ marks favorites: in Stash a
   studio's or performer's own favorite, and a gallery's *Favorite* tag.
 
 ### Changed

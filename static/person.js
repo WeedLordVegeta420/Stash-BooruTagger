@@ -78,6 +78,24 @@
     }
     render();
     $("ent-favorite").onchange = () => edit({ favorite: $("ent-favorite").checked });
+    loadTags();
+  }
+
+  // The tags on most of its tagged images (loaded after the rest: a big studio's take a moment).
+  async function loadTags() {
+    let d;
+    try {
+      d = await api(`/api/library/${kind}/${id}/tags`);
+    } catch { return; }
+    if (!d.tags.length) return;
+    const pct = (s) => (s >= 0.995 ? "100%" : s >= 0.01 ? `${Math.round(s * 100)}%` : "< 1%");
+    $("tags-note").textContent = d.counted < d.tagged
+      ? `most used · a sample of ${fmt(d.counted)} of ${fmt(d.tagged)} tagged images (of ${fmt(d.images)})`
+      : `most used · ${fmt(d.tagged)} tagged ${d.tagged === 1 ? "image" : "images"}${d.tagged < d.images ? ` of ${fmt(d.images)}` : ""}`;
+    $("top-tags").replaceChildren(...d.tags.map((t) => el("span", { class: "person-tag",
+      title: `On ${fmt(t.count)} of ${fmt(d.counted)} ${d.counted < d.tagged ? "sampled " : ""}tagged images` },
+      t.name, el("span", { class: "muted small" }, pct(t.share)))));
+    $("tags-section").hidden = false;
   }
 
   init().catch((e) => toast(e.message, true));

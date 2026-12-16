@@ -209,6 +209,11 @@ def _person_or_404(kind: str, entity_id: str) -> dict:
     return e
 
 
+@app.get("/api/library/{kind}/{entity_id}/tags")
+def library_person_tags(kind: str, entity_id: str):
+    return people.top_tags(stash(), _kind(kind), entity_id)
+
+
 @app.get("/api/library/{kind}/{entity_id}")
 def library_person(kind: str, entity_id: str):
     return _person_or_404(kind, entity_id)
