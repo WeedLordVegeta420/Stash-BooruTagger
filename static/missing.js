@@ -104,6 +104,7 @@ function renderPager() {
 
 // ---------------------------------------------------------------- rendering
 function render() {
+  preview.hide(); // the thumbnail under the mouse is about to be replaced
   const rows = state.items;
   const m = state.meta;
   $("summary").textContent = `${fmt(m.waiting)} images waiting · ${fmt(m.missing)} still missing, ${fmt(m.handled)} handled`;
@@ -179,12 +180,65 @@ function row(it, peak) {
     el("td", { class: "num" }, el("div", { class: "mcount" }, fmt(it.images)),
       el("div", { class: "bl-bar" }, el("span", { style: `width:${(it.images / peak) * 100}%` }))),
     el("td", {}, el("div", { class: "samples" }, it.sample_ids.map((id) =>
-      el("a", { href: open(id), title: `Image ${id}: open in the review queue` },
+      el("a", { href: open(id), target: "_blank", rel: "noopener", title: `Image ${id}: open in the review queue (new tab)`,
+        onpointerenter: (e) => { if (e.pointerType === "mouse") preview.show(e.currentTarget, id); },
+        onpointerleave: () => preview.hide() },
         el("img", { src: `/api/image/${id}/file?kind=thumbnail`, loading: "lazy", alt: "" }))))),
     el("td", {}, statusCell(it)),
     el("td", {}, state.aliasing === k ? aliasForm(it) : el("div", { class: "row" }, actions)));
   return tr;
 }
+
+// ---------------------------------------------------------------- example previews
+// Hovering an example shows it larger, after a short pause (so moving across to the buttons doesn't
+// flash previews). The full file is loaded; if it isn't an image (a clip), it plays muted instead.
+const preview = (() => {
+  const box = el("div", { class: "sample-preview", hidden: true });
+  document.body.append(box);
+  let timer = null, shown = null;
+  const SIZE = 420, GAP = 12;
+
+  function place(anchor) {
+    const r = anchor.getBoundingClientRect();
+    const w = Math.min(SIZE, window.innerWidth - 2 * GAP), h = Math.min(SIZE, window.innerHeight - 2 * GAP);
+    // Beside the thumbnail (left of it, as the examples sit right of the middle), else right of it.
+    let left = r.left - GAP - w;
+    if (left < GAP) left = Math.min(r.right + GAP, window.innerWidth - GAP - w);
+    const top = Math.max(GAP, Math.min(r.top + r.height / 2 - h / 2, window.innerHeight - GAP - h));
+    Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+  }
+
+  function show(anchor, id) {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!anchor.isConnected) return; // the list was redrawn meanwhile
+      shown = id;
+      const src = `/api/image/${id}/file`;
+      const img = el("img", { src, alt: "" });
+      img.onerror = () => { // a clip: play it instead
+        if (shown !== id) return;
+        const video = el("video", { src, loop: true, playsinline: true });
+        video.muted = true; // the property, so the browser lets it play by itself
+        img.replaceWith(video);
+        video.play().catch(() => {});
+      };
+      box.replaceChildren(el("div", { class: "spinner" }), img);
+      img.onload = () => box.querySelector(".spinner")?.remove();
+      place(anchor);
+      box.hidden = false;
+    }, 250);
+  }
+
+  function hide() {
+    clearTimeout(timer);
+    shown = null;
+    box.hidden = true;
+    box.replaceChildren(); // stops a playing clip
+  }
+
+  window.addEventListener("scroll", hide, true);
+  return { show, hide };
+})();
 
 // ---------------------------------------------------------------- actions
 async function run(items, fn, working) {
