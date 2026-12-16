@@ -7,6 +7,11 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Changed
+
+- Missing tags: example images open in the review queue in a new tab, and pausing the mouse on one
+  shows a larger preview (clips play muted).
+
 ## [0.3.0] - 2026-12-15
 
 ### Added
