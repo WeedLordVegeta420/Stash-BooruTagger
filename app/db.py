@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS reading_progress (
     page       INTEGER NOT NULL DEFAULT 0,  -- first page shown (0-based)
     pages      INTEGER NOT NULL DEFAULT 0,
     finished   INTEGER NOT NULL DEFAULT 0,  -- the last page was reached at some point
+    reads      INTEGER NOT NULL DEFAULT 0,  -- times finished (reaching the end, or Mark as read)
+    in_progress INTEGER NOT NULL DEFAULT 0, -- a read under way (a reread, once finished): not yet at the end
     first_read REAL,
     last_read  REAL,                     -- NULL: unread (a row may hold only reader choices)
     prefs      TEXT                      -- JSON: this gallery's own reader choices, else the Settings ones
@@ -224,12 +226,17 @@ def _migrate(c: sqlite3.Connection) -> None:
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
                  "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT"},
         "job_items": {"plan": "TEXT", "reviewed": "REAL"},
+        "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0"},
     }
+    added = set()
     for table, cols in wanted.items():
         have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
         for name, decl in cols.items():
             if name not in have:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+                added.add(f"{table}.{name}")
+    if "reading_progress.reads" in added:  # galleries finished before reads were counted: once
+        c.execute("UPDATE reading_progress SET reads = 1 WHERE finished = 1")
     # Created after the columns exist (the review queue looks items up by image).
     c.execute("CREATE INDEX IF NOT EXISTS job_items_image ON job_items(image_id)")
     # Finds the review queue (status 'queued', reviewed NULL) without reading any item's plan, which

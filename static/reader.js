@@ -120,13 +120,16 @@ function flash(text, ms) {
 }
 
 // ---------------------------------------------------------------- saving
+// Incognito (?incognito=1): nothing is saved, neither the place, the reading time nor the
+// reader choices (those still apply while reading).
+const incognito = new URLSearchParams(location.search).get("incognito") === "1";
 function body() {
   const v = views[cur];
   return { session, page: v[0], pages: pages.length, shown: v.length, finished: cur === views.length - 1 };
 }
 function save(final = false) {
   clearTimeout(saveTimer);
-  if (!views.length) return;
+  if (!views.length || incognito) return;
   fetch(`/api/reading/${galleryId}/position`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body()), keepalive: final }).catch(() => {});
 }
@@ -142,7 +145,7 @@ async function setChoice(key, value) {
   for (const k of Object.keys(own)) if (own[k] === defaults[k]) delete own[k]; // same as Settings: not its own
   applyChoices(page);
   try {
-    await api(`/api/reading/${galleryId}/prefs`, { method: "POST", body: { prefs: Object.keys(own).length ? own : null } });
+    if (!incognito) await api(`/api/reading/${galleryId}/prefs`, { method: "POST", body: { prefs: Object.keys(own).length ? own : null } });
   } catch (e) { toast(e.message, true); }
 }
 
@@ -172,7 +175,7 @@ function wire() {
     const page = views[cur][0];
     own = {};
     applyChoices(page);
-    await api(`/api/reading/${galleryId}/prefs`, { method: "POST", body: { prefs: null } }).catch((e) => toast(e.message, true));
+    if (!incognito) await api(`/api/reading/${galleryId}/prefs`, { method: "POST", body: { prefs: null } }).catch((e) => toast(e.message, true));
   };
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $("fullscreen").onclick = toggleFull;
@@ -273,7 +276,8 @@ function wire() {
 
 // On opening: which way this gallery reads, and how to show or hide the controls.
 function showHint() {
-  flash((rtl() ? "Reading right to left (manga)" : "Reading left to right") +
+  flash((incognito ? "Incognito: nothing is saved · " : "") +
+    (rtl() ? "Reading right to left (manga)" : "Reading left to right") +
     " · Click the sides to turn pages, the middle for the controls", HINT_MS);
 }
 
@@ -286,12 +290,13 @@ async function init() {
   $("name").textContent = g.name;
   $("name").title = g.full;
   $("back").href = `/library/gallery/${galleryId}`;
+  $("incognito").hidden = !incognito;
   if (!pages.length) throw new Error("This gallery has no pages.");
   $("slider").max = pages.length - 1;
   $("last-label").textContent = fmt(pages.length);
   wire();
   const asked = parseInt(new URLSearchParams(location.search).get("page"), 10);
-  const start = Number.isFinite(asked) ? asked - 1 : g.progress && !g.progress.finished ? g.position : 0;
+  const start = Number.isFinite(asked) ? asked - 1 : inProgress(g.progress) ? g.position : 0;
   applyChoices(Math.min(Math.max(start, 0), pages.length - 1));
   scheduleSave();
   showHint();

@@ -3,6 +3,7 @@
 
 const galleryId = decodeURIComponent(location.pathname.split("/").pop());
 const SHOW_STEP = 120; // page thumbnails shown at a time (some galleries have thousands)
+const ZOOM_KEY = "gallery-thumb-size";  // the thumbnails' width (px), the same for every gallery
 let g, settings, shown = 0;
 
 const libLink = (param, item) => `/library?${new URLSearchParams({ [param]: item.id, [`${param}_name`]: item.name })}`;
@@ -32,12 +33,15 @@ function render() {
   $("details").textContent = g.details || "";
 
   const p = g.progress;
-  const resume = p && !p.finished && g.position > 0;
+  const resume = inProgress(p) && g.position > 0;
   $("read").textContent = resume ? `Continue · page ${fmt(g.position + 1)} of ${fmt(g.pages)}` : p?.finished ? "Read again" : "Read";
   $("read").href = readUrl(resume ? g.position : 0);
   $("cover-link").href = $("read").href;
   $("restart").hidden = !resume;
   $("restart").href = readUrl(0);
+  // Incognito: the reader opens where you are but saves nothing (no place, no reading time).
+  $("incognito").href = `${readUrl(resume ? g.position : 0)}&incognito=1`;
+  $("mark-read").hidden = !!p?.finished && !p.rereading;
   $("unread").hidden = !p;
 
   $("rating").replaceChildren(el("option", { value: "" }, "None"),
@@ -58,7 +62,7 @@ function renderPages(more = false) {
   const next = list.slice(shown, shown + SHOW_STEP);
   $("pages").append(...next.map((pg, i) => {
     const n = shown + i;
-    return el("a", { class: "gal-page" + (g.progress && !g.progress.finished && n === g.position ? " current" : ""),
+    return el("a", { class: "gal-page" + (inProgress(g.progress) && n === g.position ? " current" : ""),
                      href: readUrl(n), title: `Page ${n + 1}` + (pg.clip ? " (clip)" : "") },
       el("img", { src: imageUrl(pg.id, "thumbnail"), alt: "", loading: "lazy" }),
       el("span", { class: "gal-page-n" }, pg.clip ? `▶ ${n + 1}` : String(n + 1)));
@@ -93,12 +97,29 @@ async function init() {
   $("more").onclick = () => renderPages(true);
   $("rating").onchange = () => edit($("rating").value ? { rating100: parseInt($("rating").value, 10) } : { clear_rating: true });
   $("organized").onchange = () => edit({ organized: $("organized").checked });
-  $("unread").onclick = async () => {
-    await api(`/api/reading/${galleryId}/unread`, { method: "POST" });
-    g = await api(`/api/library/gallery/${galleryId}`);
-    render();
-    renderPages();
+  const mark = (what) => async () => {
+    try {
+      await api(`/api/reading/${galleryId}/${what}`, { method: "POST" });
+      g = await api(`/api/library/gallery/${galleryId}`);
+      render();
+      renderPages();
+    } catch (e) { toast(e.message, true); }
   };
+  $("mark-read").onclick = mark("read");
+  $("unread").onclick = mark("unread");
+
+  // Thumbnail size: the slider, or − and + a step at a time; remembered for every gallery.
+  const zoom = $("zoom");
+  const setZoom = (px) => {
+    px = Math.min(+zoom.max, Math.max(+zoom.min, Math.round(px / 10) * 10));
+    zoom.value = px;
+    $("pages").style.setProperty("--thumb", `${px}px`);
+    localStorage.setItem(ZOOM_KEY, px);
+  };
+  setZoom(parseInt(localStorage.getItem(ZOOM_KEY), 10) || 110);
+  zoom.oninput = () => setZoom(+zoom.value);
+  $("zoom-out").onclick = () => setZoom(+zoom.value - 30);
+  $("zoom-in").onclick = () => setZoom(+zoom.value + 30);
 }
 
 init().catch((e) => { $("error").textContent = e.message; $("error").hidden = false; });

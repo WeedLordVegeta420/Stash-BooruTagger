@@ -51,12 +51,16 @@ function ratingChoices(system) {
   return [...Array(10)].map((_, i) => [(i + 1) * 10, `${i + 1}.0`]);
 }
 
-// "page 14 of 26" / "Finished", for a gallery's reading progress.
+// "Page 14 of 26" / "Finished · Read 2 Times" / "Finished · Rereading (Page 5 of 26)".
 function progressText(p) {
   if (!p) return "";
-  if (p.finished) return "Finished";
-  return `Page ${fmt(p.page + 1)} of ${fmt(p.pages)}`;
+  const at = `Page ${fmt(p.page + 1)} of ${fmt(p.pages)}`;
+  if (!p.finished) return at;
+  return ["Finished", p.reads > 1 ? `Read ${fmt(p.reads)} Times` : "", p.rereading ? `Rereading (${at})` : ""]
+    .filter(Boolean).join(" · ");
 }
+// Where reading goes on from: a first read under way, or a reread of a finished gallery.
+const inProgress = (p) => !!p && (!p.finished || p.rereading);
 
 // A box to pick one studio, performer or tag by typing (searching Stash), shown as a removable chip
 // once picked. onChange(value) with {id, name} or null.

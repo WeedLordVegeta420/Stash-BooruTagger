@@ -157,6 +157,12 @@ def reading_prefs(gallery_id: str, body: ReaderPrefs):
     return {"prefs": library.set_prefs(stash(), gallery_id, body.prefs), "defaults": library.reader_defaults()}
 
 
+@app.post("/api/reading/{gallery_id}/read")
+def reading_read(gallery_id: str):
+    library.mark_read(stash(), gallery_id)
+    return {"ok": True}
+
+
 @app.post("/api/reading/{gallery_id}/unread")
 def reading_unread(gallery_id: str):
     library.mark_unread(gallery_id)

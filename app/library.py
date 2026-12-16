@@ -82,9 +82,11 @@ def progress(gallery_ids: list[str]) -> dict[str, dict]:
         return {}
     marks = ",".join("?" * len(gallery_ids))
     rows = db.conn().execute(
-        f"SELECT gallery_id, page, pages, finished, last_read FROM reading_progress WHERE gallery_id IN ({marks})",
-        gallery_ids).fetchall()
+        f"""SELECT gallery_id, page, pages, finished, reads, in_progress, last_read FROM reading_progress
+            WHERE gallery_id IN ({marks})""", gallery_ids).fetchall()
+    # rereading: finished before and partway through it again (it stays finished meanwhile).
     return {r["gallery_id"]: {"page": r["page"], "pages": r["pages"], "finished": bool(r["finished"]),
+                              "rereading": bool(r["finished"] and r["in_progress"]), "reads": r["reads"],
                               "last_read": r["last_read"]}
             for r in rows if r["last_read"] is not None or r["finished"]}
 
@@ -288,13 +290,20 @@ def set_prefs(client: StashClient, gallery_id: str, prefs: dict | None) -> dict:
 def save_position(client: StashClient, gallery_id: str, session: str, page: int, pages: int, shown: int,
                   finished: bool, now: float | None = None) -> None:
     """Where the reader is, and the sitting it belongs to: time between saves counts as reading
-    unless it's a long gap (away from the screen); pages count when the page changes."""
+    unless it's a long gap (away from the screen); pages count when the page changes.
+    Reaching the end counts a read once per read (a first read, or a reread under way); a gallery
+    stays finished while it's read again."""
     now = now or time.time()
     page = max(0, min(page, max(pages - 1, 0)))
     c = db.conn()
     _ensure_row(client, gallery_id, pages)
-    c.execute("""UPDATE reading_progress SET page = ?, pages = ?, last_read = ?, first_read = COALESCE(first_read, ?),
-                 finished = MAX(finished, ?) WHERE gallery_id = ?""", (page, pages, now, now, int(finished), gallery_id))
+    # (Every SET expression sees the row as it was before this update.)
+    c.execute("""UPDATE reading_progress SET page = :page, pages = :pages, last_read = :now,
+                 first_read = COALESCE(first_read, :now),
+                 reads = reads + (:fin AND (finished = 0 OR in_progress = 1)),
+                 finished = MAX(finished, :fin), in_progress = 1 - :fin
+                 WHERE gallery_id = :id""",
+              {"page": page, "pages": pages, "now": now, "fin": int(finished), "id": gallery_id})
     s = c.execute("SELECT * FROM reading_sessions WHERE id = ?", (session,)).fetchone()
     if s is None:
         c.execute("""INSERT INTO reading_sessions (id, gallery_id, started, ended, first_page, last_page, turns,
@@ -310,7 +319,21 @@ def save_position(client: StashClient, gallery_id: str, session: str, page: int,
               (now, page, int(moved), shown if moved else 0, gap if 0 <= gap <= IDLE_SECONDS else 0, session))
 
 
+def mark_read(client: StashClient, gallery_id: str, now: float | None = None) -> None:
+    """Finished without reading it here (no sitting is recorded); its place is kept. Counts a read
+    unless it was finished already (and not being read again)."""
+    now = now or time.time()
+    g = get_gallery(client, gallery_id) or {}
+    _ensure_row(client, gallery_id, g.get("image_count") or 0)
+    db.conn().execute("""UPDATE reading_progress SET finished = 1, in_progress = 0,
+                         reads = reads + (finished = 0 OR in_progress = 1),
+                         last_read = ?, first_read = COALESCE(first_read, ?),
+                         pages = CASE WHEN pages = 0 THEN ? ELSE pages END WHERE gallery_id = ?""",
+                      (now, now, g.get("image_count") or 0, gallery_id))
+
+
 def mark_unread(gallery_id: str) -> None:
-    """Forget where you are (the reading history and this gallery's reader choices stay)."""
-    db.conn().execute("""UPDATE reading_progress SET page = 0, finished = 0, first_read = NULL, last_read = NULL
+    """Forget where you are and that it was read (the sittings and this gallery's reader choices stay)."""
+    db.conn().execute("""UPDATE reading_progress SET page = 0, finished = 0, reads = 0, in_progress = 0,
+                         first_read = NULL, last_read = NULL
                          WHERE gallery_id = ?""", (gallery_id,))

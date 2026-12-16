@@ -110,3 +110,59 @@ def test_reader_api_and_settings(stash):
     assert api.post("/api/reading/1/position", json={"session": "", "page": 0, "pages": 1}).status_code == 400
     for path in ("/library", "/library/gallery/5", "/read/5"):
         assert api.get(path).status_code == 200, path
+
+
+def test_mark_read_finishes_without_a_sitting_and_keeps_the_place(stash):
+    client = Galleries([gallery("1", "a.zip", 12), gallery("2", "b.zip", 7)])
+    library.save_position(client, "1", "s", 4, 12, 1, False, now=100)
+    library.mark_read(client, "1", now=200)
+    library.mark_read(client, "2", now=300)  # never opened
+    marks = library.progress(["1", "2"])
+    assert marks["1"] == {"page": 4, "pages": 12, "finished": True, "rereading": False, "reads": 1, "last_read": 200}
+    assert marks["2"] == {"page": 0, "pages": 7, "finished": True, "rereading": False, "reads": 1, "last_read": 300}
+    library.mark_read(client, "2", now=400)  # already finished: not another read
+    assert library.progress(["2"])["2"]["reads"] == 1
+    assert db.conn().execute("SELECT COUNT(*) FROM reading_sessions").fetchone()[0] == 1
+
+
+def test_rereading_a_finished_gallery_keeps_its_place_and_counts_each_read_once(stash):
+    client = Galleries([gallery("1", "a.zip", 10)])
+    p = lambda: library.progress(["1"])["1"]
+    library.save_position(client, "1", "s1", 4, 10, 1, False, now=100)
+    library.save_position(client, "1", "s1", 9, 10, 1, True, now=200)
+    library.save_position(client, "1", "s1", 9, 10, 1, True, now=260)   # still on the last page
+    assert (p()["finished"], p()["rereading"], p()["reads"]) == (True, False, 1)
+    library.save_position(client, "1", "s2", 5, 10, 1, False, now=300)  # reading it again
+    assert (p()["finished"], p()["rereading"], p()["reads"], p()["page"]) == (True, True, 1, 5)
+    assert library.gallery(client, "1")["position"] == 5
+    library.save_position(client, "1", "s2", 9, 10, 1, True, now=400)   # finished again
+    assert (p()["rereading"], p()["reads"]) == (False, 2)
+    library.save_position(client, "1", "s3", 2, 10, 1, False, now=500)  # a third time, then Mark as read
+    library.mark_read(client, "1", now=600)
+    assert (p()["rereading"], p()["reads"]) == (False, 3)
+    ids = lambda status: [g["id"] for g in library.galleries(client, {"status": status, "sort": "added"})["items"]]
+    library.save_position(client, "1", "s4", 2, 10, 1, False, now=700)
+    assert ids("finished") == ["1"] and ids("reading") == []           # a reread stays under Finished
+    library.mark_unread("1")
+    assert library.progress(["1"]) == {}
+    library.save_position(client, "1", "s5", 9, 10, 1, True, now=800)
+    assert p()["reads"] == 1
+
+
+def test_upgrading_counts_galleries_already_finished_as_read_once(monkeypatch, tmp_path):
+    import sqlite3
+    old = tmp_path / "old.db"
+    c = sqlite3.connect(old)
+    c.executescript("""CREATE TABLE reading_progress (gallery_id TEXT PRIMARY KEY, path TEXT, checksum TEXT,
+        page INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
+        first_read REAL, last_read REAL, prefs TEXT);
+        INSERT INTO reading_progress (gallery_id, page, pages, finished, last_read) VALUES ('1', 9, 10, 1, 5), ('2', 3, 10, 0, 6);""")
+    c.commit()
+    c.close()
+    if getattr(db._local, "conn", None) is not None:
+        db._local.conn.close()
+        db._local.conn = None
+    monkeypatch.setattr(db, "DB_PATH", old)
+    monkeypatch.setattr(db, "_initialised", False)
+    marks = library.progress(["1", "2"])
+    assert (marks["1"]["reads"], marks["1"]["rereading"], marks["2"]["reads"]) == (1, False, 0)

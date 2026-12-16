@@ -279,6 +279,13 @@ The **Library** (`/library`) browses and reads your Stash galleries in the app.
     seconds goes back to the gallery's page. The controls start hidden; clicking the middle of the
     screen shows or hides them. The slider at the bottom jumps anywhere and previews the page
     under the mouse.
+  - **Read incognito** on a gallery's page opens the reader where you are without saving anything:
+    not your place, the reading time, or reader choices. **Mark as read** counts a gallery as
+    finished without reading it here.
+  - A finished gallery stays finished when you read it again: its page offers **Continue** from
+    where the reread got to, and the Library shows its progress. Each time you reach the end
+    counts as another read (shown as "Read 2 Times" and "✓ Finished ×2"). **Mark unread** clears
+    the place and the count.
   - The defaults are under *Settings → Reader*. Changing them in the reader keeps them for that
     gallery only; **Use my defaults** forgets that gallery's own choices.
 

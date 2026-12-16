@@ -28,7 +28,9 @@
       <div class="row gal-actions">
         <a id="read" class="button primary gal-read">Read</a>
         <a id="restart" class="button" hidden>Start over</a>
-        <button id="unread" type="button" hidden title="Forget where you are (your reading history stays)">Mark unread</button>
+        <a id="incognito" class="button" title="Opens where you are, without saving your place or reading time">🕶 Read incognito</a>
+        <button id="mark-read" type="button" hidden title="Count it as finished without reading it here">Mark as read</button>
+        <button id="unread" type="button" hidden title="Forget where you are and that you've read it (your reading history stays)">Mark unread</button>
       </div>
       <div class="row gal-edit">
         <label class="inline">Rating <select id="rating"></select></label>
@@ -41,7 +43,15 @@
   </section>
 
   <section id="pages-section" hidden>
-    <h3 class="gal-h">Pages <span id="page-count" class="muted small"></span></h3>
+    <div class="gal-pages-head">
+      <h3 class="gal-h">Pages <span id="page-count" class="muted small"></span></h3>
+      <div class="spacer"></div>
+      <div class="gal-zoom" title="Thumbnail size">
+        <button id="zoom-out" type="button" title="Smaller">−</button>
+        <input id="zoom" type="range" min="70" max="360" step="10" aria-label="Thumbnail size">
+        <button id="zoom-in" type="button" title="Larger">+</button>
+      </div>
+    </div>
     <div id="pages" class="gal-pages"></div>
     <button id="more" type="button" class="gal-more" hidden></button>
   </section>
