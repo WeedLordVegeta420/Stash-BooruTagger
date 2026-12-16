@@ -290,6 +290,11 @@ The **Library** browses and reads your Stash galleries in the app, with tabs for
   `(C84) [Circle (Artist)] Title (Series) [English].zip` the name is *Title*, with the circle and the
   series as labels. **✕ Clear** (shown while any filter is set, here and on the Studios and
   Performers tabs) clears the search and filters, keeping the order and page size.
+  **☑ Select** (beside the pager; also on a studio's or performer's galleries) turns clicks on
+  covers into picking them (Shift-click picks a run, **All on page** the whole page); picks stay
+  while paging and go when the filters change. **✓ Mark read** or **Mark unread** then marks them all
+  at once (unread asks first, as it forgets their place and read counts). **Done** or Esc stops
+  selecting.
 - **Studios** and **Performers**: each with its picture or, without one, the cover of its first
   gallery (marked 🖼). Shows the number of galleries and images, and your reading of them ("Read 5
   of 120 · 2 In Progress"). Search by name, filter by favorites, rating and reading, and order by

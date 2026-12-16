@@ -706,3 +706,15 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .settings-sub.off { opacity: .45; }
 .settings-section input.days-input { width: 70px; margin-left: 8px; }
 .lib-clear { white-space: nowrap; padding: 4px 10px; font-size: 13px; }
+/* Selecting galleries (☑ Select): a pager row with the selection bar on its right. */
+.lib-pager-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.lib-bulk { display: flex; justify-content: flex-end; }
+.lib-bulk-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.lib-bulk button, .lib-bulk-bar button { padding: 3px 10px; font-size: 13px; }
+.lib-grid.selecting .lib-fav { display: none; }
+.lib-grid.selecting .lib-card { cursor: pointer; }
+.lib-grid.selecting .lib-cover::after { content: ""; position: absolute; top: 6px; right: 6px; width: 20px; height: 20px;
+  border-radius: 50%; border: 2px solid #fffc; background: #0008; }
+.lib-grid.selecting .lib-card.selected .lib-cover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.lib-grid.selecting .lib-card.selected .lib-cover::after { content: "✓"; background: var(--accent); border-color: var(--accent);
+  color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }

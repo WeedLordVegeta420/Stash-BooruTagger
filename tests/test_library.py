@@ -195,3 +195,22 @@ def test_favorite_galleries_use_the_favorite_tag(stash, monkeypatch):
 def test_the_favorites_filter_without_a_favorite_tag_lists_nothing(stash, monkeypatch):
     monkeypatch.setattr(library, "_favorite", [0.0, None])
     assert library.galleries(Galleries([gallery("1", "a.zip", 3)]), {"favorites": True})["count"] == 0
+
+
+def test_marking_many_galleries_read_or_unread_at_once(stash, monkeypatch):
+    client = Galleries([gallery("1", "a.zip", 12), gallery("2", "b.zip", 7), gallery("3", "c.zip", 5)])
+    asked = []
+    real = client.gql
+    monkeypatch.setattr(client, "gql", lambda q, v=None: (asked.append(q), real(q, v))[1])
+    library.save_position(client, "1", "s", 4, 12, 1, False, now=100)
+    library.mark_read(client, "3", now=150)
+    asked.clear()
+    assert library.mark_many(client, ["1", "2", "3", "2", "gone"], True, now=200) == 3
+    assert len(asked) == 1                                   # one look-up for all of them
+    marks = library.progress(["1", "2", "3"])
+    assert [(marks[i]["finished"], marks[i]["reads"], marks[i]["page"]) for i in "123"] == [(True, 1, 4), (True, 1, 0), (True, 1, 0)]
+    assert marks["2"]["pages"] == 7
+    assert library.mark_many(client, ["1", "3"], False) == 2
+    assert library.progress(["1", "2", "3"]).keys() == {"2"}
+    api = TestClient(app)
+    assert api.post("/api/reading/bulk", json={"ids": ["x"] * (library.BULK_MAX + 1), "read": True}).status_code == 400

@@ -205,6 +205,19 @@ def reading_shelf(gallery_id: str, body: ShelfEdit):
     return {"ok": True}
 
 
+class BulkMark(BaseModel):
+    ids: list[str]
+    read: bool
+
+
+@app.post("/api/reading/bulk")
+def reading_bulk(body: BulkMark):
+    """Mark the selected galleries read or unread (the Galleries tab's selection)."""
+    if len(body.ids) > library.BULK_MAX:
+        raise HTTPException(400, f"At most {library.BULK_MAX} galleries at a time")
+    return {"marked": library.mark_many(stash(), body.ids, body.read)}
+
+
 @app.post("/api/reading/{gallery_id}/read")
 def reading_read(gallery_id: str):
     library.mark_read(stash(), gallery_id)

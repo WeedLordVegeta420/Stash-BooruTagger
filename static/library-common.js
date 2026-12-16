@@ -146,8 +146,9 @@ function libraryTabs(active) {
   }
 }
 
-// The same pager above and below a grid. go(n) is asked for page n; render(data) with
-// {page, pages, count, per_page}.
+// The same pager above and below a grid. The top one always shows (greyed out on a single page),
+// keeping the row above the grid the same; the bottom one only when there's more than one page.
+// go(n) is asked for page n; render(data) with {page, pages, count, per_page}.
 function pagerPair(boxes, go) {
   let data = { page: 1, pages: 1, count: 0, per_page: 1 };
   const want = (n) => {
@@ -177,8 +178,9 @@ function pagerPair(boxes, go) {
         p.total.textContent = `/ ${fmt(pages)}`;
         p.first.disabled = p.prev.disabled = page <= 1;
         p.last.disabled = p.next.disabled = page >= pages;
-        p.range.textContent = `${fmt(from)}–${fmt(Math.min(count, page * per))} of ${fmt(count)}`;
-        p.box.hidden = pages <= 1;
+        p.range.textContent = count ? `${fmt(from)}–${fmt(Math.min(count, page * per))} of ${fmt(count)}` : "0 of 0";
+        p.input.disabled = pages <= 1;
+        p.box.hidden = pages <= 1 && p !== all[0];
       }
     },
   };

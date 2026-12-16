@@ -82,15 +82,83 @@ async function load({ push = false } = {}) {
   return data;
 }
 
-function restart() { state.page = 1; load(); }
+function restart() {
+  state.page = 1;
+  selection.ids.clear(); // (new filters: the picks were from another list)
+  showSelection();
+  load();
+}
 
 // ---------------------------------------------------------------- rendering
-const card = (g) => galleryCard(g, { ratingSystem: state.settings?.rating_system });
+function card(g) {
+  const c = galleryCard(g, { ratingSystem: state.settings?.rating_system });
+  c.dataset.id = g.id;
+  c.classList.toggle("selected", selection.ids.has(g.id));
+  return c;
+}
+
+// ---------------------------------------------------------------- selecting
+// ☑ Select turns clicks on covers into picking them (Shift-click picks a run); the bar then marks
+// the picked galleries read or unread together. Picks stay while paging, and go when the filters
+// change (so nothing out of sight is marked by surprise).
+const selection = { on: false, ids: new Set(), last: null };
+
+function showSelection() {
+  const n = selection.ids.size;
+  $("grid").classList.toggle("selecting", selection.on);
+  $("select-toggle").hidden = selection.on;
+  $("bulk-bar").hidden = !selection.on;
+  const here = new Set((state.data?.items || []).map((g) => g.id));
+  const away = [...selection.ids].filter((i) => !here.has(i)).length;
+  $("bulk-count").textContent = `${fmt(n)} selected` + (away ? ` (${fmt(away)} on other pages)` : "");
+  $("bulk-read").disabled = $("bulk-unread").disabled = $("bulk-none").disabled = !n;
+  for (const c of $("grid").querySelectorAll(".lib-card")) c.classList.toggle("selected", selection.ids.has(c.dataset.id));
+}
+
+function selecting(on) {
+  selection.on = on;
+  if (!on) { selection.ids.clear(); selection.last = null; }
+  showSelection();
+}
+
+function pick(e) {
+  if (!selection.on) return;
+  const c = e.target.closest(".lib-card");
+  if (!c) return;
+  e.preventDefault();
+  e.stopPropagation(); // (not the card's link, nor its ♡)
+  const order = (state.data?.items || []).map((g) => g.id);
+  const id = c.dataset.id;
+  if (e.shiftKey && selection.last != null && order.includes(selection.last)) {
+    const [a, b] = [order.indexOf(selection.last), order.indexOf(id)].sort((x, y) => x - y);
+    const on = !selection.ids.has(id);
+    for (const i of order.slice(a, b + 1)) on ? selection.ids.add(i) : selection.ids.delete(i);
+  } else {
+    selection.ids.has(id) ? selection.ids.delete(id) : selection.ids.add(id);
+  }
+  selection.last = id;
+  showSelection();
+}
+
+async function markSelected(read) {
+  const ids = [...selection.ids];
+  const n = `${fmt(ids.length)} ${ids.length === 1 ? "gallery" : "galleries"}`;
+  if (!read && !confirm(`Mark ${n} unread?\n\nTheir place, read counts and finish dates are forgotten (their reading time stays in the statistics).`)) return;
+  for (const b of ["bulk-read", "bulk-unread"]) $(b).disabled = true;
+  try {
+    const r = await api("/api/reading/bulk", { method: "POST", body: { ids, read } });
+    toast(`Marked ${fmt(r.marked)} ${r.marked === 1 ? "gallery" : "galleries"} ${read ? "read" : "unread"}`);
+    selection.ids.clear();
+    await load();
+  } catch (e) { toast(e.message, true); }
+  showSelection();
+}
 
 function render() {
   const d = state.data;
   $("grid").classList.remove("loading");
   $("grid").replaceChildren(...d.items.map(card));
+  showSelection();
   $("summary").textContent = `${fmt(d.count)} ${d.count === 1 ? "gallery" : "galleries"}`;
   $("empty").hidden = d.items.length > 0;
   $("empty").textContent = "No gallery matches these filters.";
@@ -139,8 +207,20 @@ async function init() {
     $("favorites").checked = false;
     for (const k of Object.keys(pickers)) { state[k] = null; pickers[k].set(null); }
     state.page = 1;
+    selection.ids.clear();
+    showSelection();
     load({ push: true });
   };
+  $("grid").addEventListener("click", pick, true);
+  $("select-toggle").onclick = () => selecting(true);
+  $("bulk-done").onclick = () => selecting(false);
+  $("bulk-none").onclick = () => { selection.ids.clear(); showSelection(); };
+  $("bulk-page").onclick = () => { for (const g of state.data?.items || []) selection.ids.add(g.id); showSelection(); };
+  $("bulk-read").onclick = () => markSelected(true);
+  $("bulk-unread").onclick = () => markSelected(false);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && selection.on && !e.target.matches("input, select, textarea")) selecting(false);
+  });
   window.addEventListener("popstate", () => {
     fromParams(new URLSearchParams(location.search));
     for (const k of Object.keys(pickers)) pickers[k].set(state[k]);

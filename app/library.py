@@ -309,11 +309,11 @@ def _prefs(row) -> dict:
     return json.loads(row["prefs"]) if row and row["prefs"] else {}
 
 
-def _ensure_row(client: StashClient, gallery_id: str, pages: int) -> None:
+def _ensure_row(client: StashClient, gallery_id: str, pages: int, g: dict | None = None) -> None:
     c = db.conn()
     if c.execute("SELECT 1 FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone():
         return
-    g = get_gallery(client, gallery_id) or {}
+    g = g if g is not None else get_gallery(client, gallery_id) or {}
     c.execute("INSERT OR IGNORE INTO reading_progress (gallery_id, path, checksum, page, pages) VALUES (?, ?, ?, 0, ?)",
               (gallery_id, path_of(g), checksum_of(g), pages))
 
@@ -369,12 +369,12 @@ def save_position(client: StashClient, gallery_id: str, session: str, page: int,
               (now, page, int(moved), shown if moved else 0, gap if 0 <= gap <= IDLE_SECONDS else 0, session))
 
 
-def mark_read(client: StashClient, gallery_id: str, now: float | None = None) -> None:
+def mark_read(client: StashClient, gallery_id: str, now: float | None = None, g: dict | None = None) -> None:
     """Finished without reading it here (no sitting is recorded); its place is kept. Counts a read
-    unless it was finished already (and not being read again)."""
+    unless it was finished already (and not being read again). g: the gallery, if already looked up."""
     now = now or time.time()
-    g = get_gallery(client, gallery_id) or {}
-    _ensure_row(client, gallery_id, g.get("image_count") or 0)
+    g = g if g is not None else get_gallery(client, gallery_id) or {}
+    _ensure_row(client, gallery_id, g.get("image_count") or 0, g)
     c = db.conn()
     before = c.execute("SELECT finished, in_progress FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone()
     if not before["finished"] or before["in_progress"]:
@@ -384,6 +384,24 @@ def mark_read(client: StashClient, gallery_id: str, now: float | None = None) ->
                          last_read = ?, first_read = COALESCE(first_read, ?),
                          pages = CASE WHEN pages = 0 THEN ? ELSE pages END WHERE gallery_id = ?""",
                       (now, now, g.get("image_count") or 0, gallery_id))
+
+
+BULK_MAX = 1000  # galleries marked in one go
+
+
+def mark_many(client: StashClient, gallery_ids: list[str], read: bool, now: float | None = None) -> int:
+    """Mark several galleries read (looked up in Stash in one request) or unread. Returns how many."""
+    ids = list(dict.fromkeys(str(i) for i in gallery_ids))[:BULK_MAX]
+    if not read:
+        for gid in ids:
+            mark_unread(gid)
+        return len(ids)
+    now = now or time.time()
+    found = {g["id"]: g for g in _by_ids(client, ids)}
+    for gid in ids:
+        if gid in found:
+            mark_read(client, gid, now, found[gid])
+    return sum(gid in found for gid in ids)
 
 
 def mark_unread(gallery_id: str) -> None:

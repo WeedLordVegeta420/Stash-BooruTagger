@@ -87,7 +87,21 @@
           <button id="zoom-in" type="button" title="Larger">+</button>
         </div>
       </div>
-      <div class="pager" id="pager-top" hidden></div>
+      <div class="lib-pager-row">
+        <div class="lib-bulk-left"></div>
+        <div class="pager" id="pager-top" hidden></div>
+        <div class="lib-bulk">
+          <button id="select-toggle" type="button" title="Pick galleries to mark read or unread together">☑ Select</button>
+          <span id="bulk-bar" class="lib-bulk-bar" hidden>
+            <span id="bulk-count" class="muted small"></span>
+            <button id="bulk-page" type="button" title="Select every gallery on this page">All on page</button>
+            <button id="bulk-none" type="button" title="Select none">None</button>
+            <button id="bulk-read" type="button" title="Mark the selected galleries read">✓ Mark read</button>
+            <button id="bulk-unread" type="button" title="Mark the selected galleries unread: forgets their place and read counts">Mark unread</button>
+            <button id="bulk-done" type="button" title="Stop selecting (Esc)">Done</button>
+          </span>
+        </div>
+      </div>
     </div>
     <div id="grid" class="lib-grid" aria-live="polite"></div>
     <p id="empty" class="muted lib-empty" hidden></p>
