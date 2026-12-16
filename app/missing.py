@@ -5,6 +5,7 @@ Each can be created (tags get their Danbooru description), aliased to an existin
 tag/performer (so it matches from then on), or hidden via the Never-suggest list."""
 from __future__ import annotations
 
+import heapq
 import threading
 import time
 from collections import defaultdict
@@ -80,34 +81,38 @@ def page(job_id: int | None, client: StashClient, show: str = "missing", kind: s
 def collect(job_id: int | None = None) -> dict:
     """Missing entries over the images still waiting for review (one job, or every job
     that hasn't been undone). Each image counts once, however many jobs queued it."""
-    where = "i.status = 'queued' AND i.reviewed IS NULL AND i.plan IS NOT NULL"
+    where = "i.status = 'queued' AND i.reviewed IS NULL"
     args: list = []
     if job_id:
         where += " AND i.job_id = ?"
         args.append(job_id)
     else:
         where += " AND j.status != 'undone'"
-    rows = db.conn().execute(
-        f"""SELECT json_extract(m.value, '$.kind') AS kind, json_extract(m.value, '$.name') AS name,
-                   json_extract(m.value, '$.booru') AS booru, i.image_id
-            FROM job_items i JOIN jobs j ON j.id = i.job_id, json_each(i.plan, '$.missing') m
-            WHERE {where}""", args).fetchall()
+    cur = db.conn().cursor()
+    cur.row_factory = None  # plain tuples: hundreds of thousands of rows on a big queue
+    rows = cur.execute(
+        f"""SELECT m.kind, m.name, m.booru, m.image_id
+            FROM {db.QUEUE_ITEMS} JOIN queue_missing m ON m.job_id = i.job_id AND m.image_id = i.image_id
+            JOIN jobs j ON j.id = i.job_id WHERE {where}""", args).fetchall()
     waiting = db.conn().execute(
-        f"SELECT COUNT(DISTINCT i.image_id) FROM job_items i JOIN jobs j ON j.id = i.job_id WHERE {where}",
+        f"SELECT COUNT(DISTINCT i.image_id) FROM {db.QUEUE_ITEMS} JOIN jobs j ON j.id = i.job_id WHERE {where}",
         args).fetchone()[0]
     groups: dict[tuple, dict] = {}
     images: dict[tuple, set] = defaultdict(set)
-    for r in rows:
-        key = (r["kind"], r["name"].lower())
-        g = groups.setdefault(key, {"kind": r["kind"], "name": r["name"], "booru": r["booru"]})
-        g["booru"] = g["booru"] or r["booru"]
-        images[key].add(r["image_id"])
+    for kind, name, booru, image_id in rows:
+        key = (kind, name.lower())
+        g = groups.get(key)
+        if g is None:
+            g = groups[key] = {"kind": kind, "name": name, "booru": booru}
+        elif booru and not g["booru"]:
+            g["booru"] = booru
+        images[key].add(image_id)
     out = []
     for key, g in groups.items():
-        ids = sorted(images[key], key=int)
+        ids = images[key]
         g["booru"] = booru_for(g)
         g["images"] = len(ids)
-        g["sample_ids"] = ids[:SAMPLES]
+        g["sample_ids"] = heapq.nsmallest(SAMPLES, ids, key=int)
         out.append(g)
     out.sort(key=lambda g: (-g["images"], g["name"].lower()))
     return {"waiting": waiting, "items": out}

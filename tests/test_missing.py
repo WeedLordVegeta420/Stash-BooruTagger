@@ -114,3 +114,37 @@ def test_cache_reused_for_routine_changes_but_not_major_ones(queued, stash):
     assert missing.collect_cached() is first
     batch.delete_job(job)  # major change: rebuilt at once
     assert missing.collect_cached()["items"] == []
+
+
+# ---- the queue_missing index of plans (kept so this page needn't read every plan) ---------------
+def rows():
+    return sorted(tuple(r) for r in db.conn().execute("SELECT job_id, image_id, kind, name FROM queue_missing"))
+
+
+def test_a_recheck_replaces_an_images_entries(queued, stash):
+    job = run()
+    assert len(rows()) == 5  # cat ears ×3, Emilia, re:zero
+    stash.add_tag("cat ears")
+    batch.set_status(job, "recheck")
+    batch.runner._run(job)
+    # Images 1 and 2 were applied: their entries no longer count; image 3 still waits on the rest.
+    assert entries().keys() == {("performer", "Emilia (re:zero)"), ("series", "re:zero")}
+    assert len(rows()) == 2
+
+
+def test_deleting_a_job_drops_its_entries(queued):
+    keep, gone = run(), run()
+    batch.delete_job(gone)
+    assert {r[0] for r in rows()} == {keep}
+    assert entries()[("tag", "cat ears")]["images"] == 3
+
+
+def test_an_older_database_fills_the_index_from_its_plans(queued, monkeypatch):
+    run()
+    before = missing.collect()
+    c = db.conn()
+    c.execute("DROP TABLE queue_missing")
+    c.close()
+    monkeypatch.setattr(db._local, "conn", None)
+    monkeypatch.setattr(db, "_initialised", False)
+    assert missing.collect() == before

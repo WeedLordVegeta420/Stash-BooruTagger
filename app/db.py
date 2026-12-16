@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from .config import ROOT
 
+log = logging.getLogger("boorutagger")
 DB_PATH = Path(os.environ.get("BOORUTAGGER_DB", ROOT / "data" / "boorutagger.db"))
 
 SCHEMA = """
@@ -202,6 +204,57 @@ def _migrate(c: sqlite3.Connection) -> None:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
     # Created after the columns exist (the review queue looks items up by image).
     c.execute("CREATE INDEX IF NOT EXISTS job_items_image ON job_items(image_id)")
+    # Finds the review queue (status 'queued', reviewed NULL) without reading any item's plan, which
+    # would mean reading the whole table: on a big library that's gigabytes.
+    c.execute("CREATE INDEX IF NOT EXISTS job_items_queue ON job_items(status, reviewed, job_id, image_id)")
+    _migrate_queue_missing(c)
+
+
+def _migrate_queue_missing(c: sqlite3.Connection) -> None:
+    """queue_missing holds each queued image's missing tags and performers, copied out of its plan
+    when the job saves it (see save_queue_missing). Filled once from the plans of older jobs."""
+    if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'queue_missing'").fetchone():
+        return
+    log.warning("Indexing the missing tags of the review queue (once; may take a minute)…")
+    c.execute("BEGIN")
+    try:
+        c.execute(QUEUE_MISSING_SCHEMA)
+        c.execute("""INSERT INTO queue_missing (job_id, image_id, kind, name, booru)
+                     SELECT i.job_id, i.image_id, json_extract(m.value, '$.kind'), json_extract(m.value, '$.name'),
+                            json_extract(m.value, '$.booru')
+                     FROM job_items i, json_each(i.plan, '$.missing') m
+                     WHERE i.status = 'queued' AND i.plan IS NOT NULL""")
+        c.execute("CREATE INDEX queue_missing_item ON queue_missing(job_id, image_id)")
+        c.execute("COMMIT")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+
+
+# The review queue's items (status 'queued', reviewed NULL), as a FROM clause: found through
+# job_items_queue, which holds those columns. Named, as SQLite may otherwise pick an index without
+# them and read every item, plans and all, to check.
+QUEUE_ITEMS = "job_items i INDEXED BY job_items_queue"
+
+QUEUE_MISSING_SCHEMA = """CREATE TABLE queue_missing (
+    job_id   INTEGER NOT NULL,
+    image_id TEXT NOT NULL,
+    kind     TEXT NOT NULL,   -- tag | series | performer
+    name     TEXT NOT NULL,
+    booru    TEXT             -- the Danbooru tag (older jobs only recorded the name)
+)"""
+
+
+def save_queue_missing(c: sqlite3.Connection, job_id: int, results: list[dict]) -> None:
+    """Inside the transaction that saves job items: their missing entries, replacing earlier ones
+    (a re-check or retry). Only queued images count; queries join job_items for whether an image
+    is still waiting, so reviews and undos need nothing here."""
+    c.executemany("DELETE FROM queue_missing WHERE job_id = ? AND image_id = ?",
+                  [(job_id, r["image_id"]) for r in results])
+    c.executemany("INSERT INTO queue_missing (job_id, image_id, kind, name, booru) VALUES (?, ?, ?, ?, ?)",
+                  [(job_id, r["image_id"], m["kind"], m["name"], m.get("booru"))
+                   for r in results if r["status"] == "queued"
+                   for m in (r.get("plan") or {}).get("missing", [])])
 
 
 # ---- predictions ---------------------------------------------------------------

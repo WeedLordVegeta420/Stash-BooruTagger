@@ -221,7 +221,7 @@ def _queue_where(job_id: int | None) -> tuple[str, list]:
 
 def review_page(job_id: int | None, page: int, per_page: int) -> tuple[int, list[str]]:
     where, args = _queue_where(job_id)
-    base = f"FROM job_items i JOIN jobs j ON j.id = i.job_id WHERE {where}"
+    base = f"FROM {db.QUEUE_ITEMS} JOIN jobs j ON j.id = i.job_id WHERE {where}"
     count = db.conn().execute(f"SELECT COUNT(DISTINCT i.image_id) {base}", args).fetchone()[0]
     rows = db.conn().execute(
         f"SELECT DISTINCT i.image_id {base} ORDER BY CAST(i.image_id AS INTEGER) LIMIT ? OFFSET ?",
@@ -232,9 +232,9 @@ def review_page(job_id: int | None, page: int, per_page: int) -> tuple[int, list
 def review_jobs() -> dict:
     """Jobs with images still waiting for review."""
     rows = db.conn().execute(
-        """SELECT j.id, j.mode, j.created, COUNT(*) AS waiting FROM job_items i JOIN jobs j ON j.id = i.job_id
-           WHERE i.status = 'queued' AND i.reviewed IS NULL AND j.status != 'undone'
-           GROUP BY j.id ORDER BY j.id DESC""").fetchall()
+        f"""SELECT j.id, j.mode, j.created, COUNT(*) AS waiting FROM {db.QUEUE_ITEMS} JOIN jobs j ON j.id = i.job_id
+            WHERE i.status = 'queued' AND i.reviewed IS NULL AND j.status != 'undone'
+            GROUP BY j.id ORDER BY j.id DESC""").fetchall()
     total = review_page(None, 1, 0)[0]
     return {"all": total, "jobs": [dict(r) for r in rows]}
 
@@ -243,7 +243,8 @@ def review_info(image_id: str, job_id: int | None = None) -> dict | None:
     """Why the image was queued, and what the rules would have applied (newest job first)."""
     where, args = _queue_where(job_id)
     row = db.conn().execute(
-        f"""SELECT i.job_id, j.mode, i.reasons, i.plan FROM job_items i JOIN jobs j ON j.id = i.job_id
+        f"""SELECT i.job_id, j.mode, i.reasons, i.plan FROM job_items i INDEXED BY job_items_image
+            JOIN jobs j ON j.id = i.job_id
             WHERE i.image_id = ? AND {where} ORDER BY i.job_id DESC LIMIT 1""", (image_id, *args)).fetchone()
     if row is None:
         return None
@@ -332,6 +333,7 @@ def delete_job(job_id: int) -> dict:
     c.execute("BEGIN")
     try:
         items = c.execute("DELETE FROM job_items WHERE job_id = ?", (job_id,)).rowcount
+        c.execute("DELETE FROM queue_missing WHERE job_id = ?", (job_id,))
         c.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
         c.execute("COMMIT")
     except BaseException:
@@ -426,8 +428,9 @@ def _recount_queue(ctx: "_Ctx") -> None:
     for ks in kinds.values():
         reasons.update(ks)
     missing = Counter({f"{kind}:{name}": n for kind, name, n in c.execute(
-        f"""SELECT json_extract(m.value, '$.kind'), json_extract(m.value, '$.name'), COUNT(DISTINCT i.image_id)
-            FROM job_items i, json_each(i.plan, '$.missing') m WHERE {waiting} GROUP BY 1, 2""", (ctx.job_id,))})
+        f"""SELECT m.kind, m.name, COUNT(DISTINCT i.image_id)
+            FROM {db.QUEUE_ITEMS} JOIN queue_missing m ON m.job_id = i.job_id AND m.image_id = i.image_id
+            WHERE {waiting} GROUP BY 1, 2""", (ctx.job_id,))})
     ctx.reasons, ctx.missing = reasons, missing
 
 
@@ -898,6 +901,7 @@ class Runner:
                   json.dumps(r["added_tag_ids"]) if r.get("added_tag_ids") else None,
                   json.dumps(r["added_performer_ids"]) if r.get("added_performer_ids") else None,
                   r.get("error"), time.time()) for r in results])
+            db.save_queue_missing(c, ctx.job_id, results)
             for r in results:
                 if r["image_id"] in prev:  # retrying: replace the old "failed" outcome
                     ctx.counts[prev[r["image_id"]]] -= 1
