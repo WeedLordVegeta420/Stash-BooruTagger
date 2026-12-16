@@ -78,6 +78,28 @@
     </section>
 
     <section class="settings-section">
+      <h2>Reader</h2>
+      <p class="hint">How galleries open in the Library's reader. Changing these in the reader keeps them for that gallery only.</p>
+      <label>Reading direction
+        <select name="reader_direction">
+          <option value="ltr">Left to right (Western)</option>
+          <option value="rtl">Right to left (manga)</option>
+        </select></label>
+      <label>Pages at a time
+        <select name="reader_mode">
+          <option value="single">One page</option>
+          <option value="double">Two pages side by side</option>
+        </select></label>
+      <label class="inline"><input name="reader_cover_alone" type="checkbox"> With two pages, show the first page (the cover) on its own</label>
+      <label>Page size
+        <select name="reader_fit">
+          <option value="height">Fit to the screen's height</option>
+          <option value="width">Fit to the screen's width</option>
+          <option value="original">Actual size</option>
+        </select></label>
+    </section>
+
+    <section class="settings-section">
       <h2>Display</h2>
       <label class="inline"><input name="danbooru_descriptions" type="checkbox"> Show Danbooru wiki descriptions on hover when Stash has none</label>
       <label class="inline" title="Blurs every image and video on all pages, e.g. for screenshots. Tagging is unaffected.">

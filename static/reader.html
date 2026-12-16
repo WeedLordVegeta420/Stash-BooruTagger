@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="reader-page">
+<div id="stage" class="reader-stage fit-height" tabindex="-1"></div>
+
+<header id="top-bar" class="reader-bar reader-top">
+  <a id="back" class="button" title="Back to the gallery (Esc)">←</a>
+  <span id="name" class="reader-name"></span>
+  <span id="where" class="reader-where"></span>
+  <div class="spacer"></div>
+  <div class="seg" id="direction" role="group" aria-label="Reading direction">
+    <button type="button" data-value="ltr" title="Western: left to right">Left → right</button>
+    <button type="button" data-value="rtl" title="Manga: right to left">Right → left</button>
+  </div>
+  <div class="seg" id="mode" role="group" aria-label="Pages at a time">
+    <button type="button" data-value="single" title="One page at a time">1 page</button>
+    <button type="button" data-value="double" title="Two pages side by side">2 pages</button>
+  </div>
+  <label class="inline small" id="cover-alone-label" title="In two-page mode, show the first page on its own so spreads pair up as in the book">
+    <input id="cover-alone" type="checkbox"> Cover alone</label>
+  <select id="fit" title="Page size">
+    <option value="height">Fit height</option>
+    <option value="width">Fit width</option>
+    <option value="original">Actual size</option>
+  </select>
+  <button id="use-defaults" type="button" hidden title="Forget this gallery's own choices and use the Settings ones">Use my defaults</button>
+  <button id="fullscreen" type="button" title="Full screen (F)">⛶</button>
+</header>
+
+<footer id="bottom-bar" class="reader-bar reader-bottom">
+  <span id="first-label" class="muted small">1</span>
+  <div class="reader-slider-wrap">
+    <input id="slider" type="range" min="0" value="0" step="1" aria-label="Page">
+    <div id="bubble" class="reader-bubble" hidden><img id="bubble-img" alt=""><span id="bubble-n"></span></div>
+  </div>
+  <span id="last-label" class="muted small"></span>
+</footer>
+
+<div id="end" class="reader-end" hidden>
+  <p>End of <b id="end-name"></b></p>
+  <div class="row">
+    <a id="end-gallery" class="button primary">Back to the gallery</a>
+    <a class="button" href="/library">Library</a>
+    <button id="end-again" type="button">Read from the start</button>
+    <button id="end-stay" type="button">Stay here</button>
+  </div>
+</div>
+
+<p id="error" class="reader-error" hidden></p>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/reader.js"></script>
+</body>
+</html>

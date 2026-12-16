@@ -7,6 +7,15 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Library** (`/library`): browse your Stash galleries (search, studio, performer, tag, rating and
+  reading-status filters), each with its own page, and read them in the app. The reader shows one
+  or two pages at a time, left to right or right to left (manga), with the cover alone in two-page
+  mode; it remembers where you are in each gallery and records each sitting (pages and time read)
+  in the app's database. Defaults are under *Settings → Reader*, and the reader can keep its own
+  choices per gallery.
+
 ### Changed
 
 - Missing tags: after creating, aliasing or hiding an entry the list stays where it was (the entry

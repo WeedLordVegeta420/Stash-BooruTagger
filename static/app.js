@@ -1325,8 +1325,10 @@ function wire() {
     state.wantedReviewJob = params.get("job") || "";
     state.list.page = 1;
   } else if (["untagged", "unorganized", "unmarked", "all"].includes(params.get("mode"))) {
-    // /tagging?mode=untagged (from the dashboard) starts that list from its first page.
+    // /tagging?mode=untagged (from the dashboard) starts that list from its first page;
+    // &q= searches it (the Library's "Tag these images" passes the gallery's path).
     $("mode").value = params.get("mode");
+    if (params.has("q")) $("search").value = params.get("q");
     state.list.page = 1;
   }
   await loadReviewJobs(state.wantedReviewJob);

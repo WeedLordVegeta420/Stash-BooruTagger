@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, library, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -80,6 +80,96 @@ def tagging_page():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+# ---- library and reader ----------------------------------------------------------------------
+@app.get("/library")
+def library_page():
+    return FileResponse(ROOT / "static" / "library.html")
+
+
+@app.get("/library/gallery/{gallery_id}")
+def gallery_page(gallery_id: str):
+    return FileResponse(ROOT / "static" / "gallery.html")
+
+
+@app.get("/read/{gallery_id}")
+def reader_page(gallery_id: str):
+    return FileResponse(ROOT / "static" / "reader.html")
+
+
+@app.get("/api/library/galleries")
+def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
+                      status: str = "", sort: str = "added", direction: str = "desc", seed: int = 1,
+                      page: int = 1, per_page: int = 60):
+    if sort not in (*library.SORTS, "read"):
+        raise HTTPException(400, f"Unknown sort {sort}")
+    return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
+                                       "rating": rating, "status": status, "sort": sort, "direction": direction,
+                                       "seed": seed, "page": page, "per_page": per_page})
+
+
+def _gallery_or_404(gallery_id: str) -> dict:
+    g = library.gallery(stash(), gallery_id)
+    if g is None:
+        raise HTTPException(404, "No such gallery")
+    return g
+
+
+@app.get("/api/library/gallery/{gallery_id}")
+def library_gallery(gallery_id: str):
+    return _gallery_or_404(gallery_id)
+
+
+class GalleryEdit(BaseModel):
+    rating100: int | None = None
+    clear_rating: bool = False
+    organized: bool | None = None
+
+
+@app.post("/api/library/gallery/{gallery_id}")
+def library_gallery_edit(gallery_id: str, body: GalleryEdit):
+    library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized)
+    return _gallery_or_404(gallery_id)
+
+
+class ReadingPosition(BaseModel):
+    session: str
+    page: int
+    pages: int
+    shown: int = 1          # pages on screen (2 for a spread)
+    finished: bool = False  # the last page is on screen
+
+
+@app.post("/api/reading/{gallery_id}/position")
+def reading_position(gallery_id: str, body: ReadingPosition):
+    if not body.session or len(body.session) > 64:
+        raise HTTPException(400, "Bad session")
+    library.save_position(stash(), gallery_id, body.session, body.page, body.pages, max(1, min(body.shown, 2)),
+                          body.finished)
+    return {"ok": True}
+
+
+class ReaderPrefs(BaseModel):
+    prefs: dict | None = None  # None: use the Settings defaults again
+
+
+@app.post("/api/reading/{gallery_id}/prefs")
+def reading_prefs(gallery_id: str, body: ReaderPrefs):
+    return {"prefs": library.set_prefs(stash(), gallery_id, body.prefs), "defaults": library.reader_defaults()}
+
+
+@app.post("/api/reading/{gallery_id}/unread")
+def reading_unread(gallery_id: str):
+    library.mark_unread(gallery_id)
+    return {"ok": True}
+
+
+@app.get("/api/studios/search")
+def studios_search(q: str = "", limit: int = 20):
+    data = stash().gql("query($f: FindFilterType) { findStudios(filter: $f) { studios { id name } } }",
+                       {"f": {"q": q.strip(), "per_page": min(limit, 50), "sort": "name"}})
+    return data["findStudios"]["studios"]
+
+
 @app.get("/api/dashboard/progress")
 def dashboard_progress(measure: str = "tagged", refresh: bool = False):
     if measure not in dashboard.MEASURES:
@@ -125,6 +215,10 @@ def write_settings(data: dict):
         data["stash_api_key"] = ""
     if "model" in data and data["model"] not in taggers.MODELS:
         raise HTTPException(400, f"Unknown model {data['model']}")
+    for name, allowed in (("reader_direction", library.READER_DIRECTIONS), ("reader_mode", library.READER_MODES),
+                          ("reader_fit", library.READER_FITS), ("rating_system", ("stars5", "stars10", "decimal"))):
+        if name in data and data[name] not in allowed:
+            raise HTTPException(400, f"{name} must be one of {', '.join(allowed)}")
     save_settings(data)
     reset_stash()
     return read_settings()

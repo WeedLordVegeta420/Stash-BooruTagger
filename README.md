@@ -259,6 +259,30 @@ Tags you keep adding by hand are listed as model blind spots. A tag's own thresh
 the tagger and is an extra bar for batch jobs; "don't auto-apply" tags are never applied by jobs.
 Thresholds can also be set or reset by hand on the page.
 
+## Library
+
+The **Library** (`/library`) browses and reads your Stash galleries in the app.
+
+- **Galleries**: covers in a grid, searchable by name or path, and filtered by studio, performer, tag,
+  rating and reading status (unread, in progress, finished). Order by recently added, name, pages,
+  rating, date, recently read or random. Untitled galleries are named from their file: for
+  `(C84) [Circle (Artist)] Title (Series) [English].zip` the name is *Title*, with the circle and the
+  series as labels.
+- **A gallery's page**: its details, **Read** (or **Continue** where you stopped), its rating and
+  *Organized* (saved in Stash), its pages, and **Tag these images**, which lists them on the Tagging page.
+- **The reader**: one page or two side by side, left to right (Western) or right to left (manga),
+  fitted to the screen's height or width, or at actual size. With two pages the cover is shown alone
+  so the spreads pair up as in the book; wide pages (already a spread) and clips are always alone.
+  - Turn pages with the arrow keys (in manga order ← goes forward), Space / PageDown, clicking the
+    sides of the screen, the mouse wheel or swiping; Home / End, F for full screen, Esc to go back.
+    The slider at the bottom jumps anywhere and previews the page under the mouse.
+  - The defaults are under *Settings → Reader*. Changing them in the reader keeps them for that
+    gallery only; **Use my defaults** forgets that gallery's own choices.
+
+Reading is kept in the app's database, not in Stash: where you are in each gallery and, for each
+sitting, the pages read and the time spent reading (pauses over five minutes left out), ready for
+reading statistics later.
+
 ## Batch jobs
 
 **Batch jobs** in the navigation bar opens `/batch`, pre-filled with the list you were looking at. A

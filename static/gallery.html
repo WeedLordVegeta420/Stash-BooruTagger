@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="gallery-page">
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <a id="back" class="button" href="/library" title="Back to the library">← Library</a>
+  <h1 class="page-title" id="title">Gallery</h1>
+</header>
+
+<main class="lib-main" id="lib-main">
+  <section class="gal-top" id="top" hidden>
+    <a class="gal-cover" id="cover-link" title="Read"><img id="cover" alt=""></a>
+    <div class="gal-info">
+      <h2 id="name"></h2>
+      <div id="full" class="muted small gal-full"></div>
+      <div id="labels" class="gal-labels"></div>
+      <dl id="facts" class="gal-facts"></dl>
+      <p id="details" class="gal-details" hidden></p>
+      <div class="row gal-actions">
+        <a id="read" class="button primary gal-read">Read</a>
+        <a id="restart" class="button" hidden>Start over</a>
+        <button id="unread" type="button" hidden title="Forget where you are (your reading history stays)">Mark unread</button>
+      </div>
+      <div class="row gal-edit">
+        <label class="inline">Rating <select id="rating"></select></label>
+        <label class="inline"><input id="organized" type="checkbox"> Organized</label>
+        <div class="spacer"></div>
+        <a id="tagging" class="button" title="List this gallery's images on the Tagging page">Tag these images</a>
+        <a id="stash" class="button" target="_blank" rel="noopener">Stash ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="pages-section" hidden>
+    <h3 class="gal-h">Pages <span id="page-count" class="muted small"></span></h3>
+    <div id="pages" class="gal-pages"></div>
+    <button id="more" type="button" class="gal-more" hidden></button>
+  </section>
+  <p id="error" class="err-text" hidden></p>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/gallery.js"></script>
+</body>
+</html>

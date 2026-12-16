@@ -1,0 +1,269 @@
+"use strict";
+// The reader: one or two pages at a time, left to right (Western) or right to left (manga).
+// Where you are, and each sitting, are saved in the app's database (see app/library.py).
+
+const galleryId = decodeURIComponent(location.pathname.split("/").pop());
+const SAVE_AFTER_MS = 2000;      // a page shown this long is where you are
+const HEARTBEAT_MS = 60000;      // while reading a long page, the sitting's time still adds up
+const ACTIVE_MS = 5 * 60000;     // no input for this long: away from the screen, no heartbeat
+const HIDE_UI_MS = 2500;
+
+let g;                 // the gallery (from /api/library/gallery)
+let pages = [];        // [{id, w, h, clip}] in reading order
+let defaults = {};     // the Settings' reader choices
+let own = {};          // this gallery's own choices (override defaults)
+let views = [];        // what each turn shows: [[0], [1, 2], [3, 4], …]
+let cur = 0;           // index into views
+let saveTimer, lastActivity = Date.now();
+const session = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+const prefs = () => ({ ...defaults, ...own });
+const rtl = () => prefs().direction === "rtl";
+
+// ---------------------------------------------------------------- layout
+// Two-page spreads pair up after the cover (when it's alone); a wide page (already a spread) and
+// clips are always shown on their own.
+function computeViews() {
+  const p = prefs();
+  const two = p.mode === "double";
+  const alone = (i) => pages[i].clip || pages[i].w > pages[i].h;
+  views = [];
+  let i = 0;
+  if (two && p.cover_alone && pages.length) { views.push([0]); i = 1; }
+  while (i < pages.length) {
+    if (!two || alone(i) || i + 1 >= pages.length || alone(i + 1)) { views.push([i]); i += 1; }
+    else { views.push([i, i + 1]); i += 2; }
+  }
+}
+const viewOf = (page) => Math.max(0, views.findIndex((v) => v.includes(page)));
+
+function pageEl(i) {
+  const p = pages[i];
+  return p.clip
+    ? el("video", { class: "page", src: imageUrl(p.id), controls: true, autoplay: true, muted: true, loop: true, playsinline: true })
+    : el("img", { class: "page", src: imageUrl(p.id), alt: `Page ${i + 1}`, decoding: "async" });
+}
+
+function show(index, { save = true } = {}) {
+  cur = Math.max(0, Math.min(views.length - 1, index));
+  const v = views[cur];
+  const order = rtl() && v.length === 2 ? [v[1], v[0]] : v;
+  const stage = $("stage");
+  stage.style.setProperty("--count", v.length);
+  stage.replaceChildren(el("div", { class: "spread" }, ...order.map(pageEl)));
+  stage.scrollTop = 0;
+  stage.scrollLeft = rtl() ? stage.scrollWidth : 0;
+  $("where").textContent = `${v.length === 2 ? `${v[0] + 1}–${v[1] + 1}` : v[0] + 1} / ${fmt(pages.length)}`;
+  $("slider").value = v[0];
+  history.replaceState(null, "", `${location.pathname}?page=${v[0] + 1}`);
+  $("end").hidden = true;
+  preload();
+  if (save) scheduleSave();
+}
+
+// The next two turns and the previous one, so turning is instant.
+function preload() {
+  for (const k of [cur + 1, cur + 2, cur - 1]) {
+    for (const i of views[k] || []) if (!pages[i].clip) new Image().src = imageUrl(pages[i].id);
+  }
+}
+
+function next() {
+  if (cur >= views.length - 1) { showEnd(); return; }
+  show(cur + 1);
+}
+function prev() { if (cur > 0) show(cur - 1); }
+// Screen sides follow the reading direction: in manga order the left side is forward.
+const goLeft = () => (rtl() ? next() : prev());
+const goRight = () => (rtl() ? prev() : next());
+
+function showEnd() {
+  $("end-name").textContent = g.name;
+  $("end").hidden = false;
+  save();
+}
+
+// ---------------------------------------------------------------- saving
+function body() {
+  const v = views[cur];
+  return { session, page: v[0], pages: pages.length, shown: v.length, finished: cur === views.length - 1 };
+}
+function save(final = false) {
+  clearTimeout(saveTimer);
+  if (!views.length) return;
+  fetch(`/api/reading/${galleryId}/position`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body()), keepalive: final }).catch(() => {});
+}
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, SAVE_AFTER_MS);
+}
+
+// ---------------------------------------------------------------- choices
+async function setChoice(key, value) {
+  const page = views[cur]?.[0] ?? 0;
+  own = { ...own, [key]: value };
+  for (const k of Object.keys(own)) if (own[k] === defaults[k]) delete own[k]; // same as Settings: not its own
+  applyChoices(page);
+  try {
+    await api(`/api/reading/${galleryId}/prefs`, { method: "POST", body: { prefs: Object.keys(own).length ? own : null } });
+  } catch (e) { toast(e.message, true); }
+}
+
+function applyChoices(page) {
+  const p = prefs();
+  for (const id of ["direction", "mode"]) {
+    for (const b of $(id).querySelectorAll("button")) b.classList.toggle("on", b.dataset.value === p[id]);
+  }
+  $("cover-alone").checked = p.cover_alone;
+  $("cover-alone-label").hidden = p.mode !== "double";
+  $("fit").value = p.fit;
+  $("stage").className = `reader-stage fit-${p.fit}`;
+  $("slider").dir = p.direction === "rtl" ? "rtl" : "ltr";
+  $("bottom-bar").classList.toggle("rtl", p.direction === "rtl");
+  $("use-defaults").hidden = !Object.keys(own).length;
+  computeViews();
+  show(viewOf(page), { save: false });
+}
+
+// ---------------------------------------------------------------- controls that fade away
+function poke() {
+  lastActivity = Date.now();
+  document.body.classList.remove("ui-hidden");
+  clearTimeout(poke.timer);
+  poke.timer = setTimeout(() => {
+    if (!document.querySelector(".reader-bar:hover, .reader-bar :focus")) document.body.classList.add("ui-hidden");
+  }, HIDE_UI_MS);
+}
+
+function wire() {
+  for (const id of ["direction", "mode"]) {
+    $(id).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setChoice(id, b.dataset.value); });
+  }
+  $("cover-alone").onchange = () => setChoice("cover_alone", $("cover-alone").checked);
+  $("fit").onchange = () => setChoice("fit", $("fit").value);
+  $("use-defaults").onclick = async () => {
+    const page = views[cur][0];
+    own = {};
+    applyChoices(page);
+    await api(`/api/reading/${galleryId}/prefs`, { method: "POST", body: { prefs: null } }).catch((e) => toast(e.message, true));
+  };
+  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  $("fullscreen").onclick = toggleFull;
+  $("end-again").onclick = () => show(0);
+  $("end-stay").onclick = () => { $("end").hidden = true; };
+
+  // Clicking the sides turns the page; the middle shows or hides the controls.
+  $("stage").addEventListener("click", (e) => {
+    if (e.target.closest("video")) return;
+    const x = e.clientX / window.innerWidth;
+    if (x < 0.35) goLeft();
+    else if (x > 0.65) goRight();
+    else document.body.classList.toggle("ui-hidden");
+    lastActivity = Date.now();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    lastActivity = Date.now();
+    if (e.target.matches("input, select, textarea") && e.target.id !== "slider") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const stage = $("stage");
+    const canScrollDown = stage.scrollTop + stage.clientHeight < stage.scrollHeight - 2;
+    const canScrollUp = stage.scrollTop > 2;
+    const key = e.key;
+    if (key === "ArrowLeft") goLeft();
+    else if (key === "ArrowRight") goRight();
+    else if ((key === " " && !e.shiftKey) || key === "PageDown") {
+      if (canScrollDown) stage.scrollBy({ top: stage.clientHeight * 0.9 }); else next();
+    } else if ((key === " " && e.shiftKey) || key === "PageUp") {
+      if (canScrollUp) stage.scrollBy({ top: -stage.clientHeight * 0.9 }); else prev();
+    } else if (key === "Home") show(0);
+    else if (key === "End") show(views.length - 1);
+    else if (key === "f" || key === "F") toggleFull();
+    else if (key === "Escape") { if (!document.fullscreenElement && $("end").hidden) location.href = $("back").href; else $("end").hidden = true; }
+    else return;
+    e.preventDefault();
+  });
+
+  // The wheel turns pages when the page fits the screen; otherwise it scrolls, turning at the ends.
+  let wheelAt = 0;
+  $("stage").addEventListener("wheel", (e) => {
+    lastActivity = Date.now();
+    const stage = $("stage");
+    const atBottom = stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2;
+    const atTop = stage.scrollTop <= 2;
+    if (prefs().fit !== "height" && !(e.deltaY > 0 ? atBottom : atTop)) return;
+    e.preventDefault();
+    if (Date.now() - wheelAt < 350 || Math.abs(e.deltaY) < 4) return;
+    wheelAt = Date.now();
+    e.deltaY > 0 ? next() : prev();
+  }, { passive: false });
+
+  // Swipes: the page follows the finger, so in manga order swiping right goes forward.
+  let touchX = null;
+  $("stage").addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  $("stage").addEventListener("touchend", (e) => {
+    if (touchX == null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    lastActivity = Date.now();
+    if (Math.abs(dx) > 60) (dx < 0 ? goRight : goLeft)();
+  });
+
+  // The slider jumps anywhere; hovering it shows that page.
+  const slider = $("slider");
+  const bubbleAt = (page, x) => {
+    const b = $("bubble");
+    b.hidden = false;
+    $("bubble-img").src = imageUrl(pages[page].id, "thumbnail");
+    $("bubble-n").textContent = `Page ${page + 1}`;
+    const rect = slider.getBoundingClientRect();
+    b.style.left = `${Math.min(Math.max(x - rect.left, 50), rect.width - 50)}px`;
+  };
+  slider.addEventListener("mousemove", (e) => {
+    const rect = slider.getBoundingClientRect();
+    let frac = (e.clientX - rect.left) / rect.width;
+    if (rtl()) frac = 1 - frac;
+    bubbleAt(Math.round(Math.min(1, Math.max(0, frac)) * (pages.length - 1)), e.clientX);
+  });
+  slider.addEventListener("mouseleave", () => { $("bubble").hidden = true; });
+  slider.addEventListener("input", () => {
+    const rect = slider.getBoundingClientRect();
+    const frac = pages.length > 1 ? slider.value / (pages.length - 1) : 0;
+    bubbleAt(parseInt(slider.value, 10), rect.left + (rtl() ? 1 - frac : frac) * rect.width);
+  });
+  slider.addEventListener("change", () => { $("bubble").hidden = true; show(viewOf(parseInt(slider.value, 10))); });
+
+  for (const ev of ["mousemove", "keydown", "touchstart"]) document.addEventListener(ev, poke, { passive: true });
+
+  // Long pages still count as reading while you're there; leaving saves at once.
+  setInterval(() => {
+    if (document.visibilityState === "visible" && Date.now() - lastActivity < ACTIVE_MS) save();
+  }, HEARTBEAT_MS);
+  window.addEventListener("pagehide", () => save(true));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(true); });
+}
+
+async function init() {
+  g = await api(`/api/library/gallery/${galleryId}`);
+  pages = g.page_list;
+  defaults = g.defaults;
+  own = g.prefs || {};
+  document.title = `${g.name} · Reader`;
+  $("name").textContent = g.name;
+  $("name").title = g.full;
+  $("back").href = `/library/gallery/${galleryId}`;
+  $("end-gallery").href = $("back").href;
+  if (!pages.length) throw new Error("This gallery has no pages.");
+  $("slider").max = pages.length - 1;
+  $("last-label").textContent = fmt(pages.length);
+  wire();
+  const asked = parseInt(new URLSearchParams(location.search).get("page"), 10);
+  const start = Number.isFinite(asked) ? asked - 1 : g.progress && !g.progress.finished ? g.position : 0;
+  applyChoices(Math.min(Math.max(start, 0), pages.length - 1));
+  scheduleSave();
+  poke();
+  $("stage").focus();
+}
+
+init().catch((e) => { $("error").textContent = e.message; $("error").hidden = false; });

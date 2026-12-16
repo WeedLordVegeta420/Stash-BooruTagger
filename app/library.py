@@ -1,0 +1,316 @@
+"""The library: browsing Stash's galleries and reading them in the app.
+
+Galleries, their pages and details are read live from Stash. Reading (where you are in each gallery,
+your reader choices for it, and each sitting) is kept in the app's database only, so it can be
+queried for statistics later; nothing about reading is written to Stash."""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from collections import OrderedDict
+
+from . import db
+from .config import get_settings
+from .stash import StashClient
+
+PER_PAGE = (30, 60, 100)
+SORTS = {"added": "created_at", "name": "title", "pages": "images_count", "rating": "rating", "date": "date",
+         "random": "random"}
+STATUSES = ("unread", "reading", "finished")
+IDS_SECONDS = 300      # a full id list (for reading-status filters) is reused this long
+PAGES_SECONDS = 600    # a gallery's page list is reused this long
+IDLE_SECONDS = 300     # a gap longer than this in a sitting isn't counted as reading time
+
+READER_DIRECTIONS = ("ltr", "rtl")
+READER_MODES = ("single", "double")
+READER_FITS = ("height", "width", "original")
+
+GALLERY_FIELDS = """id title date details image_count rating100 organized
+    studio { id name } performers { id name } tags { id name }
+    files { path fingerprints { type value } } folder { path } cover { id }"""
+
+_ids_cache: OrderedDict = OrderedDict()   # query key -> (at, [ids])
+_pages_cache: OrderedDict = OrderedDict()  # gallery id -> (at, pages)
+_lock = threading.Lock()
+
+
+# ---- names --------------------------------------------------------------------------------------
+def path_of(g: dict) -> str:
+    return (g.get("files") or [{}])[0].get("path") or (g.get("folder") or {}).get("path") or ""
+
+
+def checksum_of(g: dict) -> str | None:
+    for f in g.get("files") or []:
+        for fp in f.get("fingerprints") or []:
+            if fp["type"] == "md5":
+                return fp["value"]
+    return None
+
+
+_LEADING = re.compile(r"^\s*(\([^)]*\)|\[[^\]]*\])\s*")
+_TRAILING = re.compile(r"\s*(\([^)]*\)|\[[^\]]*\]|\{[^}]*\})\s*$")
+
+
+def display_name(g: dict) -> dict:
+    """A readable name: the title, or else the file or folder name with the usual doujinshi
+    decorations moved out: "(C84) [Circle (Artist)] Title (Series) [English]" gives the title
+    "Title", with the circle and the series as labels."""
+    if g.get("title"):
+        return {"name": g["title"], "full": g["title"], "circle": None, "series": None}
+    base = re.split(r"[\\/]", path_of(g).rstrip("\\/"))[-1]
+    base = re.sub(r"\.(zip|cbz|rar|cbr|7z)$", "", base, flags=re.I)
+    name, circle, series = base, None, None
+    while m := _LEADING.match(name):
+        group = m.group(1)
+        if group.startswith("[") and circle is None:
+            circle = group[1:-1].strip()
+        name = name[m.end():]
+    while m := _TRAILING.search(name):
+        group = m.group(1)
+        if group.startswith("(") and series is None:
+            series = group[1:-1].strip()
+        name = name[:m.start()]
+    name = name.strip(" -_") or base
+    return {"name": name, "full": base, "circle": circle, "series": series}
+
+
+# ---- reading progress -------------------------------------------------------------------------
+def progress(gallery_ids: list[str]) -> dict[str, dict]:
+    if not gallery_ids:
+        return {}
+    marks = ",".join("?" * len(gallery_ids))
+    rows = db.conn().execute(
+        f"SELECT gallery_id, page, pages, finished, last_read FROM reading_progress WHERE gallery_id IN ({marks})",
+        gallery_ids).fetchall()
+    return {r["gallery_id"]: {"page": r["page"], "pages": r["pages"], "finished": bool(r["finished"]),
+                              "last_read": r["last_read"]}
+            for r in rows if r["last_read"] is not None or r["finished"]}
+
+
+def _read_ids(status: str) -> list[str]:
+    """Galleries read at all, in progress, or finished; most recently read first."""
+    where = {"read": "last_read IS NOT NULL OR finished = 1", "reading": "last_read IS NOT NULL AND finished = 0",
+             "finished": "finished = 1"}[status]
+    return [r[0] for r in db.conn().execute(
+        f"SELECT gallery_id FROM reading_progress WHERE {where} ORDER BY last_read DESC")]
+
+
+# ---- listing ----------------------------------------------------------------------------------
+def _gallery_filter(q: dict) -> dict:
+    f: dict = {}
+    if q.get("studio"):
+        f["studios"] = {"value": [q["studio"]], "modifier": "INCLUDES", "depth": 0}
+    if q.get("performer"):
+        f["performers"] = {"value": [q["performer"]], "modifier": "INCLUDES"}
+    if q.get("tag"):
+        f["tags"] = {"value": [q["tag"]], "modifier": "INCLUDES", "depth": 0}
+    if q.get("rating"):  # at least this rating (0-100)
+        f["rating100"] = {"value": int(q["rating"]) - 1, "modifier": "GREATER_THAN"}
+    return f
+
+
+def _find_filter(q: dict, page: int, per_page: int) -> dict:
+    sort = SORTS.get(q.get("sort") or "added", "created_at")
+    if sort == "random":
+        sort = f"random_{int(q.get('seed') or 1)}"
+    f = {"page": page, "per_page": per_page, "sort": sort, "direction": "ASC" if q.get("direction") == "asc" else "DESC"}
+    if q.get("q"):
+        f["q"] = q["q"]
+    return f
+
+
+def _all_ids(client: StashClient, q: dict) -> list[str]:
+    """Every matching gallery's id in the chosen order (seconds on a big library: kept a while)."""
+    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "page", "per_page")))
+    with _lock:
+        hit = _ids_cache.get(key)
+        if hit and time.time() - hit[0] < IDS_SECONDS:
+            return hit[1]
+    data = client.gql("query($f: FindFilterType, $g: GalleryFilterType) { findGalleries(filter: $f, gallery_filter: $g) "
+                      "{ galleries { id } } }", {"f": _find_filter(q, 1, -1), "g": _gallery_filter(q)})
+    ids = [g["id"] for g in data["findGalleries"]["galleries"]]
+    with _lock:
+        _ids_cache[key] = (time.time(), ids)
+        while len(_ids_cache) > 20:
+            _ids_cache.popitem(last=False)
+    return ids
+
+
+def _by_ids(client: StashClient, ids: list[str]) -> list[dict]:
+    if not ids:
+        return []
+    data = client.gql(f"query($i: [ID!]) {{ findGalleries(ids: $i, filter: {{per_page: -1}}) {{ galleries {{ {GALLERY_FIELDS} }} }} }}",
+                      {"i": ids})
+    by_id = {g["id"]: g for g in data["findGalleries"]["galleries"]}
+    return [by_id[i] for i in ids if i in by_id]
+
+
+def galleries(client: StashClient, q: dict) -> dict:
+    """One page of galleries. Plain browsing pages through Stash; a reading-status filter or the
+    "recently read" order lists every match's id first (kept a few minutes) and pages here."""
+    per_page = int(q.get("per_page") or 60)
+    per_page = per_page if per_page in PER_PAGE else 60
+    page = max(1, int(q.get("page") or 1))
+    status = q.get("status") or ""
+    if status not in STATUSES:
+        status = ""
+    if status or q.get("sort") == "read":
+        if q.get("sort") == "read":
+            read = _read_ids("finished" if status == "finished" else "reading" if status == "reading" else "read")
+            if status == "unread":
+                read = []
+            matching = set(_all_ids(client, {**q, "sort": "added"}))
+            ids = [i for i in read if i in matching]
+        else:
+            all_ids = _all_ids(client, q)
+            if status == "unread":
+                read = set(_read_ids("read"))
+                ids = [i for i in all_ids if i not in read]
+            else:
+                wanted = set(_read_ids(status))
+                ids = [i for i in all_ids if i in wanted]
+        count = len(ids)
+        pages = max(1, -(-count // per_page))
+        page = min(page, pages)
+        items = _by_ids(client, ids[(page - 1) * per_page: page * per_page])
+    else:
+        data = client.gql(f"query($f: FindFilterType, $g: GalleryFilterType) {{ findGalleries(filter: $f, gallery_filter: $g) "
+                          f"{{ count galleries {{ {GALLERY_FIELDS} }} }} }}",
+                          {"f": _find_filter(q, page, per_page), "g": _gallery_filter(q)})["findGalleries"]
+        count, items = data["count"], data["galleries"]
+        pages = max(1, -(-count // per_page))
+        if page > pages and count:
+            return galleries(client, {**q, "page": pages})
+    marks = progress([g["id"] for g in items])
+    return {"count": count, "page": page, "pages": pages, "per_page": per_page,
+            "items": [summary(g, marks.get(g["id"])) for g in items]}
+
+
+def summary(g: dict, mark: dict | None = None) -> dict:
+    return {"id": g["id"], **display_name(g), "path": path_of(g), "pages": g["image_count"],
+            "cover_id": (g.get("cover") or {}).get("id"), "rating100": g.get("rating100"), "organized": g.get("organized"),
+            "studio": g.get("studio"), "date": g.get("date"), "progress": mark}
+
+
+# ---- one gallery ------------------------------------------------------------------------------
+def _natural(path: str) -> list:
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", path.lower())]
+
+
+def pages_of(client: StashClient, gallery_id: str) -> list[dict]:
+    """The gallery's images in reading order: file names in natural order (2.jpg before 10.jpg)."""
+    with _lock:
+        hit = _pages_cache.get(gallery_id)
+        if hit and time.time() - hit[0] < PAGES_SECONDS:
+            return hit[1]
+    data = client.gql(
+        """query($g: [ID!]) { findImages(filter: {per_page: -1, sort: "path", direction: ASC},
+             image_filter: {galleries: {value: $g, modifier: INCLUDES}}) {
+             images { id visual_files { __typename ... on ImageFile { path width height } ... on VideoFile { path width height } } } } }""",
+        {"g": [gallery_id]})
+    pages = []
+    for img in data["findImages"]["images"]:
+        f = (img.get("visual_files") or [{}])[0]
+        pages.append({"id": img["id"], "w": f.get("width") or 0, "h": f.get("height") or 0,
+                      "clip": f.get("__typename") == "VideoFile", "_path": f.get("path") or ""})
+    pages.sort(key=lambda p: _natural(p["_path"]))
+    for p in pages:
+        del p["_path"]
+    with _lock:
+        _pages_cache[gallery_id] = (time.time(), pages)
+        while len(_pages_cache) > 50:
+            _pages_cache.popitem(last=False)
+    return pages
+
+
+def get_gallery(client: StashClient, gallery_id: str) -> dict | None:
+    return client.gql(f"query($id: ID!) {{ findGallery(id: $id) {{ {GALLERY_FIELDS} }} }}", {"id": gallery_id})["findGallery"]
+
+
+def gallery(client: StashClient, gallery_id: str) -> dict | None:
+    g = get_gallery(client, gallery_id)
+    if g is None:
+        return None
+    row = db.conn().execute("SELECT * FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone()
+    return {**summary(g, progress([gallery_id]).get(gallery_id)), "details": g.get("details"),
+            "performers": g.get("performers") or [], "tags": g.get("tags") or [],
+            "page_list": pages_of(client, gallery_id), "prefs": _prefs(row), "defaults": reader_defaults(),
+            "position": row["page"] if row else 0}
+
+
+def update_gallery(client: StashClient, gallery_id: str, rating100: int | None = None, clear_rating: bool = False,
+                   organized: bool | None = None) -> None:
+    inp: dict = {"id": gallery_id}
+    if rating100 is not None or clear_rating:
+        inp["rating100"] = None if clear_rating else max(0, min(100, int(rating100)))
+    if organized is not None:
+        inp["organized"] = organized
+    client.gql("mutation($i: GalleryUpdateInput!) { galleryUpdate(input: $i) { id } }", {"i": inp})
+
+
+# ---- reader choices ---------------------------------------------------------------------------
+def reader_defaults() -> dict:
+    s = get_settings()
+    return {"direction": s.reader_direction, "mode": s.reader_mode, "fit": s.reader_fit, "cover_alone": s.reader_cover_alone}
+
+
+def _prefs(row) -> dict:
+    return json.loads(row["prefs"]) if row and row["prefs"] else {}
+
+
+def _ensure_row(client: StashClient, gallery_id: str, pages: int) -> None:
+    c = db.conn()
+    if c.execute("SELECT 1 FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone():
+        return
+    g = get_gallery(client, gallery_id) or {}
+    c.execute("INSERT OR IGNORE INTO reading_progress (gallery_id, path, checksum, page, pages) VALUES (?, ?, ?, 0, ?)",
+              (gallery_id, path_of(g), checksum_of(g), pages))
+
+
+def set_prefs(client: StashClient, gallery_id: str, prefs: dict | None) -> dict:
+    """This gallery's own reader choices (None: back to the Settings defaults)."""
+    clean = None
+    if prefs:
+        clean = {}
+        for key, allowed in (("direction", READER_DIRECTIONS), ("mode", READER_MODES), ("fit", READER_FITS)):
+            if prefs.get(key) in allowed:
+                clean[key] = prefs[key]
+        if isinstance(prefs.get("cover_alone"), bool):
+            clean["cover_alone"] = prefs["cover_alone"]
+    _ensure_row(client, gallery_id, 0)
+    db.conn().execute("UPDATE reading_progress SET prefs = ? WHERE gallery_id = ?",
+                      (json.dumps(clean) if clean else None, gallery_id))
+    return clean or {}
+
+
+def save_position(client: StashClient, gallery_id: str, session: str, page: int, pages: int, shown: int,
+                  finished: bool, now: float | None = None) -> None:
+    """Where the reader is, and the sitting it belongs to: time between saves counts as reading
+    unless it's a long gap (away from the screen); pages count when the page changes."""
+    now = now or time.time()
+    page = max(0, min(page, max(pages - 1, 0)))
+    c = db.conn()
+    _ensure_row(client, gallery_id, pages)
+    c.execute("""UPDATE reading_progress SET page = ?, pages = ?, last_read = ?, first_read = COALESCE(first_read, ?),
+                 finished = MAX(finished, ?) WHERE gallery_id = ?""", (page, pages, now, now, int(finished), gallery_id))
+    s = c.execute("SELECT * FROM reading_sessions WHERE id = ?", (session,)).fetchone()
+    if s is None:
+        c.execute("""INSERT INTO reading_sessions (id, gallery_id, started, ended, first_page, last_page, turns,
+                     pages_read, seconds) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0)""",
+                  (session, gallery_id, now, now, page, page, shown))
+        return
+    if s["gallery_id"] != gallery_id:
+        return
+    gap = now - s["ended"]
+    moved = page != s["last_page"]
+    c.execute("""UPDATE reading_sessions SET ended = ?, last_page = ?, turns = turns + ?, pages_read = pages_read + ?,
+                 seconds = seconds + ? WHERE id = ?""",
+              (now, page, int(moved), shown if moved else 0, gap if 0 <= gap <= IDLE_SECONDS else 0, session))
+
+
+def mark_unread(gallery_id: str) -> None:
+    """Forget where you are (the reading history and this gallery's reader choices stay)."""
+    db.conn().execute("""UPDATE reading_progress SET page = 0, finished = 0, first_read = NULL, last_read = NULL
+                         WHERE gallery_id = ?""", (gallery_id,))

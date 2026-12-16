@@ -64,6 +64,34 @@ CREATE TABLE IF NOT EXISTS job_items (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
 
+-- Reading galleries in the library (app/library.py). Kept here, not in Stash, so it can be queried.
+CREATE TABLE IF NOT EXISTS reading_progress (
+    gallery_id TEXT PRIMARY KEY,         -- Stash's gallery id
+    path       TEXT,                     -- its zip or folder, and the zip's md5: to find it again if
+    checksum   TEXT,                     -- Stash ever gives it a new id
+    page       INTEGER NOT NULL DEFAULT 0,  -- first page shown (0-based)
+    pages      INTEGER NOT NULL DEFAULT 0,
+    finished   INTEGER NOT NULL DEFAULT 0,  -- the last page was reached at some point
+    first_read REAL,
+    last_read  REAL,                     -- NULL: unread (a row may hold only reader choices)
+    prefs      TEXT                      -- JSON: this gallery's own reader choices, else the Settings ones
+);
+CREATE INDEX IF NOT EXISTS reading_progress_read ON reading_progress(last_read);
+
+CREATE TABLE IF NOT EXISTS reading_sessions (  -- one sitting with one gallery
+    id         TEXT PRIMARY KEY,         -- made by the reader page when it opens
+    gallery_id TEXT NOT NULL,
+    started    REAL NOT NULL,
+    ended      REAL NOT NULL,            -- the last save
+    first_page INTEGER NOT NULL,
+    last_page  INTEGER NOT NULL,
+    turns      INTEGER NOT NULL DEFAULT 0,  -- page turns
+    pages_read INTEGER NOT NULL DEFAULT 0,  -- pages shown by those turns (two per spread)
+    seconds    REAL NOT NULL DEFAULT 0      -- time reading, leaving out long pauses
+);
+CREATE INDEX IF NOT EXISTS reading_sessions_gallery ON reading_sessions(gallery_id);
+CREATE INDEX IF NOT EXISTS reading_sessions_started ON reading_sessions(started);
+
 CREATE TABLE IF NOT EXISTS feedback (
     model    TEXT NOT NULL,
     kind     TEXT NOT NULL,          -- tag | performer | series

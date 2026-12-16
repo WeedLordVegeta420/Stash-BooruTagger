@@ -59,6 +59,11 @@ class Settings:
     rating_system: str = "decimal"
     # Blur every image and video in the app (an NSFW filter, e.g. for screenshots).
     blur_images: bool = False
+    # The reader's defaults for every gallery (each gallery can keep its own, chosen in the reader).
+    reader_direction: str = "ltr"      # ltr (Western) | rtl (manga: right to left)
+    reader_mode: str = "single"        # single | double (two pages side by side)
+    reader_fit: str = "height"         # height | width | original
+    reader_cover_alone: bool = True    # in double mode, the first page on its own
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
     # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
     tag_rules: dict = field(default_factory=dict)
