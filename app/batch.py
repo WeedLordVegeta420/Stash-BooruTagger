@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, fields
 
 from . import danbooru, db, feedback, media, taggers, taggroups
 from .config import Settings, get_settings
-from .matching import fingerprint, image_summary, match_predictions
+from .matching import find_tag, fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
 
 MODES = ("dry_run", "auto_review", "auto_only")
@@ -774,6 +774,9 @@ class Runner:
     def _resolve_tag(self, ctx: _Ctx, name: str, series: bool = False, booru: str | None = None) -> str:
         client, s = ctx.client, ctx.s
         tag = client.lookup_tag(name)
+        if tag is None and booru is not None:  # another name of the same tag (Danbooru renames)?
+            tag = find_tag(client, booru or danbooru.booru_source(name, s.tag_prefix), name, "general", s,
+                           ask_danbooru=True)
         if tag is None:
             parents = None
             if series and s.series_parent_tag:

@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from . import danbooru, db, taggroups
 from .config import get_settings, save_settings
-from .matching import character_name
+from .matching import character_name, find_tag
 from .stash import StashClient, StashError
 
 KINDS = ("tag", "series", "performer")
@@ -127,12 +127,13 @@ def with_state(items: list[dict], client: StashClient) -> list[dict]:
     return items
 
 
-def _lookup(client: StashClient, it: dict) -> dict | None:
+def _lookup(client: StashClient, it: dict, ask_danbooru: bool = False) -> dict | None:
     if it["kind"] == "performer":
         name, qualifier = character_name(it["booru"])
         p = client.lookup_performer(name, qualifier, it["booru"])
         return {"id": p["id"], "name": p["name"]} if p else None
-    return client.lookup_tag(it["name"])
+    t = find_tag(client, it["booru"], it["name"], "general", get_settings(), ask_danbooru)
+    return {"id": t["id"], "name": t["name"]} if t else None
 
 
 def create(client: StashClient, items: list[dict]) -> list[dict]:
@@ -143,7 +144,7 @@ def create(client: StashClient, items: list[dict]) -> list[dict]:
     for it in items:
         it = {**it, "booru": booru_for(it)}
         try:
-            found = _lookup(client, it)
+            found = _lookup(client, it, ask_danbooru=True)
             if found:
                 results.append({**it, "ok": True, "result": "already exists", "existing": found})
                 continue

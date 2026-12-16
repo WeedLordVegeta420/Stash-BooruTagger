@@ -18,11 +18,18 @@ breaking changes; they'll be called out here.
   (*Hair styles* › *Ponytails* › *Side Ponytail*), one group at a time, with a preview of the result.
   Which of your tags a group or heading maps to is kept in Stash, as a `tag group:…` alias on it.
 - Setting to put new tags the app creates under their tag group's mapped parent tag (off by default).
+- **Duplicates** page (`/duplicates`): finds tags and performers that are probably the same (Danbooru
+  renames, spelling, singular/plural; name order and missing series for performers) and merges them
+  one group at a time with Stash's own merge. The app keeps what Stash's merge drops: merged names as
+  aliases, a merged tag's parents and children, and the chosen description and image. Every merge is
+  logged with what each entry looked like before.
+- New tags aren't created as duplicates: a model tag matches your tag under another Danbooru name
+  (*braids* finds *Braid*), and a performer is found with the name the other way round.
 
 ### Changed
 
 - Every page has the same navigation bar: the pages in one order (Tagging, Batch jobs · Missing tags,
-  Accuracy · Tag details, Tag hierarchy), the current one highlighted, and Settings. A dot on Batch
+  Accuracy · Tag details, Tag hierarchy, Duplicates), the current one highlighted, and Settings. A dot on Batch
   jobs shows when a job is running. Each page's own status and actions are in a row below it.
 
 ### Fixed

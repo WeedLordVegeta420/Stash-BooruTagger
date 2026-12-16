@@ -16,7 +16,7 @@ from unittest import mock
 import httpx
 import pytest
 
-from app import batch, config, danbooru, db, hierarchy, missing, taggers, taggroups
+from app import batch, config, danbooru, db, duplicates, hierarchy, missing, taggers, taggroups
 from app import stash as stash_module
 from app.config import Settings
 from app.stash import StashClient, StashError
@@ -51,6 +51,8 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(batch, "runner", batch.Runner())
     monkeypatch.setattr(missing, "_cache", {})
     monkeypatch.setattr(hierarchy, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
+    monkeypatch.setattr(danbooru, "_renames_cache", {"at": 0.0, "new": {}, "old": {}})
+    monkeypatch.setattr(duplicates, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(taggroups, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     yield
     c = getattr(db._local, "conn", None)
@@ -146,9 +148,14 @@ class FakeStash(StashClient):
     def _details(self, kind: str, e: dict) -> dict:
         """A tag or performer as the Tag details page reads it."""
         field = "tag_ids" if kind == "tag" else "performer_ids"
-        out = {k: v for k, v in e.items() if k not in ("image", "parent_ids")}
+        out = {k: v for k, v in e.items() if k not in ("image", "parent_ids", "tag_ids")}
         out["image_count"] = sum(e["id"] in im[field] for im in self.images.values())
         out["image_path"] = f"http://stash/{kind}/{e['id']}/image?t=7" + ("" if e["image"] else "&default=true")
+        if kind == "tag":
+            out["parents"] = [{"id": p, "name": self.tags[p]["name"]} for p in e["parent_ids"] if p in self.tags]
+            out["children"] = [{"id": o["id"], "name": o["name"]} for o in self.tags.values() if e["id"] in o["parent_ids"]]
+        else:
+            out["tags"] = [{"id": t} for t in e.get("tag_ids") or []]
         return out
 
     def _render(self, img: dict) -> dict:
@@ -210,6 +217,25 @@ class FakeStash(StashClient):
                 self.calls.append("imageUpdate")
                 self.images[v["i"]["id"]]["rating100"] = v["i"]["rating100"]
                 return {"imageUpdate": {"id": v["i"]["id"]}}
+            if "tagsMerge" in query or "performerMerge" in query:
+                # As Stash v0.32 does it: uses move to the destination and the sources are deleted.
+                # A merged tag's names become aliases, but its parents and children are lost; a
+                # merged performer's name and aliases are lost too.
+                op = "tagsMerge" if "tagsMerge" in query else "performerMerge"
+                self.calls.append(op)
+                inp = v["i"]
+                store, field = (self.tags, "tag_ids") if op == "tagsMerge" else (self.performers, "performer_ids")
+                dest = store[inp["destination"]]
+                for src_id in inp["source"]:
+                    src = store.pop(src_id)
+                    if op == "tagsMerge":
+                        dest["aliases"] = list(dict.fromkeys(dest["aliases"] + [src["name"]] + src["aliases"]))
+                        for o in self.tags.values():
+                            o["parent_ids"] = [p for p in o["parent_ids"] if p != src_id]
+                    for im in self.images.values():
+                        if src_id in im[field]:
+                            im[field] = list(dict.fromkeys(dest["id"] if x == src_id else x for x in im[field]))
+                return {op: {"id": dest["id"]}}
             if "tagCreate" in query:
                 self.calls.append("tagCreate")
                 inp = v["i"]
@@ -230,7 +256,8 @@ class FakeStash(StashClient):
                 self.calls.append(op)
                 inp = v["i"]
                 entry = (self.tags if op == "tagUpdate" else self.performers)[inp["id"]]
-                for key in ("aliases", "alias_list", "description", "details", "image", "parent_ids"):
+                for key in ("name", "disambiguation", "aliases", "alias_list", "description", "details", "image",
+                            "parent_ids", "tag_ids"):
                     if key in inp:
                         entry[key] = list(inp[key]) if key == "parent_ids" else inp[key]
                 return {op: {"id": inp["id"]}}
@@ -270,18 +297,15 @@ class FakeStash(StashClient):
                 self.performers.pop(v["id"], None)
                 return {"performerDestroy": True}
             if "findTags" in query and "children {" in query:  # every tag with its links (Tag hierarchy)
-                return {"findTags": {"tags": [
-                    {"id": t["id"], "name": t["name"], "aliases": t["aliases"],
-                     "image_count": sum(t["id"] in im["tag_ids"] for im in self.images.values()),
-                     "parents": [{"id": p} for p in t["parent_ids"]],
-                     "children": [{"id": o["id"]} for o in self.tags.values() if t["id"] in o["parent_ids"]]}
-                    for t in self.tags.values()]}}
+                return {"findTags": {"tags": [self._details("tag", t) for t in self.tags.values()]}}
             if "findTag(" in query and "parents {" in query:
                 t = self.tags.get(v["id"])
                 return {"findTag": {"id": t["id"], "parents": [{"id": p} for p in t["parent_ids"]]} if t else None}
             if "findTags" in query:
                 return {"findTags": {"tags": [{"id": t["id"], "name": t["name"], "aliases": t["aliases"]}
                                               for t in self.tags.values()]}}
+            if "findPerformers" in query and "image_path" in query:
+                return {"findPerformers": {"performers": [self._details("performer", p) for p in self.performers.values()]}}
             if "findPerformers" in query:
                 return {"findPerformers": {"performers": [dict(p) for p in self.performers.values()]}}
             if "findTag(" in query:

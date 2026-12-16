@@ -414,7 +414,15 @@ class StashClient:
 
     def lookup_performer(self, name: str, qualifier: str = "", raw: str = "") -> dict | None:
         """Find a performer for a character. `qualifier` is the series from a booru
-        name such as rem_(re:zero); it is used to choose between same-named performers."""
+        name such as rem_(re:zero); it is used to choose between same-named performers. A
+        two-word name is also tried the other way round (Yazawa Nico / Nico Yazawa)."""
+        found = self._lookup_performer(name, qualifier, raw)
+        words = name.split()
+        if found is None and len(words) == 2:
+            found = self._lookup_performer(f"{words[1]} {words[0]}", qualifier, "")
+        return found
+
+    def _lookup_performer(self, name: str, qualifier: str = "", raw: str = "") -> dict | None:
         index = self.performer_index()
 
         def distinct(key: str) -> list[dict]:

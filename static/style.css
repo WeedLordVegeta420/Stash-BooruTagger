@@ -421,3 +421,20 @@ html.blur-images img:not(.brand-icon), html.blur-images video { filter: blur(60p
 .tg-also { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 0 5px; }
 .tg-preview { font-size: 13px; line-height: 1.7; }
 code { font-size: 12px; background: var(--panel-2); padding: 1px 4px; border-radius: 4px; }
+
+/* Duplicates */
+.tagkind.likely { color: var(--good); border-color: var(--good); }
+.du-members { display: flex; flex-direction: column; gap: 8px; max-width: 1100px; }
+.du-member { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 8px; }
+.du-member.keep { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.du-member.out { opacity: .5; }
+.du-pick { display: flex; flex-direction: column; gap: 4px; min-width: 70px; }
+.du-pick label, .du-pick input { cursor: pointer; }
+.du-pick input:disabled, .du-pick label:has(input:disabled) { cursor: default; }
+.du-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; flex: none; background: var(--panel-2); }
+.du-thumb.none { display: flex; align-items: center; justify-content: center; }
+.du-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.du-fields { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
+.du-fields input[type=text] { width: 260px; }
+.du-preview { line-height: 1.7; }

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duplicates · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="details-page">
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Duplicates</h1>
+  <span id="summary" class="muted small"></span>
+</header>
+
+<main class="details-layout">
+  <aside class="details-side">
+    <div class="details-filters">
+      <div class="row">
+        <select id="kind" title="What to look for duplicates of">
+          <option value="tag">Tags</option>
+          <option value="performer">Performers</option>
+        </select>
+        <select id="show" title="Which to list">
+          <option value="todo">To review</option>
+          <option value="dismissed">Not duplicates</option>
+          <option value="log">Merged (log)</option>
+        </select>
+      </div>
+      <input id="filter" type="search" placeholder="Filter by name…">
+    </div>
+    <ul id="list" class="details-list"></ul>
+  </aside>
+
+  <section id="du-editor" class="details-editor">
+    <p class="muted">Loading…</p>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/duplicates.js"></script>
+</body>
+</html>

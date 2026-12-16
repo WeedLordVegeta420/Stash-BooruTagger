@@ -113,6 +113,22 @@ CREATE TABLE IF NOT EXISTS hierarchy_unticked ( -- Tag hierarchy: children the u
     PRIMARY KEY (parent, child_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS duplicate_dismissed ( -- Duplicates: groups the user said aren't duplicates
+    kind    TEXT NOT NULL,                  -- tag / performer
+    ids     TEXT NOT NULL,                  -- the group's ids, sorted, comma-separated
+    created REAL NOT NULL,
+    PRIMARY KEY (kind, ids)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS merge_log (      -- Duplicates: every merge, with each entry as it was before
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind    TEXT NOT NULL,
+    keep_id TEXT NOT NULL,
+    name    TEXT NOT NULL,                  -- the kept entry's name after the merge
+    data    TEXT NOT NULL,                  -- JSON: {"before": [entries], "plan": ...}
+    created REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS detail_skips (   -- Tag details: entries the user chose to leave as they are
     kind     TEXT NOT NULL,                 -- tag / performer
     entry_id TEXT NOT NULL,
@@ -318,7 +334,62 @@ def set_hierarchy_unticked(parent: str, ticked: list[str], unticked: list[str]) 
     c.executemany("INSERT OR IGNORE INTO hierarchy_unticked (parent, child_id) VALUES (?, ?)", [(parent, x) for x in unticked])
 
 
-# ---- Tag details: skipped entries --------------------------------------------------------
+# ---- Duplicates -------------------------------------------------------------------------------
+def duplicate_dismissed(kind: str) -> set[str]:
+    return {r[0] for r in conn().execute("SELECT ids FROM duplicate_dismissed WHERE kind = ?", (kind,))}
+
+
+def set_duplicate_dismissed(kind: str, ids: str, dismissed: bool) -> None:
+    if dismissed:
+        conn().execute("INSERT OR REPLACE INTO duplicate_dismissed (kind, ids, created) VALUES (?, ?, ?)",
+                       (kind, ids, time.time()))
+    else:
+        conn().execute("DELETE FROM duplicate_dismissed WHERE kind = ? AND ids = ?", (kind, ids))
+
+
+def add_merge_log(kind: str, keep_id: str, name: str, data: dict) -> int:
+    cur = conn().execute("INSERT INTO merge_log (kind, keep_id, name, data, created) VALUES (?, ?, ?, ?, ?)",
+                         (kind, keep_id, name, json.dumps(data), time.time()))
+    return cur.lastrowid
+
+
+def merge_log(limit: int) -> list[dict]:
+    return [dict(r) for r in conn().execute(
+        "SELECT id, kind, keep_id, name, data, created FROM merge_log ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def remap_merged(kind: str, keep_id: str, merged_ids: list[str]) -> None:
+    """After a merge, the app's own records about the merged-away entries. Choices carry over to the
+    kept entry (unticked under a parent). Batch jobs forget them: undoing a job then won't remove,
+    or delete, the kept entry, which may well have been there before the job."""
+    gone = set(merged_ids)
+    c = conn()
+    c.execute("BEGIN")
+    try:
+        if kind == "tag":
+            for mid in gone:
+                c.execute("INSERT OR IGNORE INTO hierarchy_unticked (parent, child_id) "
+                          "SELECT parent, ? FROM hierarchy_unticked WHERE child_id = ?", (keep_id, mid))
+                c.execute("DELETE FROM hierarchy_unticked WHERE child_id = ?", (mid,))
+        c.executemany("DELETE FROM detail_skips WHERE kind = ? AND entry_id = ?", [(kind, m) for m in gone])
+        col = "added_tag_ids" if kind == "tag" else "added_performer_ids"
+        like = " OR ".join(f"{col} LIKE ?" for _ in gone)
+        rows = c.execute(f"SELECT job_id, image_id, {col} FROM job_items WHERE {like}",
+                         [f'%"{m}"%' for m in gone]).fetchall()
+        c.executemany(f"UPDATE job_items SET {col} = ? WHERE job_id = ? AND image_id = ?",
+                      [(json.dumps([x for x in json.loads(r[2]) if x not in gone]), r[0], r[1]) for r in rows])
+        part = "tags" if kind == "tag" else "performers"
+        for job_id, stats in c.execute("SELECT id, stats_json FROM jobs WHERE stats_json IS NOT NULL").fetchall():
+            data = json.loads(stats)
+            created = (data.get("created") or {}).get(part) or {}
+            if gone & set(created):
+                data["created"][part] = {k: v for k, v in created.items() if k not in gone}
+                c.execute("UPDATE jobs SET stats_json = ? WHERE id = ?", (json.dumps(data), job_id))
+        c.execute("COMMIT")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+
 def detail_skips(kind: str) -> set[str]:
     return {r[0] for r in conn().execute("SELECT entry_id FROM detail_skips WHERE kind = ?", (kind,))}
 

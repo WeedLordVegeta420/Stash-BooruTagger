@@ -13,9 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, db, details, feedback, hierarchy, media, missing, taggers, taggroups
+from . import __version__, batch, config, danbooru, db, details, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
-from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
+from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
 
 @asynccontextmanager
@@ -297,6 +297,8 @@ def save(body: SaveRequest):
         if not name:
             continue
         tag = client.lookup_tag(name)
+        if tag is None and name != s.marker_tag and body.tag_sources.get(name):  # another name of it?
+            tag = find_tag(client, body.tag_sources[name], name, "general", s, ask_danbooru=True)
         if tag is None:
             if not s.create_missing_tags and name != s.marker_tag:
                 skipped.append(name)
@@ -693,6 +695,69 @@ class TagGroupApply(BaseModel):
 def taggroups_apply(body: TagGroupApply):
     return taggroups.apply(stash(), body.page, body.group.model_dump(), [n.model_dump() for n in body.nodes],
                            [p.model_dump() for p in body.placements], body.unticked_ids)
+
+
+# ---- duplicates: find and merge tags / performers that are the same ---------------------------
+@app.get("/duplicates")
+def duplicates_page():
+    return FileResponse(ROOT / "static" / "duplicates.html")
+
+
+@app.get("/api/duplicates/status")
+def duplicates_status():
+    """Whether Danbooru's renames are saved for every tag; starts fetching the rest."""
+    return duplicates.status(stash())
+
+
+@app.get("/api/duplicates")
+def duplicates_list(kind: str = "tag"):
+    if kind not in ("tag", "performer"):
+        raise HTTPException(400, "kind must be tag or performer")
+    return duplicates.build(stash(), kind)
+
+
+@app.get("/api/duplicates/plan")
+def duplicates_plan(keep: str, ids: str):
+    """What merging these tags into `keep` would give (parents, children, aliases)."""
+    return duplicates.plan_tags(stash(), keep, [i for i in ids.split(",") if i])
+
+
+class DuplicateMerge(BaseModel):
+    kind: str
+    keep_id: str
+    merge_ids: list[str]
+    name: str = ""
+    disambiguation: str = ""
+    description_from: str | None = None   # an id, "" for none, None to leave the kept one's
+    image_from: str | None = None
+
+
+@app.post("/api/duplicates/merge")
+def duplicates_merge(body: DuplicateMerge):
+    if body.kind == "tag":
+        return duplicates.merge_tags(stash(), body.keep_id, body.merge_ids, body.name, body.description_from,
+                                     body.image_from)
+    if body.kind == "performer":
+        return duplicates.merge_performers(stash(), body.keep_id, body.merge_ids, body.name, body.disambiguation,
+                                           body.description_from, body.image_from)
+    raise HTTPException(400, "kind must be tag or performer")
+
+
+class DuplicateDismiss(BaseModel):
+    kind: str
+    key: str
+    dismissed: bool = True
+
+
+@app.post("/api/duplicates/dismiss")
+def duplicates_dismiss(body: DuplicateDismiss):
+    db.set_duplicate_dismissed(body.kind, body.key, body.dismissed)
+    return {"ok": True}
+
+
+@app.get("/api/duplicates/log")
+def duplicates_log():
+    return duplicates.merge_log()
 
 
 @app.get("/accuracy")

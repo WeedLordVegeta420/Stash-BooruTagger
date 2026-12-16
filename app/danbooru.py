@@ -161,10 +161,22 @@ class RateLimited(Exception):
 
 
 def _fetch_links(kind: str, names: list[str]) -> dict[str, object]:
-    """One request's worth: implications -> {name: [parents]}, renames -> {name: new name or None}.
-    Names without any get [] / None, so they're saved too and not asked again."""
+    """One request's worth: implications -> {name: [parents]}, renames -> {name: new name or None},
+    tags -> {name: post count, or None if Danbooru has no such (current) tag}. Names without any
+    get [] / None, so they're saved too and not asked again."""
     if not _throttle():
         raise RateLimited()
+    if kind == "tags":
+        r = _http.get(TAGS_URL, params={"search[name_comma]": ",".join(names), "limit": 1000})
+        _note_response(r)
+        if r.status_code == 429:
+            raise RateLimited()
+        r.raise_for_status()
+        found = {n: None for n in names}
+        for row in r.json():
+            if row.get("name") in found and not row.get("is_deprecated"):
+                found[row["name"]] = row.get("post_count") or 0
+        return found
     url = IMPLICATIONS_URL if kind == "implications" else ALIASES_URL
     r = _http.get(url, params={"search[antecedent_name_comma]": ",".join(names), "search[status]": "active",
                                "limit": 1000})
@@ -201,6 +213,39 @@ def links_to_fetch(kind: str, names: list[str], force: bool = False) -> list[str
     return [n for n in names if n not in saved or now - saved[n][1] > LINKS_MAX_AGE]
 
 
+_renames_cache = {"at": 0.0, "new": {}, "old": {}}
+_renames_lock = threading.Lock()
+
+
+def same_tag_names(name: str) -> list[str]:
+    """Other names Danbooru treats as this tag, from the saved renames only (no request): its
+    current name if it was renamed, and the older names of it or of that current name."""
+    with _renames_lock:
+        if time.time() - _renames_cache["at"] > 300:
+            new, old = {}, {}
+            for row in db.conn().execute("SELECT tag, value FROM danbooru_links WHERE kind = 'renames' AND value IS NOT NULL"):
+                to = json.loads(row["value"])
+                new[row["tag"]] = to
+                old.setdefault(to, []).append(row["tag"])
+            _renames_cache.update(at=time.time(), new=new, old=old)
+        new, old = _renames_cache["new"], _renames_cache["old"]
+    current = new.get(name) or name
+    return [n for n in dict.fromkeys([current, *old.get(current, [])]) if n != name]
+
+
+def ensure_renames(names: list[str]) -> None:
+    """Look up the renames of names never asked about (before creating a tag). Never fails: if
+    Danbooru can't be asked, the tag is just created."""
+    try:
+        todo = links_to_fetch("renames", names)
+        if todo:
+            fetch_links("renames", todo)
+            with _renames_lock:
+                _renames_cache["at"] = 0.0
+    except (RateLimited, httpx.HTTPError, ValueError):
+        pass
+
+
 def wiki_source(page: str) -> str | None:
     """A wiki page's DText as written (None if there's no such page). Not saved here: the caller
     keeps what it needs. Raises RateLimited or httpx errors."""
@@ -222,6 +267,9 @@ def fetch_links(kind: str, names: list[str], progress=None) -> None:
     progress(batch_done) is called after each one. Raises RateLimited or httpx errors."""
     for i in range(0, len(names), LINKS_BATCH):
         db.put_links(kind, _fetch_links(kind, names[i:i + LINKS_BATCH]))
+        if kind == "renames":
+            with _renames_lock:
+                _renames_cache["at"] = 0.0
         if progress:
             progress()
 

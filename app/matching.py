@@ -32,6 +32,23 @@ def display_name(model_tag: str, category: str, s: Settings) -> str:
     return s.tag_prefix + name
 
 
+def find_tag(client: StashClient, booru: str | None, name: str, category: str, s: Settings,
+             ask_danbooru: bool = False) -> dict | None:
+    """The Stash tag for a model tag: by its name or an alias, else by another name Danbooru
+    gives the same tag (the model says braids, Stash has Braid), so no duplicate gets created.
+    ask_danbooru: look the rename up if it was never asked about (just before creating a tag)."""
+    tag = client.lookup_tag(name)
+    if tag or not booru:
+        return tag
+    if ask_danbooru:
+        danbooru.ensure_renames([booru])
+    for other in danbooru.same_tag_names(booru):
+        tag = client.lookup_tag(display_name(other, category, s))
+        if tag:
+            return tag
+    return None
+
+
 def character_name(model_tag: str) -> tuple[str, str]:
     """'rem_(re:zero)' -> ('Rem', 're:zero'); 'hatsune_miku' -> ('Hatsune Miku', '')."""
     m = re.match(r"^(.+?)_\(([^()]+)\)$", model_tag)
@@ -103,7 +120,7 @@ def match_predictions(preds: list[dict], image: dict, s: Settings, client: Stash
             }
         else:
             name = display_name(p["name"], p["category"], s)
-            existing = client.lookup_tag(name)
+            existing = find_tag(client, p["name"], name, p["category"], s)
             item = {
                 **p, "kind": "tag",
                 "display": existing["name"] if existing else name,

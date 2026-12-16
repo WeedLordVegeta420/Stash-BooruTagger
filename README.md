@@ -364,6 +364,40 @@ The group pages (about 90) are read from Danbooru once, a second apart, and refr
 Nested bullets on the pages (*crown* › *diadem*) aren't used as links: a tag just belongs to its
 heading.
 
+## Duplicates
+
+**Duplicates** (`/duplicates`) finds tags and performers that are probably the same, and merges them
+one group at a time. Likely duplicates come first:
+
+- **Tags:** names Danbooru treats as one tag (*China Dress*, *Chinese Dress* and *Qipao*); names that
+  differ only in case, spaces or underscores; singular and plural (*Braid* / *Braids*). A pair is left
+  out when Danbooru has both as separate tags (*Arm Up* and *Arms Up*), and emoticons (*:3*, *;3*) are
+  only matched exactly.
+- **Performers:** the same name with the words in another order (*Yazawa Nico* / *Nico Yazawa*), the
+  same name where one has no series, or an alias of one that is another's name. The same name in two
+  different series (*Amber* of two games) is never suggested.
+
+For each group, choose the one to keep (Danbooru's current name, or the one with a series, is picked
+for you), untick any that aren't the same, and choose its name, series, description and image. *After
+merging* shows the result before you merge. **Not duplicates** (N) hides a group for good.
+
+Merging uses Stash's own merge, which moves every image, scene and gallery to the kept entry and
+deletes the others. Stash drops some things on the way, so the app puts them back:
+
+- the merged names (and their aliases) become aliases of the kept one, so the model's tags still match
+  it; this includes the *tag group:* aliases of the Tag hierarchy;
+- a merged tag's parents and children move to the kept tag (links within the group, and any that would
+  make a loop, are left out: the preview says which);
+- the description and image you chose.
+
+A merge can't be undone. *Merged (log)* lists every merge with what each entry looked like before it.
+Batch jobs forget the merged-away entries, so undoing an older job never removes or deletes the kept
+one.
+
+To keep duplicates from coming back, the app also matches a model tag to your tag when Danbooru gives
+it another name (the model says *braids*, you have *Braid*), checking Danbooru just before it would
+create a new tag, and finds a performer with the name the other way round.
+
 ## Troubleshooting
 
 The status next to the title shows *Not connected* when the app can't reach Stash; hover over it to
