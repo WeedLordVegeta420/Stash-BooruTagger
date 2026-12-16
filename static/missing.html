@@ -48,11 +48,20 @@
   </div>
 
   <div class="card">
-    <div class="row bulk-bar">
-      <button id="bulk-create" type="button" class="primary" disabled>Create selected</button>
-      <button id="bulk-hide" type="button" disabled>Hide selected</button>
-      <span id="sel-count" class="muted small">Tick entries to create or hide several at once (the selection is kept across pages).</span>
-      <button id="clear-sel" type="button" class="link" hidden>clear selection</button>
+    <!-- Stays at the top while scrolling: the actions for the ticked entries, and the pager. -->
+    <div class="missing-head">
+      <div class="bulk-bar">
+        <span></span>
+        <div class="row">
+          <button id="bulk-create" type="button" class="primary" disabled>Create selected</button>
+          <button id="bulk-hide" type="button" disabled>Hide selected</button>
+        </div>
+        <div class="row sel-info">
+          <span id="sel-count" class="muted small" hidden></span>
+          <button id="clear-sel" type="button" class="link" hidden>clear selection</button>
+        </div>
+      </div>
+      <div class="pager missing-pager" id="pager-top" hidden></div>
     </div>
     <table class="missing-table">
       <thead>
@@ -69,17 +78,7 @@
       <tbody id="rows"></tbody>
     </table>
     <p id="empty" class="muted" hidden></p>
-    <div class="pager missing-pager" id="pager" hidden>
-      <button id="first-page" type="button" title="First page">«</button>
-      <button id="prev-page" type="button" title="Previous page">‹</button>
-      <span class="page-jump">
-        <input id="page-input" type="number" min="1" step="1" inputmode="numeric" title="Type a page number and press Enter">
-        <span id="page-total" class="muted"></span>
-      </span>
-      <button id="next-page" type="button" title="Next page">›</button>
-      <button id="last-page" type="button" title="Last page">»</button>
-      <span id="page-range" class="muted small"></span>
-    </div>
+    <div class="pager missing-pager" id="pager-bottom" hidden></div>
   </div>
 </main>
 

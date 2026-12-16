@@ -5,8 +5,7 @@ const $ = (id) => document.getElementById(id);
 // selected: key -> entry, kept across pages so bulk actions can cover several pages.
 // working: what an action in progress is doing ("Creating 5 of 40…"); the page is locked meanwhile.
 const state = { items: [], meta: null, page: 1, selected: new Map(), aliasing: null, busy: new Set(), working: null };
-const LOCKED_WHILE_WORKING = ["scope", "show", "kind", "filter", "per-page", "check-all",
-                              "first-page", "prev-page", "next-page", "last-page", "page-input"];
+const LOCKED_WHILE_WORKING = ["scope", "show", "kind", "filter", "per-page", "check-all"]; // and the pagers
 const KIND_LABELS = { tag: "tag", series: "series", performer: "performer" };
 const CREATE_CHUNK = 5; // entries per create request (progress is shown between requests)
 
@@ -57,9 +56,13 @@ async function loadScopes() {
 }
 
 let loadToken = 0;
-async function load() {
+// inPlace (after an action on this page): keep the rows and the scroll position while reloading, so a
+// handled entry just drops out and the ones below move up, instead of the list jumping to the top.
+async function load({ inPlace = false } = {}) {
   const token = ++loadToken;
-  $("rows").replaceChildren(el("tr", {}, el("td", { colspan: 7, class: "muted" }, el("span", { class: "spinner" }), " Loading…")));
+  if (!inPlace) {
+    $("rows").replaceChildren(el("tr", {}, el("td", { colspan: 7, class: "muted" }, el("span", { class: "spinner" }), " Loading…")));
+  }
   const params = { show: $("show").value, kind: $("kind").value, q: $("filter").value.trim(),
                    page: state.page, per_page: $("per-page").value };
   if (scopeJob()) params.job = scopeJob();
@@ -76,30 +79,61 @@ async function load() {
   state.page = data.page; // the server keeps the page in range
   if (!scopeJob()) $("scope").options[0].textContent = `all jobs (${fmt(data.waiting)} images)`;
   for (const it of state.items) if (it.state !== "missing") state.selected.delete(keyOf(it));
+  const scroller = document.querySelector(".missing-main");
+  const top = scroller.scrollTop;
   render();
+  if (inPlace) scroller.scrollTop = top;
 }
 
 function goToPage(n) {
   const pages = state.meta?.pages || 1;
   const page = Math.min(pages, Math.max(1, Number.isFinite(n) ? Math.floor(n) : state.page));
-  $("page-input").value = page;
+  for (const p of pagers) p.input.value = page;
   if (page === state.page) return;
   state.page = page;
   load();
 }
 
+// The same pager above the list (in the sticky header) and below it.
+function makePager(box) {
+  const button = (text, title, go) => el("button", { type: "button", title, onclick: () => goToPage(go()) }, text);
+  const p = {
+    box,
+    first: button("«", "First page", () => 1),
+    prev: button("‹", "Previous page", () => state.page - 1),
+    input: el("input", { type: "number", class: "page-input", min: 1, step: 1, inputmode: "numeric",
+                         title: "Type a page number and press Enter" }),
+    total: el("span", { class: "muted" }),
+    next: button("›", "Next page", () => state.page + 1),
+    last: button("»", "Last page", () => state.meta?.pages || 1),
+    range: el("span", { class: "muted small" }),
+  };
+  p.input.onchange = () => goToPage(parseInt(p.input.value, 10));
+  box.replaceChildren(p.first, p.prev, el("span", { class: "page-jump" }, p.input, p.total), p.next, p.last, p.range);
+  return p;
+}
+const pagers = [makePager($("pager-top")), makePager($("pager-bottom"))];
+
+// The sticky column headings sit under the sticky header, whose height changes (pager shown or not,
+// wrapping on narrow windows).
+new ResizeObserver(([e]) => {
+  document.querySelector(".missing-main").style.setProperty("--head-h", `${e.borderBoxSize[0].blockSize}px`);
+}).observe(document.querySelector(".missing-head"));
+
 function renderPager() {
   const { page, pages, matching, per_page: per } = state.meta;
-  const input = $("page-input");
-  input.max = pages;
-  if (document.activeElement !== input) input.value = page;
-  input.style.width = `${String(pages).length + 3}ch`;
-  $("page-total").textContent = `/ ${fmt(pages)}`;
-  $("first-page").disabled = $("prev-page").disabled = page <= 1;
-  $("last-page").disabled = $("next-page").disabled = page >= pages;
   const from = matching ? (page - 1) * per + 1 : 0;
-  $("page-range").textContent = `${fmt(from)}–${fmt(Math.min(matching, page * per))} of ${fmt(matching)}`;
-  $("pager").hidden = matching <= per && page === 1;
+  for (const p of pagers) {
+    p.input.max = pages;
+    p.input.disabled = false;
+    if (document.activeElement !== p.input) p.input.value = page;
+    p.input.style.width = `${String(pages).length + 3}ch`;
+    p.total.textContent = `/ ${fmt(pages)}`;
+    p.first.disabled = p.prev.disabled = page <= 1;
+    p.last.disabled = p.next.disabled = page >= pages;
+    p.range.textContent = `${fmt(from)}–${fmt(Math.min(matching, page * per))} of ${fmt(matching)}`;
+    p.box.hidden = matching <= per && page === 1;
+  }
 }
 
 // ---------------------------------------------------------------- rendering
@@ -124,13 +158,17 @@ function updateBulk() {
   if (state.working) {
     setWorking();
   } else {
-    $("sel-count").replaceChildren(n ? `${fmt(n)} selected` : "Tick entries to create or hide several at once (the selection is kept across pages).");
+    $("sel-count").replaceChildren(n ? `${fmt(n)} selected` : "");
+    $("sel-count").hidden = !n;
     $("sel-count").classList.remove("working");
   }
   $("clear-sel").hidden = !n || !!state.working;
   $("bulk-create").disabled = $("bulk-hide").disabled = !n || !!state.working;
   // While working, nothing else can be changed; afterwards load() re-renders the pager as it should be.
-  if (state.working) for (const id of LOCKED_WHILE_WORKING) $(id).disabled = true;
+  if (state.working) {
+    for (const id of LOCKED_WHILE_WORKING) $(id).disabled = true;
+    for (const p of pagers) for (const c of [p.first, p.prev, p.input, p.next, p.last]) c.disabled = true;
+  }
   else for (const id of ["scope", "show", "kind", "filter", "per-page", "check-all"]) $(id).disabled = false;
   document.body.setAttribute("aria-busy", state.working ? "true" : "false");
 }
@@ -139,6 +177,7 @@ function updateBulk() {
 function setWorking(text) {
   if (text !== undefined) state.working = text;
   $("sel-count").replaceChildren(el("span", { class: "spinner" }), " ", state.working);
+  $("sel-count").hidden = false;
   $("sel-count").classList.add("working");
 }
 
@@ -254,7 +293,7 @@ async function run(items, fn, working) {
   } finally {
     for (const it of items) state.busy.delete(keyOf(it));
     state.working = null;
-    await load();
+    await load({ inPlace: true });
   }
   // The last open entry was just handled: offer to re-check the images they held up.
   if (before > 0 && state.meta?.missing === 0 && state.meta.waiting > 0) await offerRecheck();
@@ -379,11 +418,6 @@ async function init() {
     }
     render();
   };
-  $("first-page").onclick = () => goToPage(1);
-  $("prev-page").onclick = () => goToPage(state.page - 1);
-  $("next-page").onclick = () => goToPage(state.page + 1);
-  $("last-page").onclick = () => goToPage(state.meta?.pages || 1);
-  $("page-input").onchange = () => goToPage(parseInt($("page-input").value, 10));
   $("clear-sel").onclick = () => { state.selected.clear(); render(); };
   $("bulk-create").onclick = () => create(selectedItems());
   $("bulk-hide").onclick = () => {
