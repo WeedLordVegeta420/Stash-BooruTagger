@@ -400,3 +400,24 @@ html.blur-images img:not(.brand-icon), html.blur-images video { filter: blur(60p
 .hi-all { gap: 8px; margin-bottom: 6px; }
 .hi-above { gap: 8px; margin-top: 8px; }
 .hi-above input { width: 240px; }
+
+/* Tag hierarchy: from tag groups */
+.tg-picker { display: inline-flex; align-items: center; gap: 6px; }
+.tg-picker input { width: 220px; }
+.tg-combo { position: relative; display: inline-block; }
+.tg-menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 100%; max-height: 260px; overflow-y: auto;
+  margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+.tg-menu li { padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+.tg-menu li:hover, .tg-menu li.active { background: var(--panel-2); }
+.tg-node { margin: 0 0 10px; max-width: 1100px; }
+.tg-node-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px;
+  background: var(--panel-2); border-radius: 6px; }
+.tg-node-head label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tg-tags { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 8px 2px 30px; }
+.tg-tag { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.tg-tag.linked { opacity: .6; cursor: default; color: var(--good); }
+.tg-tag .hi-name { font-weight: 500; }
+.tg-also { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 0 5px; }
+.tg-preview { font-size: 13px; line-height: 1.7; }
+code { font-size: 12px; background: var(--panel-2); padding: 1px 4px; border-radius: 4px; }

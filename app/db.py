@@ -288,9 +288,12 @@ def put_links(kind: str, values: dict[str, object]) -> None:
         raise
 
 
-def age_links() -> None:
-    """Make every saved answer due for a refresh, keeping it until the new one arrives."""
-    conn().execute("UPDATE danbooru_links SET fetched = 0")
+def age_links(kind: str | None = None) -> None:
+    """Make every saved answer (of one kind, or all) due for a refresh, keeping it until the new one arrives."""
+    if kind:
+        conn().execute("UPDATE danbooru_links SET fetched = 0 WHERE kind = ?", (kind,))
+    else:
+        conn().execute("UPDATE danbooru_links SET fetched = 0 WHERE kind IN ('implications', 'renames')")
 
 
 # ---- Tag hierarchy: the user's choices -------------------------------------------------------

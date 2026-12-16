@@ -4,7 +4,24 @@ const $ = (id) => document.getElementById(id);
 // groups: parent suggestions from the server; current: the parent key being edited.
 // ticks: key -> Set of child ids ticked (to put under it); names: key -> edited name of a new parent;
 // above: key -> {id, name} of the user's tag to put the parent itself under.
-const state = { groups: [], current: null, ticks: new Map(), names: new Map(), above: new Map(), saving: false };
+const state = { groups: [], current: null, ticks: new Map(), names: new Map(), above: new Map(), saving: false,
+  source: "implications" };
+// The tag groups source (taggroups.js) supplies its own endpoints, list text and editor.
+const sources = {
+  implications: {
+    base: "/api/hierarchy",
+    fetching: ["Asking Danbooru about your tags…", "Which tags imply which (cat ears → animal ears), and which were renamed. "],
+    refreshConfirm: "Ask Danbooru about every tag again? It takes a minute or two. If it can't finish, the saved answers are still used.",
+    empty: "Danbooru suggests no parents for your tags.",
+    summary: (todo, tags) => `${plural(todo, "parent")} to review, placing ${plural(tags, "tag")}`,
+    meta: (g) => `${plural(g.todo, "tag")} to place · ${plural(g.score, "image")}`,
+    isNew: (g) => !g.id,
+    matches: (g, q) => g.children.some((c) => c.name.toLowerCase().includes(q)),
+    editor: () => renderImplicationEditor(),
+    apply: () => applyImplication(),
+  },
+};
+const src = () => sources[state.source];
 const POLL_MS = 1500;
 
 // ---------------------------------------------------------------- helpers
@@ -58,22 +75,24 @@ function visible() {
   return state.groups.filter((g) => {
     const s = g.skipped ? "skipped" : g.done ? "done" : "todo";
     if (show !== "all" && show !== s) return false;
-    return !q || g.name.toLowerCase().includes(q) || g.children.some((c) => c.name.toLowerCase().includes(q));
+    return !q || g.name.toLowerCase().includes(q) || src().matches(g, q);
   });
 }
 
 // ---------------------------------------------------------------- loading
 // Danbooru's answers are fetched once (in the background, with progress); then the list is built.
 async function waitForDanbooru(force = false) {
+  const source = state.source;
   let st;
   try {
-    st = await api(force ? "/api/hierarchy/refresh" : "/api/hierarchy/status", force ? { method: "POST" } : {});
+    st = await api(src().base + (force ? "/refresh" : "/status"), force ? { method: "POST" } : {});
   } catch (e) {
     showMessage(el("p", { class: "err-text" }, e.message));
     return;
   }
   if (st.ready && !st.running) {
     $("refresh").disabled = false;
+    if (source !== state.source) return; // switched while waiting
     await loadGroups();
     return;
   }
@@ -81,12 +100,12 @@ async function waitForDanbooru(force = false) {
   if (st.running) {
     const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 0;
     showMessage(
-      el("h2", {}, "Asking Danbooru about your tags…"),
-      el("p", { class: "muted" }, "Which tags imply which (cat ears → animal ears), and which were renamed. This is done once: ",
+      el("h2", {}, src().fetching[0]),
+      el("p", { class: "muted" }, src().fetching[1], "This is done once: ",
         "the answers are saved, so next time the page opens straight away."),
       el("div", { class: "bl-bar hi-progress" }, el("span", { style: `width:${pct}%` })),
       el("p", { class: "muted small" }, st.total ? `${fmt(st.done)} of about ${fmt(st.total)} requests (one a second)` : "Starting…"));
-    setTimeout(() => waitForDanbooru(), POLL_MS);
+    setTimeout(() => { if (source === state.source) waitForDanbooru(); }, POLL_MS);
     return;
   }
   // Stopped with something still missing: Danbooru refused or couldn't be reached.
@@ -106,9 +125,11 @@ function showMessage(...children) {
 }
 
 async function loadGroups(keep) {
+  const source = state.source;
   let data;
   try {
-    data = await api("/api/hierarchy");
+    data = await api(src().base);
+    if (source !== state.source) return;
   } catch (e) {
     showMessage(el("p", { class: "err-text" }, e.message));
     return;
@@ -123,7 +144,7 @@ async function loadGroups(keep) {
 function renderSummary() {
   const todo = state.groups.filter((g) => !g.done && !g.skipped);
   const tags = todo.reduce((n, g) => n + g.todo, 0);
-  $("summary").textContent = `${plural(todo.length, "parent")} to review, placing ${plural(tags, "tag")}`;
+  $("summary").textContent = src().summary(todo.length, tags);
 }
 
 function listItem(g) {
@@ -132,9 +153,8 @@ function listItem(g) {
     class: [g.key === state.current && "active", g.done && !g.skipped && "done", g.skipped && "skipped"].filter(Boolean).join(" "),
     onclick: () => select(g),
   },
-  el("div", { class: "dl-name" }, g.done && !g.skipped ? "✓ " : "", g.name, " ", g.id ? null : el("span", { class: "tagkind new" }, "new")),
-  el("div", { class: "dl-meta muted small" }, g.skipped ? "skipped" : g.done ? "done"
-    : `${plural(g.todo, "tag")} to place · ${plural(g.score, "image")}`));
+  el("div", { class: "dl-name" }, g.done && !g.skipped ? "✓ " : "", g.name, " ", src().isNew(g) ? el("span", { class: "tagkind new" }, "new") : null),
+  el("div", { class: "dl-meta muted small" }, g.skipped ? "skipped" : g.done ? "done" : src().meta(g)));
 }
 
 function renderList() {
@@ -241,12 +261,17 @@ function renderFooter(g) {
 
 function renderEditor() {
   const g = byKey(state.current);
-  const ed = $("hi-editor");
   if (!g) {
-    ed.replaceChildren(el("div", { class: "de-empty muted" }, state.groups.length
-      ? "Nothing left to review in this list." : "Danbooru suggests no parents for your tags."));
+    $("hi-editor").replaceChildren(el("div", { class: "de-empty muted" }, state.groups.length
+      ? "Nothing left to review in this list." : src().empty));
     return;
   }
+  src().editor(g);
+}
+
+function renderImplicationEditor() {
+  const g = byKey(state.current);
+  const ed = $("hi-editor");
   const head = el("div", { class: "de-head" },
     el("h2", {}, g.id ? g.name : (state.names.get(g.key) ?? g.name), " ", g.id ? null : el("span", { class: "tagkind new" }, "new")),
     el("div", { class: "muted small" }, g.id ? `In Stash · ${plural(g.images, "image")} · ` : "Not in Stash yet: created when you apply · ",
@@ -273,7 +298,11 @@ function renderEditor() {
 }
 
 // ---------------------------------------------------------------- actions
-async function applyAndNext() {
+function applyAndNext() {
+  return src().apply();
+}
+
+async function applyImplication() {
   const g = byKey(state.current);
   if (!g || state.saving) return;
   const p = pending(g);
@@ -347,12 +376,27 @@ function init() {
   let typing;
   $("filter").oninput = () => { clearTimeout(typing); typing = setTimeout(relist, 150); };
   $("refresh").onclick = () => {
-    if (confirm("Ask Danbooru about every tag again? It takes a minute or two. If it can't finish, the saved answers are still used.")) {
-      waitForDanbooru(true);
-    }
+    if (confirm(src().refreshConfirm)) waitForDanbooru(true);
   };
+  for (const b of $("source").querySelectorAll("button")) b.onclick = () => setSource(b.dataset.source);
   document.addEventListener("keydown", onKey);
+  const want = new URLSearchParams(location.search).get("source") || localStorage.getItem("hierarchy-source");
+  setSource(sources[want] ? want : "implications");
+}
+
+// Switches between suggestions from implications and from tag groups (kept in the URL).
+function setSource(source) {
+  state.source = source;
+  localStorage.setItem("hierarchy-source", source);
+  const url = new URL(location.href);
+  if (source === "implications") url.searchParams.delete("source"); else url.searchParams.set("source", source);
+  history.replaceState(null, "", url);
+  for (const b of $("source").querySelectorAll("button")) b.classList.toggle("on", b.dataset.source === source);
+  state.groups = [];
+  state.current = null;
+  $("filter").placeholder = source === "groups" ? "Filter by group or tag name…" : "Filter by tag name…";
+  showMessage(el("p", { class: "muted" }, "Loading…"));
   waitForDanbooru();
 }
 
-init();
+// Started by taggroups.js once it has added its source (it loads after this script).

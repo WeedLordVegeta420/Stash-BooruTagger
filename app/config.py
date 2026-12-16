@@ -49,6 +49,9 @@ class Settings:
     suggest_series: bool = True
     # Optional parent tag for series tags the app creates, e.g. "Copyright".
     series_parent_tag: str = ""
+    # New tags the app creates go under the parent tag of the Danbooru tag group that lists them,
+    # once that group is mapped on the Tag hierarchy page (through a "tag group:" alias).
+    place_new_tags_in_groups: bool = False
     # Model tag names that are never suggested.
     blacklist: list[str] = field(default_factory=list)
     # How ratings are entered in the tagger: stars5 | stars10 | decimal (0.0-10.0).

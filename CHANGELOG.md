@@ -14,6 +14,10 @@ breaking changes; they'll be called out here.
   can be created with their Danbooru description, and placed under your own tags. Links are only
   added, never removed, and never make loops. Danbooru is asked once per tag; the answers are saved
   and refreshed after a month.
+- Tag hierarchy **From tag groups**: organizes tags into categories from Danbooru's tag groups
+  (*Hair styles* › *Ponytails* › *Side Ponytail*), one group at a time, with a preview of the result.
+  Which of your tags a group or heading maps to is kept in Stash, as a `tag group:…` alias on it.
+- Setting to put new tags the app creates under their tag group's mapped parent tag (off by default).
 
 ### Changed
 

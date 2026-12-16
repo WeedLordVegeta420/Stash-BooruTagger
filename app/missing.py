@@ -9,7 +9,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import danbooru, db
+from . import danbooru, db, taggroups
 from .config import get_settings, save_settings
 from .matching import character_name
 from .stash import StashClient, StashError
@@ -159,6 +159,7 @@ def create(client: StashClient, items: list[dict]) -> list[dict]:
                     parent_id = parent["id"]
                 parents = [parent_id]
             desc = danbooru.tag_description(it["booru"]) if s.danbooru_tag_descriptions else None
+            parents = taggroups.with_group_parents(client, it["booru"], parents, s)
             t = client.create_tag(it["name"], parents, desc)
             results.append({**it, "ok": True, "result": "created" + (" with description" if desc else ""),
                             "existing": t})

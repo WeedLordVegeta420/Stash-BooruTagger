@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, db, details, feedback, hierarchy, media, missing, taggers
+from . import __version__, batch, config, danbooru, db, details, feedback, hierarchy, media, missing, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import StashClient, StashError
@@ -306,8 +306,11 @@ def save(body: SaveRequest):
                 parent = client.lookup_tag(s.series_parent_tag) or client.create_tag(s.series_parent_tag)
                 parents = [parent["id"]]
             desc = None
-            if name != s.marker_tag and s.danbooru_tag_descriptions:
-                desc = danbooru.tag_description(body.tag_sources.get(name) or danbooru.booru_source(name, s.tag_prefix))
+            key = body.tag_sources.get(name) or danbooru.booru_source(name, s.tag_prefix)
+            if name != s.marker_tag:
+                if s.danbooru_tag_descriptions:
+                    desc = danbooru.tag_description(key)
+                parents = taggroups.with_group_parents(client, key, parents, s)
             tag = client.create_tag(name, parents, desc)
             created.append(tag["name"] + (" (with Danbooru description)" if desc else ""))
         tag_ids.append(tag["id"])
@@ -648,6 +651,48 @@ class HierarchySkip(BaseModel):
 def hierarchy_skip(body: HierarchySkip):
     db.set_hierarchy_skip(body.key, body.skipped)
     return {"ok": True}
+
+
+# ---- tag hierarchy: categories from Danbooru's tag groups -----------------------------------
+@app.get("/api/hierarchy/groups/status")
+def taggroups_status():
+    """Whether every tag group page is saved; starts fetching the missing ones (with progress)."""
+    return taggroups.status(stash())
+
+
+@app.post("/api/hierarchy/groups/refresh")
+def taggroups_refresh():
+    return taggroups.status(stash(), force=True)
+
+
+@app.get("/api/hierarchy/groups")
+def taggroups_list():
+    return taggroups.build(stash())
+
+
+class TagGroupTarget(BaseModel):
+    id: str | None = None
+    name: str = ""
+    path: list[str] = []
+
+
+class TagGroupPlacement(BaseModel):
+    id: str
+    path: list[str] = []
+
+
+class TagGroupApply(BaseModel):
+    page: str
+    group: TagGroupTarget
+    nodes: list[TagGroupTarget] = []
+    placements: list[TagGroupPlacement] = []
+    unticked_ids: list[str] = []
+
+
+@app.post("/api/hierarchy/groups/apply")
+def taggroups_apply(body: TagGroupApply):
+    return taggroups.apply(stash(), body.page, body.group.model_dump(), [n.model_dump() for n in body.nodes],
+                           [p.model_dump() for p in body.placements], body.unticked_ids)
 
 
 @app.get("/accuracy")

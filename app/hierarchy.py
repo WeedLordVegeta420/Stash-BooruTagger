@@ -30,7 +30,8 @@ def tag_keys(tag: dict, prefix: str) -> list[str]:
     """Danbooru names a Stash tag goes by: its name (without the prefix), then its aliases. Only the
     name says what the tag's parents are (an alias is often a narrower tag folded into it, e.g.
     cow_print_bikini into Bikini); the aliases help recognise a parent that already exists."""
-    keys = [danbooru.booru_source(tag["name"], prefix)] + [danbooru.booru_name(a) for a in tag["aliases"]]
+    keys = [danbooru.booru_source(tag["name"], prefix)] + [
+        danbooru.booru_name(a) for a in tag["aliases"] if not a.lower().startswith("tag group:")]
     return list(dict.fromkeys(k for k in keys if k))
 
 
@@ -92,7 +93,8 @@ def _run(client: StashClient, force: bool) -> None:
     try:
         tags = client.tags_with_links()
         if force:  # look everything up again; the old answers stay usable until replaced
-            db.age_links()
+            db.age_links(IMPLICATIONS)
+            db.age_links(RENAMES)
         # A first estimate, so progress doesn't jump back: about as many implication requests as
         # rename requests (fetch() raises it if more are needed).
         keys = list(dict.fromkeys(k for t in tags for k in tag_keys(t, prefix)))
@@ -143,6 +145,22 @@ def _public() -> dict:
 
 
 # ---- the suggestions ---------------------------------------------------------------------------
+def name_index(tags: list[dict], s: Settings) -> dict[str, dict]:
+    """Danbooru name -> Stash tag: names before aliases, and an old (renamed) name finds it too."""
+    keys_of = {t["id"]: tag_keys(t, s.tag_prefix) for t in tags}
+    renames = danbooru.links(RENAMES, list(dict.fromkeys(k for ks in keys_of.values() for k in ks)))
+    index: dict[str, dict] = {}
+    for t in tags:
+        if keys_of[t["id"]]:
+            index.setdefault(keys_of[t["id"]][0], t)
+    for t in tags:
+        for k in keys_of[t["id"]]:
+            index.setdefault(k, t)
+            index.setdefault(renames.get(k) or k, t)
+    return index
+
+
+
 def build(client: StashClient, s: Settings | None = None) -> dict:
     """Parent groups from the saved implications: [{key, name, parent, children, ...}], the ones
     with the most images still to place first."""
@@ -153,15 +171,7 @@ def build(client: StashClient, s: Settings | None = None) -> dict:
     all_keys = list(dict.fromkeys(k for ks in keys_of.values() for k in ks))
     renames = danbooru.links(RENAMES, all_keys)
     names_of = {tid: [renames.get(ks[0]) or ks[0]] if ks else [] for tid, ks in keys_of.items()}  # the name only
-    # Danbooru name -> Stash tag: names before aliases, and an old (renamed) name finds it too.
-    index: dict[str, dict] = {}
-    for t in tags:
-        if keys_of[t["id"]]:
-            index.setdefault(keys_of[t["id"]][0], t)
-    for t in tags:
-        for k in keys_of[t["id"]]:
-            index.setdefault(k, t)
-            index.setdefault(renames.get(k) or k, t)
+    index = name_index(tags, s)
     implications = danbooru.links(IMPLICATIONS, list(dict.fromkeys(n for ns in names_of.values() for n in ns)))
     parent_keys = list(dict.fromkeys(p for ps in implications.values() for p in ps or []))
     above = danbooru.links(IMPLICATIONS, parent_keys)  # where Danbooru puts the parents themselves

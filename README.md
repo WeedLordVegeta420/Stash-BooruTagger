@@ -338,6 +338,32 @@ The first visit asks Danbooru about every tag (about one request per 100 tags, a
 minute or two), with progress shown. The answers are saved and refreshed after a month, or now with
 *Refresh from Danbooru*.
 
+### From tag groups
+
+Switch to **From tag groups** to organize tags into categories from Danbooru's
+[tag groups](https://danbooru.donmai.us/wiki_pages/tag_groups) (*Hair styles* › *Ponytails* ›
+*Side Ponytail*). Only groups that list some of your tags are shown, most images first, and only your
+tags in them:
+
+- **The group's parent tag**: one of your tags (one named like the group is picked for you), or a new
+  one.
+- **Headings**: each heading of the group page can get a parent tag of its own (under the group's), or
+  put its tags straight into the one above. Tick the tags to place; unticked ones are remembered.
+- **What applying does** shows the result as a tree before you apply.
+
+The mapping is kept in Stash, as an alias on the parent tag: `tag group:hair styles` for the group,
+`tag group:hair styles/hairstyles/ponytails` for a heading. You can see it, change it or remove it in
+Stash, and picking another tag here moves the alias. The prefix keeps these aliases from ever matching
+a model's tag.
+
+With *Put new tags under their Danbooru tag group's parent tag* on in Settings, tags the app creates
+later (in the tagger, batch jobs or Missing tags) go under the parent tag of the most specific mapped
+heading or group that lists them.
+
+The group pages (about 90) are read from Danbooru once, a second apart, and refreshed after a month.
+Nested bullets on the pages (*crown* › *diadem*) aren't used as links: a tag just belongs to its
+heading.
+
 ## Troubleshooting
 
 The status next to the title shows *Not connected* when the app can't reach Stash; hover over it to

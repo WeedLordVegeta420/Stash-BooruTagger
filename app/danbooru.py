@@ -201,6 +201,22 @@ def links_to_fetch(kind: str, names: list[str], force: bool = False) -> list[str
     return [n for n in names if n not in saved or now - saved[n][1] > LINKS_MAX_AGE]
 
 
+def wiki_source(page: str) -> str | None:
+    """A wiki page's DText as written (None if there's no such page). Not saved here: the caller
+    keeps what it needs. Raises RateLimited or httpx errors."""
+    if not _throttle():
+        raise RateLimited()
+    r = _http.get(WIKI_URL.format(quote(page, safe="")))
+    _note_response(r)
+    if r.status_code == 429:
+        raise RateLimited()
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    data = r.json()
+    return None if data.get("is_deleted") else (data.get("body") or "")
+
+
 def fetch_links(kind: str, names: list[str], progress=None) -> None:
     """Look the names up on Danbooru, LINKS_BATCH at a time, saving each batch as it arrives.
     progress(batch_done) is called after each one. Raises RateLimited or httpx errors."""

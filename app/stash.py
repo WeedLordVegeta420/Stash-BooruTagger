@@ -211,6 +211,18 @@ class StashClient:
                 self._tag_index.setdefault(alias.strip().lower(), entry)
         return entry
 
+    def remove_tag_alias(self, tag_id: str, alias: str) -> None:
+        t = self.gql("query($id: ID!) { findTag(id: $id) { id aliases } }", {"id": tag_id})["findTag"]
+        if t is None:
+            return
+        aliases = [a for a in t.get("aliases") or [] if a.lower() != alias.lower()]
+        if len(aliases) != len(t.get("aliases") or []):
+            self.gql("mutation($i: TagUpdateInput!) { tagUpdate(input: $i) { id } }",
+                     {"i": {"id": tag_id, "aliases": aliases}})
+            with self._tags_lock:
+                if self._tag_index is not None:
+                    self._tag_index.pop(alias.strip().lower(), None)
+
     def add_performer_alias(self, performer_id: str, alias: str) -> dict:
         p = self.gql("query($id: ID!) { findPerformer(id: $id) { id name disambiguation alias_list } }",
                      {"id": performer_id})["findPerformer"]

@@ -16,7 +16,7 @@ from unittest import mock
 import httpx
 import pytest
 
-from app import batch, config, danbooru, db, hierarchy, missing, taggers
+from app import batch, config, danbooru, db, hierarchy, missing, taggers, taggroups
 from app import stash as stash_module
 from app.config import Settings
 from app.stash import StashClient, StashError
@@ -51,6 +51,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(batch, "runner", batch.Runner())
     monkeypatch.setattr(missing, "_cache", {})
     monkeypatch.setattr(hierarchy, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
+    monkeypatch.setattr(taggroups, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     yield
     c = getattr(db._local, "conn", None)
     if c is not None:

@@ -14,7 +14,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields
 
-from . import danbooru, db, feedback, media, taggers
+from . import danbooru, db, feedback, media, taggers, taggroups
 from .config import Settings, get_settings
 from .matching import fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
@@ -783,8 +783,11 @@ class Runner:
                     ctx.created["tags"][parent["id"]] = parent["name"]
                 parents = [parent["id"]]
             desc = None
+            key = booru or danbooru.booru_source(name, s.tag_prefix)
             if booru is not None and s.danbooru_tag_descriptions:
-                desc = danbooru.tag_description(booru or danbooru.booru_source(name, s.tag_prefix))
+                desc = danbooru.tag_description(key)
+            if booru is not None:
+                parents = taggroups.with_group_parents(client, key, parents, s)
             tag = client.create_tag(name, parents, desc)
             ctx.created["tags"][tag["id"]] = tag["name"]
             self._say(f"Created tag {tag['name']}")
