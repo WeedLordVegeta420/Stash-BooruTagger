@@ -7,6 +7,13 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Changed
+
+- Missing tags: after creating, aliasing or hiding an entry the list stays where it was (the entry
+  drops out and the ones below move up) instead of jumping back to the top. The selection buttons and
+  a second pager sit in a header that stays at the top while scrolling, with the column headings
+  just under it.
+
 ### Fixed
 
 - The review queue and the Missing tags page were slow with a large queue (20–30 seconds with a few
