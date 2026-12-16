@@ -1313,19 +1313,20 @@ function wire() {
   });
 }
 
-// Old links to Settings on this page (/?settings=1) go to the Settings page.
-if (new URLSearchParams(location.search).get("settings")) location.replace("/settings");
-
 (async function init() {
   setDirection("DESC");
   wire();
   addFolderButton($("search"));
   restoreListPrefs(); // before loadSettings(), which drops the marker filter if no marker tag is set
-  // /?mode=review&job=5 (from the Batch page) opens that job's review queue.
+  // /tagging?mode=review&job=5 (from the Batch page) opens that job's review queue.
   const params = new URLSearchParams(location.search);
   if (params.get("mode") === "review") {
     $("mode").value = "review";
     state.wantedReviewJob = params.get("job") || "";
+    state.list.page = 1;
+  } else if (["untagged", "unorganized", "unmarked", "all"].includes(params.get("mode"))) {
+    // /tagging?mode=untagged (from the dashboard) starts that list from its first page.
+    $("mode").value = params.get("mode");
     state.list.page = 1;
   }
   await loadReviewJobs(state.wantedReviewJob);

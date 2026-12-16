@@ -8,12 +8,12 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, db, details, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, duplicates, feedback, hierarchy, media, missing, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -65,8 +65,36 @@ async def stash_error(_: Request, exc: StashError):
 
 # ---- pages / settings ------------------------------------------------------
 @app.get("/")
-def index():
+def index(request: Request):
+    # Links from before the dashboard took the homepage: /?mode=review&job=5, /?image=12, /?settings=1
+    params = request.query_params
+    if "settings" in params:
+        return RedirectResponse("/settings")
+    if params:
+        return RedirectResponse("/tagging?" + str(params))
+    return FileResponse(ROOT / "static" / "dashboard.html")
+
+
+@app.get("/tagging")
+def tagging_page():
     return FileResponse(ROOT / "static" / "index.html")
+
+
+@app.get("/api/dashboard/progress")
+def dashboard_progress(measure: str = "tagged", refresh: bool = False):
+    if measure not in dashboard.MEASURES:
+        raise HTTPException(400, f"Unknown measure {measure}")
+    try:
+        return dashboard.progress(stash(), measure, refresh)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/dashboard/todo/{card}")
+def dashboard_todo(card: str):
+    if card not in dashboard.TODO:
+        raise HTTPException(404, "Unknown card")
+    return dashboard.todo(stash(), card)
 
 
 @app.get("/settings")

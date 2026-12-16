@@ -157,7 +157,7 @@ function row(it, peak) {
   const busy = state.busy.has(k);
   const locked = busy || !!state.working;
   const job = scopeJob();
-  const open = (id) => `/?mode=review${job ? `&job=${job}` : ""}&image=${id}`;
+  const open = (id) => `/tagging?mode=review${job ? `&job=${job}` : ""}&image=${id}`;
   const actions = [];
   if (it.state === "missing") {
     actions.push(

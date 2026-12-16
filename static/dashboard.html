@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="dashboard-page">
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Dashboard</h1>
+  <span id="status" class="status" title="">Checking Stash…</span>
+  <div class="spacer"></div>
+  <span id="updated" class="muted small"></span>
+  <button id="refresh" type="button" title="Count everything again">⟳ Refresh</button>
+</header>
+
+<main class="dash-main">
+  <section class="dash-section" aria-labelledby="progress-h">
+    <div class="dash-head">
+      <h2 id="progress-h">Tagging progress</h2>
+      <div class="spacer"></div>
+      <label class="dash-measure">An image counts as done when it
+        <select id="measure">
+          <option value="tagged">has at least one tag</option>
+          <option value="organized">is marked organized</option>
+          <option value="marker" id="measure-marker">has the marker tag</option>
+        </select></label>
+    </div>
+    <div id="progress" class="dash-progress" aria-busy="true">
+      <div class="dash-figure"><span id="p-pct" class="dash-big">–</span>
+        <span id="p-text" class="muted">Counting images in Stash…</span></div>
+      <div id="p-meter" class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+        <div id="p-fill" class="meter-fill"></div></div>
+      <div class="dash-progress-foot">
+        <span id="p-todo" class="muted"></span>
+        <div class="spacer"></div>
+        <a id="p-tag" class="button" href="/tagging">Tag them one by one</a>
+        <a id="p-batch" class="button primary" href="/batch">Start a batch job for them</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="dash-section" aria-labelledby="todo-h">
+    <div class="dash-head"><h2 id="todo-h">Waiting for you</h2></div>
+    <div id="cards" class="dash-cards"></div>
+  </section>
+
+  <section class="dash-section" aria-labelledby="jobs-h">
+    <div class="dash-head"><h2 id="jobs-h">Batch jobs</h2><div class="spacer"></div>
+      <a class="button" href="/batch">Manage Batch Jobs</a></div>
+    <ul id="jobs" class="dash-jobs"><li class="muted small">Loading…</li></ul>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/dashboard.js"></script>
+</body>
+</html>

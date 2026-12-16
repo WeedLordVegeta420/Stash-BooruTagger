@@ -129,7 +129,7 @@ try {
   mkdirSync(OUT, { recursive: true });
 
   // Tagging page: the first image waiting in the job's review queue, with its suggestions.
-  await open(`/?mode=review&job=${JOB}`);
+  await open(`/tagging?mode=review&job=${JOB}`);
   await waitFor(`!!document.querySelector("#grid .thumb")`, "the review queue");
   await evaluate(`document.querySelector("#grid .thumb").click()`);
   await waitFor(`document.querySelectorAll("#suggestions .row").length > 0`, "suggestions", 120000);

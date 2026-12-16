@@ -4,8 +4,9 @@
 // inserted right where this script is, before the page's own script runs.
 (() => {
   const PAGES = [
+    { path: "/", label: "Dashboard", title: "Tagging progress, and what's waiting on the other pages" },
     // Tag images
-    { path: "/", label: "Tagging", title: "Tag images one at a time" },
+    { path: "/tagging", label: "Tagging", title: "Tag images one at a time" },
     { path: "/batch", label: "Batch jobs", title: "Tag many images automatically" },
     // Fix what held tagging up
     { path: "/missing", label: "Missing tags", title: "Tags and performers the model wanted that aren't in Stash" },
@@ -15,7 +16,7 @@
     { path: "/hierarchy", label: "Tag hierarchy", title: "Parent tags suggested from Danbooru" },
     { path: "/duplicates", label: "Duplicates", title: "Find and merge tags and performers that are the same" },
   ];
-  const GROUP_STARTS = new Set(["/missing", "/details"]); // a little gap before each group
+  const GROUP_STARTS = new Set(["/tagging", "/missing", "/details"]); // a little gap before each group
   const here = location.pathname.replace(/\/+$/, "") || "/";
 
   const el = (tag, attrs = {}, ...children) => {
@@ -25,11 +26,11 @@
     return e;
   };
 
-  const brand = el("a", { class: "nav-brand", href: "/", title: "Tagging" },
+  const brand = el("a", { class: "nav-brand", href: "/", title: "Dashboard" },
     el("img", { class: "brand-icon", src: "/static/favicon.svg", alt: "", width: 20, height: 20 }),
     "Stash BooruTagger", el("span", { class: "app-version", id: "nav-version" }));
   const links = PAGES.map((p) => el("a", {
-    id: "nav-" + (p.path.slice(1) || "tagging"),
+    id: "nav-" + (p.path.slice(1) || "dashboard"),
     class: ["nav-link", p.path === here && "active", GROUP_STARTS.has(p.path) && "group-start"].filter(Boolean).join(" "),
     href: p.path, title: p.title, "aria-current": p.path === here ? "page" : null,
   }, p.label));
@@ -49,7 +50,7 @@
       document.getElementById("nav-version").textContent = `v${info.version}`;
       batch.classList.toggle("running", info.running_jobs > 0);
       batch.title = info.running_jobs > 0
-        ? `${info.running_jobs} batch job${info.running_jobs === 1 ? "" : "s"} running` : PAGES[1].title;
+        ? `${info.running_jobs} batch job${info.running_jobs === 1 ? "" : "s"} running` : PAGES.find((p) => p.path === "/batch").title;
     } catch { /* the page shows its own connection errors */ }
   }
   refresh();

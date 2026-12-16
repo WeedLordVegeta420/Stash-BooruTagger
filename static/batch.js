@@ -271,7 +271,7 @@ function renderJob() {
   if (["done", "cancelled", "paused"].includes(j.status) && j.failed && !j.recheck) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
   if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", title: "Copy this job's settings into the New job form to adjust and start", onclick: () => runAgain(j) }, "Run again…"));
   if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", class: "danger", title: "Remove this job and its results from the app (nothing in Stash changes)", onclick: () => deleteJob(j) }, "Delete"));
-  if (j.waiting && j.status !== "undone") buttons.unshift(el("a", { class: "button primary", href: `/?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)} waiting`));
+  if (j.waiting && j.status !== "undone") buttons.unshift(el("a", { class: "button primary", href: `/tagging?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)} waiting`));
   if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
 
   const r = j.rules;
@@ -419,7 +419,7 @@ function chip(text, cls, title) {
 
 function resultCard(it) {
   const p = it.plan || {};
-  const open = it.status === "queued" ? `/?mode=review&job=${state.selected}&image=${it.image_id}` : `/?image=${it.image_id}`;
+  const open = it.status === "queued" ? `/tagging?mode=review&job=${state.selected}&image=${it.image_id}` : `/tagging?image=${it.image_id}`;
   const chips = [
     ...(p.performers || []).map((x) => chip(x.name, "perf added", `Performer · ${(x.score * 100).toFixed(0)}%`)),
     ...(p.new_performers || []).map((x) => chip(x.display || x.name, "perf new", `New performer · ${(x.score * 100).toFixed(0)}%`)),

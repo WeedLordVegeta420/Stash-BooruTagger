@@ -202,6 +202,21 @@ the Settings page shows them as fixed, and they're never written into it.
 
 ## Using it
 
+The app opens on the **Dashboard**:
+
+- **Tagging progress** over your whole library. Choose what counts as done: an image with at least
+  one tag, one marked organized, or one with your marker tag. Its buttons start tagging the rest,
+  by hand or in a batch job. Image counts take a few seconds on a large library, so they're kept
+  for five minutes; **⟳ Refresh** counts again.
+- **Waiting for you**: what each page has left to do, with a link to it. That covers images in the
+  review queue, missing tags and performers, tags and performers without a description or image,
+  parent tags to review, possible duplicates and accuracy recommendations.
+- **Batch jobs**: a running job's progress, and the latest jobs with their review queues.
+
+Everything is counted live from Stash and the app's database; the dashboard stores nothing.
+
+Tagging images one at a time is on the **Tagging** page (`/tagging`):
+
 1. Pick a list on the left (*Images with no tags*, *Not organized*, *All images*, or a batch job's
    *Review queue*) and optionally search by path or title. 📁 picks a Stash library folder.
    Choose 30, 60 or 100 images per page; the next page loads in the background. *Random* keeps

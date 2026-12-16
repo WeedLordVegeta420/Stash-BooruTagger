@@ -222,6 +222,6 @@ def test_app_info_for_the_navigation_bar(stash):
 
 def test_pages_and_scripts_are_revalidated_but_thumbnails_keep_their_caching(stash):
     api = TestClient(app)
-    for path in ("/", "/static/app.js", "/static/style.css", "/hierarchy", "/duplicates", "/settings", "/static/settings.js"):
+    for path in ("/", "/tagging", "/static/app.js", "/static/style.css", "/hierarchy", "/duplicates", "/settings", "/static/dashboard.js"):
         assert api.get(path).headers["cache-control"] == "no-cache", path
     assert "cache-control" not in api.get("/api/app").headers

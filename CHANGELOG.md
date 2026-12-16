@@ -7,7 +7,17 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Dashboard** (the new homepage): tagging progress over the whole library, counted as images with
+  at least one tag, marked organized, or with the marker tag; what's waiting on each page (review
+  queue, missing tags, tag details, tag hierarchy, duplicates, accuracy); and the batch jobs, with a
+  running one's progress.
+
 ### Changed
+
+- The Tagging page moved from `/` to `/tagging`. Old links (`/?mode=review&job=5`, `/?image=12`)
+  still lead there.
 
 - Missing tags: example images open in the review queue in a new tab, and pausing the mouse on one
   shows a larger preview (clips play muted).
