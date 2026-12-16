@@ -69,6 +69,11 @@ def index():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+@app.get("/settings")
+def settings_page():
+    return FileResponse(ROOT / "static" / "settings.html")
+
+
 @app.get("/batch")
 def batch_page():
     return FileResponse(ROOT / "static" / "batch.html")

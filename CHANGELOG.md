@@ -11,6 +11,9 @@ breaking changes; they'll be called out here.
 
 - Missing tags: example images open in the review queue in a new tab, and pausing the mouse on one
   shows a larger preview (clips play muted).
+- Settings are a page of their own (`/settings`, **⚙ Settings** in the navigation bar) instead of a
+  window on the Tagging page, grouped into sections, with the Stash connection status shown and a
+  warning before leaving with unsaved changes.
 - Tagging: under the image's title, its folder (hover for the full path, click to copy) and the
   galleries it's in, each linking to the gallery in Stash.
 

@@ -17,7 +17,6 @@
   ];
   const GROUP_STARTS = new Set(["/missing", "/details"]); // a little gap before each group
   const here = location.pathname.replace(/\/+$/, "") || "/";
-  const onTagging = here === "/";
 
   const el = (tag, attrs = {}, ...children) => {
     const e = document.createElement(tag);
@@ -34,10 +33,8 @@
     class: ["nav-link", p.path === here && "active", GROUP_STARTS.has(p.path) && "group-start"].filter(Boolean).join(" "),
     href: p.path, title: p.title, "aria-current": p.path === here ? "page" : null,
   }, p.label));
-  // Settings live in a window on the Tagging page (app.js opens it); elsewhere this goes there.
-  const settings = onTagging
-    ? el("button", { id: "open-settings", type: "button", class: "nav-settings", title: "Settings" }, "⚙ Settings")
-    : el("a", { class: "nav-settings button", href: "/?settings=1", title: "Settings (on the Tagging page)" }, "⚙ Settings");
+  const settings = el("a", { id: "nav-settings", class: ["nav-settings button", here === "/settings" && "active"].filter(Boolean).join(" "),
+    href: "/settings", title: "Settings", "aria-current": here === "/settings" ? "page" : null }, "⚙ Settings");
   const nav = el("nav", { class: "app-nav", "aria-label": "Pages" }, brand, el("div", { class: "nav-links" }, ...links),
     el("div", { class: "spacer" }), settings);
   document.currentScript.replaceWith(nav);

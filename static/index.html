@@ -146,54 +146,6 @@
   </main>
 </div>
 
-<dialog id="settings">
-  <form method="dialog" id="settings-form">
-    <h2>Settings</h2>
-    <label>Stash URL <input name="stash_url" placeholder="http://localhost:9999"></label>
-    <label>Stash address for links <input name="stash_public_url" placeholder="(same as the Stash URL)"
-      title="Where your browser opens Stash, for the Stash ↗ links. Only needed when the app reaches Stash at an address your browser can't, e.g. inside Docker."></label>
-    <label>Stash API key <input name="stash_api_key" type="password" autocomplete="off"
-      placeholder="(Settings → Security in Stash)"></label>
-    <label class="inline small"><input name="clear_api_key" type="checkbox"> Clear saved API key</label>
-    <label>Default model <select name="model"></select></label>
-    <div class="row">
-      <label>General threshold <input name="threshold" type="number" step="0.01" min="0" max="1"></label>
-      <label>Character threshold <input name="character_threshold" type="number" step="0.01" min="0" max="1"></label>
-    </div>
-    <label class="inline"><input name="include_characters" type="checkbox"> Suggest characters (as Stash performers)</label>
-    <label class="inline"><input name="create_missing_performers" type="checkbox"> Create performers that don't exist in Stash yet</label>
-    <label class="inline"><input name="include_ratings" type="checkbox"> Suggest rating tags (rating:explicit …)</label>
-    <label class="inline"><input name="underscores_to_spaces" type="checkbox"> Turn underscores into spaces (long_hair → long hair)</label>
-    <label class="inline"><input name="suggest_series" type="checkbox"> Suggest series tags for characters (looked up on Danbooru)</label>
-    <label>Parent tag for new series tags <input name="series_parent_tag" placeholder="e.g. Copyright (optional)"></label>
-    <label class="inline" title="Once a tag group is mapped to one of your tags on the Tag hierarchy page"><input name="place_new_tags_in_groups" type="checkbox"> Put new tags under their Danbooru tag group's parent tag (set on the Tag hierarchy page)</label>
-    <label class="inline"><input name="danbooru_descriptions" type="checkbox"> Show Danbooru wiki descriptions on hover when Stash has none</label>
-    <label class="inline"><input name="danbooru_tag_descriptions" type="checkbox"> Give tags the app creates their Danbooru wiki description</label>
-    <label class="inline"><input name="title_case" type="checkbox"> Title Case tag names (long hair → Long Hair)</label>
-    <label>Image rating
-      <select name="rating_system">
-        <option value="stars5">5 stars</option>
-        <option value="stars10">10 stars</option>
-        <option value="decimal">Decimal (0.0 – 10.0)</option>
-      </select></label>
-    <label class="inline"><input name="create_missing_tags" type="checkbox"> Create tags that don't exist in Stash yet</label>
-    <label class="inline"><input name="mark_organized" type="checkbox"> Tick "Mark organized" by default</label>
-    <label class="inline" title="Blurs every image and video on all pages, e.g. for screenshots. Tagging is unaffected.">
-      <input name="blur_images" type="checkbox"> Blur all images (NSFW filter, for screenshots)</label>
-    <label>Tag prefix <input name="tag_prefix" placeholder="e.g. booru: (optional)"></label>
-    <label>Marker tag: added to every image saved through this app
-      <input name="marker_tag" placeholder="e.g. BooruTagged (optional; leave blank for none)"></label>
-    <label>Never suggest (comma or newline separated)
-      <textarea name="blacklist" rows="3" placeholder="e.g. simple_background, white_background"></textarea></label>
-    <div class="actions">
-      <span id="settings-msg" class="muted small"></span>
-      <div class="spacer"></div>
-      <button value="cancel" formnovalidate type="submit">Cancel</button>
-      <button id="settings-save" class="primary" type="button">Save</button>
-    </div>
-  </form>
-</dialog>
-
 <div id="toast" class="toast" hidden></div>
 <div id="hovercard" class="hovercard" hidden></div>
 <script src="/static/folder-picker.js"></script>

@@ -180,7 +180,8 @@ such as `:0.3.0` (or `:0.3.0-gpu`) in place of `:latest`.
 
 ## Configuration
 
-Open **Settings** in the app (saved to `config.json`; see `config.example.json`).
+Open **⚙ Settings** at the right of the navigation bar (`/settings`; saved to `config.json`, see
+`config.example.json`). **Save** applies the changes and checks the connection to Stash again.
 The `STASH_URL`, `STASH_API_KEY` and `STASH_PUBLIC_URL` environment variables override the file;
 the Settings page shows them as fixed, and they're never written into it.
 

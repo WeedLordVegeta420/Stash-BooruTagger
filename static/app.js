@@ -98,61 +98,7 @@ async function loadSettings() {
 
 async function loadModels() {
   const models = await api("/api/models");
-  for (const sel of [$("model"), document.querySelector("#settings-form [name=model]")]) {
-    sel.replaceChildren(...models.map((m) => el("option", { value: m.key }, m.label)));
-  }
-}
-
-function openSettings() {
-  const f = $("settings-form");
-  const s = state.settings;
-  for (const input of f.elements) {
-    if (!input.name || !(input.name in s)) continue;
-    if (input.type === "checkbox") input.checked = !!s[input.name];
-    else if (input.name === "blacklist") input.value = s.blacklist.join(", ");
-    else input.value = s[input.name];
-  }
-  f.stash_api_key.value = "";
-  f.stash_api_key.placeholder = s.has_api_key ? "•••••• (saved — leave blank to keep)" : "(Settings → Security in Stash)";
-  f.clear_api_key.checked = false;
-  // Settings fixed by environment variables (e.g. in docker-compose.yml) can't be changed here.
-  const ENV_NAMES = { stash_url: "STASH_URL", stash_api_key: "STASH_API_KEY", stash_public_url: "STASH_PUBLIC_URL" };
-  for (const [name, variable] of Object.entries(ENV_NAMES)) {
-    const fixed = (s.env_overrides || []).includes(name);
-    f[name].disabled = fixed;
-    f[name].dataset.title ??= f[name].title;
-    f[name].title = fixed ? `Set by the ${variable} environment variable` : f[name].dataset.title;
-    if (name === "stash_api_key") {
-      f.clear_api_key.disabled = fixed;
-      if (fixed) f.stash_api_key.placeholder = `(set by ${variable})`;
-    }
-  }
-  $("settings-msg").textContent = "";
-  $("settings").showModal();
-}
-
-async function saveSettings() {
-  const f = $("settings-form");
-  const data = {};
-  for (const input of f.elements) {
-    if (!input.name) continue;
-    data[input.name] = input.type === "checkbox" ? input.checked : input.value;
-  }
-  $("settings-msg").textContent = "Saving…";
-  try {
-    await api("/api/settings", { method: "POST", body: data });
-    predCache.clear(); // tag naming may have changed
-    await loadSettings();
-    if (state.work) renderRating(); // the rating system may have changed
-    $("settings").close();
-    const ok = await checkStatus();
-    if (ok) {
-      state.list.page = 1;
-      await loadList();
-    } else toast("Saved, but Stash is not reachable: " + $("status").title, true);
-  } catch (e) {
-    $("settings-msg").textContent = e.message;
-  }
+  $("model").replaceChildren(...models.map((m) => el("option", { value: m.key }, m.label)));
 }
 
 // ---------------------------------------------------------------- image list
@@ -1307,9 +1253,7 @@ function wire() {
   wireHoverCards();
   let raf = 0;
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layoutTiles); }).observe($("tiles"));
-  $("open-settings").onclick = openSettings;
   $("review-recheck").onclick = recheckQueue;
-  $("settings-save").onclick = saveSettings;
   const relist = () => { state.list.page = 1; predCache.clear(); updateReviewLabel(); loadList(); };
   for (const id of ["mode", "sort", "review-job"]) $(id).onchange = relist;
   $("direction").onclick = () => { setDirection($("direction").value === "ASC" ? "DESC" : "ASC"); relist(); };
@@ -1361,7 +1305,6 @@ function wire() {
   $("skip").onclick = next;
 
   document.addEventListener("keydown", (e) => {
-    if ($("settings").open) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); return; }
     if (e.target.matches("input, textarea, select")) return;
     if (e.key === "ArrowRight") next();
@@ -1369,6 +1312,9 @@ function wire() {
     else if (e.key === "Escape" && isMulti()) select([state.sel[0]]);
   });
 }
+
+// Old links to Settings on this page (/?settings=1) go to the Settings page.
+if (new URLSearchParams(location.search).get("settings")) location.replace("/settings");
 
 (async function init() {
   setDirection("DESC");
@@ -1385,15 +1331,10 @@ function wire() {
   await loadReviewJobs(state.wantedReviewJob);
   await loadModels();
   await loadSettings();
-  // /?settings=1 (the Settings link on the other pages) opens Settings.
-  if (params.get("settings")) {
-    history.replaceState(null, "", location.pathname);
-    openSettings();
-  }
   const ok = await checkStatus();
   if (!ok) {
-    openSettings();
-    $("settings-msg").textContent = "Can't reach Stash: " + $("status").title;
+    $("empty").replaceChildren("Can't reach Stash: " + $("status").title + ". ",
+      el("a", { href: "/settings" }, "Check the Stash URL and API key in Settings"), ".");
     return;
   }
   await loadList();
