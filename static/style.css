@@ -705,3 +705,4 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .settings-sub { display: flex; flex-direction: column; gap: 8px; padding-left: 22px; transition: opacity .15s; }
 .settings-sub.off { opacity: .45; }
 .settings-section input.days-input { width: 70px; margin-left: 8px; }
+.lib-clear { white-space: nowrap; padding: 4px 10px; font-size: 13px; }

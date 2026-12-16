@@ -57,9 +57,8 @@ async function takeOff(g) {
 function finishedCard(g) {
   const again = el("button", { type: "button", class: "lib-again", title: "Read it again from the start",
     onclick: (e) => { e.preventDefault(); e.stopPropagation(); location.href = `/read/${g.id}?page=1`; } }, "Read again");
-  const reads = g.progress?.reads || 1;
-  return galleryCard(g, { ratingSystem: settings.rating_system, corner: again,
-    meta: [`Finished ${ago(g.at)}`, reads > 1 ? `Read ${times(reads)}` : ""].filter(Boolean).join(" · ") });
+  // (How many times is on the cover's badge: "✓ Finished ×2".)
+  return galleryCard(g, { ratingSystem: settings.rating_system, corner: again, meta: `Finished ${ago(g.at)}` });
 }
 
 async function loadShelves() {

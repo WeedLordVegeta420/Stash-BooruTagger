@@ -273,8 +273,8 @@ The **Library** browses and reads your Stash galleries in the app, with tabs for
     gallery's page. The × on a cover takes it off the shelf (with **Undo**) without forgetting
     anything: it's back the next time you read it. A gallery not read for 60 days drops off the same
     way (the number of days is a setting; 0 keeps them all).
-  - **Recently finished**: the last galleries you finished, when, and how many times; **Read again**
-    starts one over.
+  - **Recently finished**: the last galleries you finished and when (the cover's badge shows how
+    many times, e.g. *✓ Finished ×2*); **Read again** starts one over.
   - **Reading statistics** over 7 days, 30 days, 12 months or all time: time read, pages read,
     galleries finished and days read (with your current streak), each compared with the period
     before; time read per day (per week over the longer ranges), with the numbers on hover and as
@@ -288,7 +288,8 @@ The **Library** browses and reads your Stash galleries in the app, with tabs for
   tag in Stash, made the first time it's needed. Order by recently added, name, pages,
   rating, date, recently read or random. Untitled galleries are named from their file: for
   `(C84) [Circle (Artist)] Title (Series) [English].zip` the name is *Title*, with the circle and the
-  series as labels.
+  series as labels. **✕ Clear** (shown while any filter is set, here and on the Studios and
+  Performers tabs) clears the search and filters, keeping the order and page size.
 - **Studios** and **Performers**: each with its picture or, without one, the cover of its first
   gallery (marked 🖼). Shows the number of galleries and images, and your reading of them ("Read 5
   of 120 · 2 In Progress"). Search by name, filter by favorites, rating and reading, and order by

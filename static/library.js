@@ -43,6 +43,10 @@ function fromParams(p) {
   state.page = Math.max(1, parseInt(p.get("page"), 10) || 1);
 }
 
+// Any search or filter set (on a studio's or performer's page, its own one doesn't count).
+const filtered = () => !!($("q").value.trim() || $("status").value || $("rating").value || $("favorites").checked ||
+  ["studio", "performer", "tag"].some((k) => k !== FIXED && state[k]));
+
 function setDirection(d) {
   const b = $("direction");
   b.dataset.value = d;
@@ -56,6 +60,7 @@ async function load({ push = false } = {}) {
   const params = toParams();
   const url = `${location.pathname}?${params}`;
   if (push) history.pushState(null, "", url); else history.replaceState(null, "", url);
+  $("clear-filters").hidden = !filtered();
   localStorage.setItem(PREFS_KEY, FIXED
     ? new URLSearchParams([...params].filter(([k]) => REMEMBERED_IN_PERSON.includes(k))).toString() : params.toString());
   if (FIXED) params.set(FIXED, FIXED_ID);
@@ -126,6 +131,16 @@ async function init() {
   };
   $("direction").onclick = () => { setDirection($("direction").dataset.value === "asc" ? "desc" : "asc"); restart(); };
   $("shuffle").onclick = () => { state.seed = Math.floor(Math.random() * 1e6); restart(); };
+  // Back to no search and no filters (Back in the browser returns to the filtered list).
+  $("clear-filters").onclick = () => {
+    $("q").value = "";
+    $("status").value = "";
+    $("rating").value = "";
+    $("favorites").checked = false;
+    for (const k of Object.keys(pickers)) { state[k] = null; pickers[k].set(null); }
+    state.page = 1;
+    load({ push: true });
+  };
   window.addEventListener("popstate", () => {
     fromParams(new URLSearchParams(location.search));
     for (const k of Object.keys(pickers)) pickers[k].set(state[k]);

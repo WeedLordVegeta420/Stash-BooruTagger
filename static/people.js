@@ -37,6 +37,10 @@ function fromParams(p) {
   state.page = Math.max(1, parseInt(p.get("page"), 10) || 1);
 }
 
+// Any search or filter set.
+const filtered = () => !!($("q").value.trim() || $("favorites").checked || $("empty").checked ||
+  $("rating").value || $("reading").value);
+
 // Names read A-Z; the rest most/best/latest first.
 const defaultDirection = () => ($("sort").value === "name" ? "asc" : "desc");
 
@@ -53,6 +57,7 @@ async function load({ push = false } = {}) {
   const params = toParams();
   const url = `${location.pathname}?${params}`;
   if (push) history.pushState(null, "", url); else history.replaceState(null, "", url);
+  $("clear-filters").hidden = !filtered();
   localStorage.setItem(PREFS_KEY, params.toString());
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
@@ -109,6 +114,14 @@ async function init() {
   $("sort").onchange = () => { setDirection(defaultDirection()); restart(); };
   $("direction").onclick = () => { setDirection($("direction").dataset.value === "asc" ? "desc" : "asc"); restart(); };
   $("shuffle").onclick = () => { state.seed = Math.floor(Math.random() * 1e6); restart(); };
+  // Back to no search and no filters (Back in the browser returns to the filtered list).
+  $("clear-filters").onclick = () => {
+    $("q").value = "";
+    $("favorites").checked = $("empty").checked = false;
+    $("rating").value = $("reading").value = "";
+    state.page = 1;
+    load({ push: true });
+  };
   window.addEventListener("popstate", () => { fromParams(new URLSearchParams(location.search)); load(); });
   await load();
 }
