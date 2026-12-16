@@ -246,9 +246,9 @@ function ratingControl(box, { value, system, onChange }) {
           onmouseenter: () => box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i)),
         }, "★"));
       }
-      box.replaceChildren(el("span", { class: "stars" + (steps > 5 ? " many" : ""),
+      box.replaceChildren(...[el("span", { class: "stars" + (steps > 5 ? " many" : ""),
         onmouseleave: () => box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover")) }, stars),
-        el("span", { class: "rating-label small muted" }, text(value)), clear);
+        el("span", { class: "rating-label small muted" }, text(value)), clear].filter(Boolean)); // (a null would show as "null")
     } else {
       const input = el("input", { type: "number", min: 0, max: 10, step: 0.1, class: "rating-input", placeholder: "–",
         title: "Rating 0.0 – 10.0", value: value == null ? "" : (value / 10).toFixed(1) });
@@ -256,7 +256,7 @@ function ratingControl(box, { value, system, onChange }) {
         const v = parseFloat(input.value);
         set(input.value.trim() === "" || Number.isNaN(v) ? null : Math.round(Math.min(10, Math.max(0, v)) * 10));
       });
-      box.replaceChildren(input, el("span", { class: "muted small" }, "/ 10"), clear);
+      box.replaceChildren(...[input, el("span", { class: "muted small" }, "/ 10"), clear].filter(Boolean));
     }
   };
   render();
