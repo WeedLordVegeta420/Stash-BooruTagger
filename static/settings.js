@@ -81,6 +81,8 @@ function values() {
 
 let clean = "";
 function markDirty() {
+  // The Dashboard's sections only matter while it's shown.
+  $("dashboard-parts").classList.toggle("off", !form.library_dashboard.checked);
   const dirty = JSON.stringify(values()) !== clean;
   $("settings-save").disabled = !dirty || saving;
   $("settings-revert").disabled = !dirty || saving;

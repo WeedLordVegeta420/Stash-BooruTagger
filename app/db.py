@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS reading_progress (
     in_progress INTEGER NOT NULL DEFAULT 0, -- a read under way (a reread, once finished): not yet at the end
     first_read REAL,
     last_read  REAL,                     -- NULL: unread (a row may hold only reader choices)
-    prefs      TEXT                      -- JSON: this gallery's own reader choices, else the Settings ones
+    prefs      TEXT,                     -- JSON: this gallery's own reader choices, else the Settings ones
+    shelf_hidden_at REAL                 -- taken off Continue reading (× on the Dashboard) until read again
 );
 CREATE INDEX IF NOT EXISTS reading_progress_read ON reading_progress(last_read);
 
@@ -226,7 +227,8 @@ def _migrate(c: sqlite3.Connection) -> None:
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
                  "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT"},
         "job_items": {"plan": "TEXT", "reviewed": "REAL"},
-        "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0"},
+        "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0",
+                             "shelf_hidden_at": "REAL"},
     }
     added = set()
     for table, cols in wanted.items():
@@ -237,6 +239,13 @@ def _migrate(c: sqlite3.Connection) -> None:
                 added.add(f"{table}.{name}")
     if "reading_progress.reads" in added:  # galleries finished before reads were counted: once
         c.execute("UPDATE reading_progress SET reads = 1 WHERE finished = 1")
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'reading_finishes'").fetchone():
+        # Galleries finished before finishes were logged count once, when last read.
+        c.execute(READING_FINISHES_SCHEMA)
+        c.execute("CREATE INDEX reading_finishes_at ON reading_finishes(at)")
+        c.execute("""INSERT INTO reading_finishes (gallery_id, at, how)
+                     SELECT gallery_id, COALESCE(last_read, first_read, 0), 'earlier' FROM reading_progress
+                     WHERE finished = 1""")
     # Created after the columns exist (the review queue looks items up by image).
     c.execute("CREATE INDEX IF NOT EXISTS job_items_image ON job_items(image_id)")
     # Finds the review queue (status 'queued', reviewed NULL) without reading any item's plan, which
@@ -270,6 +279,14 @@ def _migrate_queue_missing(c: sqlite3.Connection) -> None:
 # job_items_queue, which holds those columns. Named, as SQLite may otherwise pick an index without
 # them and read every item, plans and all, to check.
 QUEUE_ITEMS = "job_items i INDEXED BY job_items_queue"
+
+# Each time a gallery was finished (the reader reaching its end, or Mark as read), for the
+# Dashboard's statistics and Recently finished.
+READING_FINISHES_SCHEMA = """CREATE TABLE reading_finishes (
+    gallery_id TEXT NOT NULL,
+    at         REAL NOT NULL,
+    how        TEXT NOT NULL             -- read (the reader) | marked (Mark as read) | earlier (before the log)
+)"""
 
 QUEUE_MISSING_SCHEMA = """CREATE TABLE queue_missing (
     job_id   INTEGER NOT NULL,

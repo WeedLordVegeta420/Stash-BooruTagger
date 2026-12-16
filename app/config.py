@@ -64,6 +64,13 @@ class Settings:
     reader_mode: str = "single"        # single | double (two pages side by side) | webtoon (one vertical strip)
     reader_fit: str = "height"         # height | width | original
     reader_cover_alone: bool = True    # in double mode, the first page on its own
+    # The Library's Dashboard tab and its sections (with it off, the Library opens on Galleries).
+    library_dashboard: bool = True
+    dashboard_continue: bool = True    # Continue reading
+    dashboard_finished: bool = True    # Recently finished
+    dashboard_stats: bool = True       # Reading statistics
+    # A gallery left partway this many days drops off Continue reading (0: never); reading it brings it back.
+    continue_days: int = 60
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
     # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
     tag_rules: dict = field(default_factory=dict)
@@ -94,6 +101,11 @@ def _coerce(data: dict) -> Settings:
             value = bool(value)
         elif isinstance(default, float):
             value = float(value)
+        elif isinstance(default, int):
+            try:
+                value = int(float(value))
+            except (TypeError, ValueError):
+                value = default
         elif isinstance(default, dict):
             value = value if isinstance(value, dict) else {}
         elif isinstance(default, list):

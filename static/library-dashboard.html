@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="library-page">
+<script src="/static/nav.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Library</h1>
+  <nav id="tabs" class="lib-tabs" aria-label="Library"></nav>
+  <div class="spacer"></div>
+  <div class="gal-zoom" title="Cover size">
+    <button id="zoom-out" type="button" title="Smaller">−</button>
+    <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
+    <button id="zoom-in" type="button" title="Larger">+</button>
+  </div>
+</header>
+
+<main class="lib-main dash" id="lib-main">
+  <section id="continue" class="dash-section" hidden>
+    <div class="dash-head">
+      <h3 class="gal-h">Continue reading <span id="continue-note" class="muted small"></span></h3>
+      <a id="continue-all" class="small" href="/library?status=reading&amp;sort=read">See all</a>
+    </div>
+    <div id="continue-row" class="dash-row"></div>
+    <p id="continue-empty" class="muted small" hidden></p>
+  </section>
+
+  <section id="finished" class="dash-section" hidden>
+    <div class="dash-head">
+      <h3 class="gal-h">Recently finished</h3>
+      <a class="small" href="/library?status=finished&amp;sort=read">See all</a>
+    </div>
+    <div id="finished-row" class="dash-row"></div>
+    <p id="finished-empty" class="muted small" hidden>Galleries you finish will show up here.</p>
+  </section>
+
+  <section id="stats" class="dash-section" hidden>
+    <div class="dash-head">
+      <h3 class="gal-h">Reading statistics <span id="stats-note" class="muted small"></span></h3>
+      <div class="seg" id="range" role="group" aria-label="Range">
+        <button type="button" data-value="7d">7 days</button>
+        <button type="button" data-value="30d">30 days</button>
+        <button type="button" data-value="12m">12 months</button>
+        <button type="button" data-value="all">All time</button>
+      </div>
+    </div>
+    <div id="tiles" class="dash-tiles"></div>
+    <div class="dash-panel">
+      <div class="dash-panel-h"><span id="chart-title">Time read per day</span></div>
+      <div id="chart" class="dash-chart"></div>
+      <p id="chart-empty" class="muted small" hidden>No reading in this range yet. Time read appears here as you read.</p>
+      <details id="chart-table-box" class="dash-table-box"><summary class="small muted">As a table</summary><div id="chart-table"></div></details>
+    </div>
+    <div class="dash-two">
+      <div class="dash-panel"><div class="dash-panel-h">Most read studios</div><div id="top-studios" class="dash-top"></div></div>
+      <div class="dash-panel"><div class="dash-panel-h">Most read performers</div><div id="top-performers" class="dash-top"></div></div>
+    </div>
+    <div class="dash-head"><h3 class="gal-h">Most reread <span class="muted small">all time</span></h3></div>
+    <div id="reread-row" class="dash-row"></div>
+    <p id="reread-empty" class="muted small" hidden>Galleries you read more than once will show up here.</p>
+  </section>
+
+  <p id="all-hidden" class="muted lib-empty" hidden>Every section of the Dashboard is hidden. Choose what to show in <a href="/settings#library-dashboard">Settings → Library</a>.</p>
+  <p id="error" class="muted lib-empty" hidden></p>
+</main>
+
+<div id="chart-tip" class="dash-tip" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/library-dashboard.js"></script>
+</body>
+</html>

@@ -22,6 +22,14 @@ breaking changes; they'll be called out here.
   **Continue**, rating and favorite, the tags most used on its images, its galleries and, for a
   studio, the characters most often in them. A gallery's studio and performers link to those pages. A ♥ marks favorites: in Stash a
   studio's or performer's own favorite, and a gallery's *Favorite* tag.
+- **Library Dashboard** (`/library/dashboard`, where *Library* in the top bar now opens): **Continue
+  reading** (galleries partway through, newest first; × takes one off until it's read again, with
+  Undo, and ones unread for 60 days drop off), **Recently finished**, and **reading statistics** for
+  7 days, 30 days, 12 months or all time (time and pages read, galleries finished, days read and
+  streak, each against the period before; time read per day or week; the most read studios and
+  performers; the most reread galleries). Shown, hidden and tuned under the new *Settings →
+  Library dashboard*; with the Dashboard hidden, the Library opens on Galleries. When each gallery
+  is finished is now recorded (earlier finishes count once, on their last-read day).
 
 ### Changed
 

@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, library, duplicates, feedback, hierarchy, media, missing, people, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, library, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -85,6 +85,14 @@ def tagging_page():
 @app.get("/library")
 def library_page():
     return FileResponse(ROOT / "static" / "library.html")
+
+
+@app.get("/library/dashboard")
+def library_dashboard_page():
+    # Hidden in Settings: the Library opens on its galleries instead.
+    if not get_settings().library_dashboard:
+        return RedirectResponse("/library")
+    return FileResponse(ROOT / "static" / "library-dashboard.html")
 
 
 @app.get("/library/studios")
@@ -170,6 +178,31 @@ class ReaderPrefs(BaseModel):
 @app.post("/api/reading/{gallery_id}/prefs")
 def reading_prefs(gallery_id: str, body: ReaderPrefs):
     return {"prefs": library.set_prefs(stash(), gallery_id, body.prefs), "defaults": library.reader_defaults()}
+
+
+@app.get("/api/library/dashboard")
+def library_dashboard():
+    """The Dashboard's shelves (each only when shown in Settings)."""
+    s, client = get_settings(), stash()
+    return {"continue": reading_dashboard.continue_reading(client) if s.dashboard_continue else None,
+            "finished": reading_dashboard.recently_finished(client) if s.dashboard_finished else None,
+            "stats": s.dashboard_stats}
+
+
+@app.get("/api/library/stats")
+def library_stats(range: str = "30d", tz: int = 0):
+    return reading_dashboard.stats(stash(), range, tz)
+
+
+class ShelfEdit(BaseModel):
+    hidden: bool
+
+
+@app.post("/api/reading/{gallery_id}/shelf")
+def reading_shelf(gallery_id: str, body: ShelfEdit):
+    """Take a gallery off Continue reading (until it's read again), or put it back (Undo)."""
+    (reading_dashboard.hide if body.hidden else reading_dashboard.unhide)(gallery_id)
+    return {"ok": True}
 
 
 @app.post("/api/reading/{gallery_id}/read")
@@ -298,6 +331,12 @@ def write_settings(data: dict):
                           ("reader_fit", library.READER_FITS), ("rating_system", ("stars5", "stars10", "decimal"))):
         if name in data and data[name] not in allowed:
             raise HTTPException(400, f"{name} must be one of {', '.join(allowed)}")
+    if "continue_days" in data:
+        try:
+            if not 0 <= int(data["continue_days"]) <= 3650:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(400, "continue_days must be a whole number of days, 0 to 3650 (0: never)")
     save_settings(data)
     reset_stash()
     return read_settings()

@@ -5,7 +5,8 @@
 (() => {
   const PAGES = [
     { path: "/", label: "Dashboard", title: "Tagging progress, and what's waiting on the other pages" },
-    { path: "/library", label: "Library", title: "Browse and read your galleries" },
+    // (The Library opens on its Dashboard tab; the server sends it on to Galleries when that's hidden.)
+    { path: "/library", href: "/library/dashboard", label: "Library", title: "Browse and read your galleries" },
     // Tag images
     { path: "/tagging", label: "Tagging", title: "Tag images one at a time" },
     { path: "/batch", label: "Batch jobs", title: "Tag many images automatically" },
@@ -35,7 +36,7 @@
   const links = PAGES.map((p) => el("a", {
     id: "nav-" + (p.path.slice(1) || "dashboard"),
     class: ["nav-link", isHere(p) && "active", GROUP_STARTS.has(p.path) && "group-start"].filter(Boolean).join(" "),
-    href: p.path, title: p.title, "aria-current": isHere(p) ? "page" : null,
+    href: p.href || p.path, title: p.title, "aria-current": isHere(p) ? "page" : null,
   }, p.label));
   const settings = el("a", { id: "nav-settings", class: ["nav-settings button", here === "/settings" && "active"].filter(Boolean).join(" "),
     href: "/settings", title: "Settings", "aria-current": here === "/settings" ? "page" : null }, "⚙ Settings");

@@ -80,22 +80,7 @@ async function load({ push = false } = {}) {
 function restart() { state.page = 1; load(); }
 
 // ---------------------------------------------------------------- rendering
-function card(g) {
-  const p = g.progress;
-  const share = inProgress(p) && p.pages ? (p.page + 1) / p.pages : null;
-  const by = g.circle || g.studio?.name;
-  return el("a", { class: "lib-card", href: `/library/gallery/${g.id}`, title: g.full },
-    el("div", { class: "lib-cover" },
-      g.cover_id ? el("img", { src: imageUrl(g.cover_id, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No cover"),
-      p?.finished ? el("span", { class: "lib-badge done", title: progressText(p) },
-        p.reads > 1 ? `✓ Finished ×${p.reads}` : "✓ Finished") : null,
-      favoriteButton(Object.assign(g, { kind: "gallery" })),
-      share != null ? el("div", { class: "lib-progress", title: progressText(p) }, el("div", { style: `width:${share * 100}%` })) : null),
-    el("div", { class: "lib-card-name" }, g.name),
-    el("div", { class: "lib-card-meta muted small" },
-      [by, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`, ratingText(g.rating100, state.settings?.rating_system)]
-        .filter(Boolean).join(" · ")));
-}
+const card = (g) => galleryCard(g, { ratingSystem: state.settings?.rating_system });
 
 function render() {
   const d = state.data;

@@ -28,13 +28,17 @@ function el(tag, attrs = {}, ...children) {
 }
 
 let toastTimer;
-function toast(msg, isErr = false) {
+// action: {label, run} adds a button (e.g. Undo), and the message stays a little longer.
+function toast(msg, isErr = false, action = null) {
   const t = $("toast");
-  t.textContent = msg;
+  t.replaceChildren(msg, ...(action ? [el("button", { type: "button", class: "toast-action", onclick: () => {
+    t.hidden = true;
+    action.run();
+  } }, action.label)] : []));
   t.className = "toast" + (isErr ? " err" : "");
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : 3000);
+  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 7000 : action ? 6000 : 3000);
 }
 
 const imageUrl = (id, kind = "image") => `/api/image/${id}/file?kind=${kind}`;
@@ -133,9 +137,13 @@ function sizeSlider({ slider, smaller, larger, grid, storageKey, fallback }) {
 function libraryTabs(active) {
   const box = $("tabs");
   if (!box) return;
-  box.replaceChildren(...[["galleries", "Galleries", "/library"], ["studios", "Studios", "/library/studios"],
-    ["performers", "Performers", "/library/performers"]].map(([key, label, href]) =>
-    el("a", { href, class: "lib-tab" + (key === active ? " active" : ""), "aria-current": key === active ? "page" : null }, label)));
+  box.replaceChildren(...[["dashboard", "Dashboard", "/library/dashboard"], ["galleries", "Galleries", "/library"],
+    ["studios", "Studios", "/library/studios"], ["performers", "Performers", "/library/performers"]].map(([key, label, href]) =>
+    el("a", { href, id: `lib-tab-${key}`, class: "lib-tab" + (key === active ? " active" : ""), "aria-current": key === active ? "page" : null }, label)));
+  // The Dashboard tab goes when it's hidden in Settings.
+  if (active !== "dashboard") {
+    api("/api/settings").then((s) => { if (!s.library_dashboard) $("lib-tab-dashboard")?.remove(); }).catch(() => {});
+  }
 }
 
 // The same pager above and below a grid. go(n) is asked for page n; render(data) with
@@ -185,6 +193,31 @@ function peopleReadingText(r, galleries) {
 
 // A studio's or performer's card: its picture, or the cover of its first gallery standing in
 // (marked as such). With onFavorite, a ♥ toggles its favorite.
+// A gallery's card: its cover (with its place in it, or Finished), name, and a line under it
+// (studio, pages and rating, unless meta gives another). href: where it goes (its page);
+// cover_href: where the cover goes instead, if elsewhere; corner: one more button on the cover.
+function galleryCard(g, { ratingSystem, meta, href, coverHref, corner } = {}) {
+  const p = g.progress;
+  const share = inProgress(p) && p.pages ? (p.page + 1) / p.pages : null;
+  const by = g.circle || g.studio?.name;
+  const page = href || `/library/gallery/${g.id}`;
+  const cover = el("div", { class: "lib-cover" },
+    g.cover_id ? el("img", { src: imageUrl(g.cover_id, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No cover"),
+    p?.finished ? el("span", { class: "lib-badge done", title: progressText(p) },
+      p.reads > 1 ? `✓ Finished ×${p.reads}` : "✓ Finished") : null,
+    favoriteButton(Object.assign(g, { kind: "gallery" })),
+    corner || null,
+    share != null ? el("div", { class: "lib-progress", title: progressText(p) }, el("div", { style: `width:${share * 100}%` })) : null);
+  const lines = [el("div", { class: "lib-card-name" }, g.name),
+    el("div", { class: "lib-card-meta muted small" }, meta ??
+      [by, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`, ratingText(g.rating100, ratingSystem)].filter(Boolean).join(" · "))];
+  if (!coverHref) return el("a", { class: "lib-card", href: page, title: g.full }, cover, ...lines);
+  // The cover and the name go to different places: two links in one card.
+  return el("div", { class: "lib-card", title: g.full },
+    el("a", { class: "lib-card-link", href: coverHref }, cover),
+    el("a", { class: "lib-card-link", href: page }, ...lines));
+}
+
 function personCard(p, { onFavorite, extra } = {}) {
   const pic = p.picture
     ? el("img", { src: p.picture, alt: "", loading: "lazy" })

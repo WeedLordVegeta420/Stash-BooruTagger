@@ -81,6 +81,20 @@
         </select></label>
     </section>
 
+    <section class="settings-section" id="library-dashboard">
+      <h2>Library dashboard</h2>
+      <p class="hint">The Library's Dashboard tab: what you're reading, what you've finished, and how much you read.</p>
+      <label class="inline"><input name="library_dashboard" type="checkbox"> Show the Dashboard (with it off, <i>Library</i> opens on Galleries)</label>
+      <div class="settings-sub" id="dashboard-parts">
+        <label class="inline"><input name="dashboard_continue" type="checkbox"> Continue reading</label>
+        <label class="inline"><input name="dashboard_finished" type="checkbox"> Recently finished</label>
+        <label class="inline"><input name="dashboard_stats" type="checkbox"> Reading statistics</label>
+        <label class="inline">Leave Continue Reading after this many days of no reading progress (0: never)
+          <input name="continue_days" type="number" min="0" max="3650" step="1" class="days-input"
+            title="A gallery you're partway through leaves the shelf after this long; reading it again brings it back, and your place is kept either way"></label>
+      </div>
+    </section>
+
     <section class="settings-section">
       <h2>Reader</h2>
       <p class="hint">How galleries open in the Library's reader. Changing these in the reader keeps them for that gallery only.</p>

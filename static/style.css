@@ -648,3 +648,60 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .reader-hint.fading { opacity: 0; }
 .reader-error { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--bad); }
 .check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
+
+/* ---- Library: Dashboard tab ---- */
+.lib-main.dash { padding-top: 10px; }
+.dash-section { margin-bottom: 26px; }
+.dash-section.loading .dash-tiles, .dash-section.loading .dash-panel { opacity: .5; transition: opacity .15s; }
+.dash-head { display: flex; align-items: center; gap: 12px; margin: 8px 0 10px; }
+.dash-head .gal-h { margin: 0; flex: 1; }
+/* One row of covers, scrolled sideways when there are more than fit. */
+.lib-grid-row { display: grid; grid-auto-flow: column; grid-auto-columns: var(--thumb, 170px); gap: 14px;
+  overflow-x: auto; padding-bottom: 8px; }
+.lib-card-link { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; min-width: 0; }
+.lib-card .lib-card-link:hover .lib-cover { border-color: var(--accent); }
+.lib-shelf-x { position: absolute; top: 5px; left: 5px; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  background: #000b; border-color: transparent; font-size: 16px; line-height: 1; opacity: 0; transition: opacity .12s; }
+#continue-row .lib-badge { display: none; }
+.lib-again { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap;
+  background: #000c; opacity: 0; transition: opacity .12s; font-size: 12px; padding: 4px 10px; }
+.lib-card:hover .lib-shelf-x, .lib-shelf-x:focus-visible, .lib-card:hover .lib-again, .lib-again:focus-visible { opacity: 1; }
+.toast-action { margin-left: 12px; padding: 2px 10px; font-size: 13px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.dash-tile, .dash-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.dash-tile-value { font-size: 26px; font-weight: 600; margin-top: 2px; display: flex; align-items: baseline; gap: 10px; }
+.dash-delta { font-size: 12px; font-weight: 500; }
+.dash-delta.up { color: var(--good); }
+.dash-delta.down { color: var(--muted); }
+.dash-panel { margin-bottom: 12px; }
+.dash-panel-h { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.dash-chart { width: 100%; }
+.dash-chart svg { display: block; }
+.dash-bar { fill: var(--accent); }
+.dash-hit { fill: transparent; }
+.dash-hit.on { fill: #ffffff10; }
+.dash-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 4; }
+.dash-axis { stroke: var(--border); stroke-width: 1; }
+.dash-tick { fill: var(--muted); font-size: 11px; }
+.dash-tip { position: fixed; z-index: 30; pointer-events: none; background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 10px; font-size: 12px; box-shadow: 0 6px 20px #0008; }
+.dash-tip-h { font-weight: 600; margin-bottom: 2px; }
+.dash-table-box summary { cursor: pointer; margin-top: 6px; }
+.dash-table { border-collapse: collapse; margin-top: 6px; }
+.dash-table th, .dash-table td { text-align: left; padding: 2px 14px 2px 0; }
+.dash-table th { color: var(--muted); font-weight: 500; }
+.dash-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.dash-two .dash-panel { margin-bottom: 12px; }
+.dash-top { display: flex; flex-direction: column; gap: 6px; }
+.dash-top-row { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; padding: 3px 4px; border-radius: 6px; }
+.dash-top-row:hover { background: var(--panel-2); }
+.dash-top-pic { width: 40px; height: 40px; flex: none; border-radius: 6px; overflow: hidden; background: var(--panel-2); }
+.dash-top-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dash-top-main { flex: 1; min-width: 0; }
+.dash-top-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-top-bar { height: 6px; margin-top: 5px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.dash-top-bar > div { height: 100%; background: var(--accent); border-radius: 0 3px 3px 0; }
+.dash-top-num { text-align: right; flex: none; line-height: 1.35; }
+.settings-sub { display: flex; flex-direction: column; gap: 8px; padding-left: 22px; transition: opacity .15s; }
+.settings-sub.off { opacity: .45; }
+.settings-section input.days-input { width: 70px; margin-left: 8px; }

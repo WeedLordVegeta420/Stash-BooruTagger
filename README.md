@@ -192,6 +192,7 @@ the Settings page shows them as fixed, and they're never written into it.
 | General / character threshold | Confidence at which a suggestion starts out ticked. The slider in the UI adjusts the general threshold for the session. |
 | Underscores → spaces, Title Case, Tag prefix | How model tags (`long_hair`) map to Stash tag names. Existing Stash tags are matched case-insensitively by name **and alias**, so you can alias e.g. `Long Hair` to `long_hair`. |
 | Create missing tags | Create tags in Stash that don't exist yet; otherwise they are skipped. |
+| Show the Dashboard, its sections, and *Leave Continue reading after* (*Library dashboard*) | Whether the Library has its Dashboard tab (without it, *Library* in the top bar opens Galleries); which of Continue reading, Recently finished and Reading statistics it shows; and after how many days without reading a gallery you're partway through leaves Continue reading (default 60; 0: never). Reading it again brings it back. |
 | Ratings (*Library*) | How every rating is shown and entered: 5 stars, 10 stars, or a decimal 0.0–10.0. It applies to the rating above *Save & next* on the Tagging page and to galleries, studios and performers in the Library. Stash stores ratings as 0–100 (a star is 20 or 10; 7.5 is 75). On the Tagging page, click the current star again (or ×) to clear; ↺ undoes the change. The rating is saved with the tags; with several images selected it applies to all, and "mixed" ratings are left alone unless you set one. |
 | Danbooru wiki descriptions for new tags | Tags the app creates (from the tagger or a batch job) get the Danbooru wiki summary and a link to the page as their Stash description. Looked up by the model's tag name, so Title Case or a prefix don't matter. The marker and series parent tags are left blank, as are tags with no wiki page. |
 | Suggest characters / Create missing performers | Character tags from the model become **performers**. `rem_(re:zero)` is matched case-insensitively against performer names, aliases and "Name (Disambiguation)"; the series picks between same-named performers. New ones are created as `Rem`, disambiguation `re:zero`, with `rem_(re:zero)` as an alias. |
@@ -261,8 +262,25 @@ Thresholds can also be set or reset by hand on the page.
 
 ## Library
 
-The **Library** (`/library`) browses and reads your Stash galleries in the app, with tabs for
-**Galleries**, **Studios** and **Performers**.
+The **Library** browses and reads your Stash galleries in the app, with tabs for its **Dashboard**,
+**Galleries**, **Studios** and **Performers**. *Library* in the top bar opens the Dashboard
+(`/library/dashboard`), or Galleries (`/library`) when the Dashboard is hidden in Settings.
+
+- **Dashboard**: where you are and how much you read. Each section can be hidden under
+  *Settings → Library dashboard*, and so can the whole tab.
+  - **Continue reading**: the galleries you're partway through (rereads too), most recently read
+    first, with your place on the cover. The cover opens the reader there; the name goes to the
+    gallery's page. The × on a cover takes it off the shelf (with **Undo**) without forgetting
+    anything: it's back the next time you read it. A gallery not read for 60 days drops off the same
+    way (the number of days is a setting; 0 keeps them all).
+  - **Recently finished**: the last galleries you finished, when, and how many times; **Read again**
+    starts one over.
+  - **Reading statistics** over 7 days, 30 days, 12 months or all time: time read, pages read,
+    galleries finished and days read (with your current streak), each compared with the period
+    before; time read per day (per week over the longer ranges), with the numbers on hover and as
+    a table; the studios and performers you read most; and the galleries you've reread most.
+    Days are your own (the browser's time zone). Galleries finished before this version count once,
+    on the day you last read them, in *All time* only. Incognito reading is never counted.
 
 - **Galleries**: covers in a grid, searchable by name or path, and filtered by studio, performer, tag,
   rating, favorites and reading status (unread, in progress, finished). The ♡ on a card (or

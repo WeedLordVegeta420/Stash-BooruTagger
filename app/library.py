@@ -344,6 +344,9 @@ def save_position(client: StashClient, gallery_id: str, session: str, page: int,
     page = max(0, min(page, max(pages - 1, 0)))
     c = db.conn()
     _ensure_row(client, gallery_id, pages)
+    before = c.execute("SELECT finished, in_progress FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone()
+    if finished and (not before["finished"] or before["in_progress"]):  # a read counted: logged when
+        c.execute("INSERT INTO reading_finishes (gallery_id, at, how) VALUES (?, ?, 'read')", (gallery_id, now))
     # (Every SET expression sees the row as it was before this update.)
     c.execute("""UPDATE reading_progress SET page = :page, pages = :pages, last_read = :now,
                  first_read = COALESCE(first_read, :now),
@@ -372,7 +375,11 @@ def mark_read(client: StashClient, gallery_id: str, now: float | None = None) ->
     now = now or time.time()
     g = get_gallery(client, gallery_id) or {}
     _ensure_row(client, gallery_id, g.get("image_count") or 0)
-    db.conn().execute("""UPDATE reading_progress SET finished = 1, in_progress = 0,
+    c = db.conn()
+    before = c.execute("SELECT finished, in_progress FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone()
+    if not before["finished"] or before["in_progress"]:
+        c.execute("INSERT INTO reading_finishes (gallery_id, at, how) VALUES (?, ?, 'marked')", (gallery_id, now))
+    c.execute("""UPDATE reading_progress SET finished = 1, in_progress = 0,
                          reads = reads + (finished = 0 OR in_progress = 1),
                          last_read = ?, first_read = COALESCE(first_read, ?),
                          pages = CASE WHEN pages = 0 THEN ? ELSE pages END WHERE gallery_id = ?""",
@@ -380,7 +387,9 @@ def mark_read(client: StashClient, gallery_id: str, now: float | None = None) ->
 
 
 def mark_unread(gallery_id: str) -> None:
-    """Forget where you are and that it was read (the sittings and this gallery's reader choices stay)."""
+    """Forget where you are and that it was read, and when (the sittings and this gallery's reader
+    choices stay)."""
+    db.conn().execute("DELETE FROM reading_finishes WHERE gallery_id = ?", (gallery_id,))
     db.conn().execute("""UPDATE reading_progress SET page = 0, finished = 0, reads = 0, in_progress = 0,
                          first_read = NULL, last_read = NULL
                          WHERE gallery_id = ?""", (gallery_id,))
