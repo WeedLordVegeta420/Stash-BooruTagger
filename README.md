@@ -24,8 +24,6 @@ It has mostly been tested with anime-style content, but works with photorealisti
   in the app (one or two pages, manga order, or webtoon). Your place is kept, and a Dashboard shows
   what to continue and how much you read.
 
-How each page works is explained under **?** in the app's top bar.
-
 ## Screenshots
 
 **Tagging:** suggestions for one image, with their confidence, ready to tick and save.
@@ -72,20 +70,15 @@ cd Stash-BooruTagger
 .\run.ps1 -Gpu           # NVIDIA GPU build; -Cpu switches back
 ```
 
-Open <http://127.0.0.1:7860> and enter your Stash address under **⚙ Settings**. The first run
-installs the dependencies into `.venv`; the first tagging downloads the model (~380 MB) into `models/`.
-If PowerShell blocks scripts, run `powershell -ExecutionPolicy Bypass -File run.ps1`.
-
-> **Keep it on this computer.** The app has no login and full access to your Stash. `run.ps1`
-> listens on `127.0.0.1` only; `-HostAddress 0.0.0.0` opens it to your whole network. Never expose
-> it to the internet.
+Open <http://127.0.0.1:7860> and enter your Stash address under **⚙ Settings**.
 
 **Updating:** stop the app (`Ctrl+C`) and run `.\run.ps1 -Update` (with your usual options). It
 pulls the latest version (or, for a ZIP download, unpacks the latest release over it), installs new
 dependencies and starts the app. Your settings, database and models are kept.
 
-**Any OS, by hand** (after cloning):
+## Manual Setup (Any OS)
 
+Clone the repo and then setup the Python environment and launch:
 ```sh
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip
