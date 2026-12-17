@@ -1,6 +1,9 @@
 """Similar images and galleries, from Stash's tags and performers and the model's tag scores."""
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+
+import json
 
 from app import config, db, images, library, similar
 from app.main import app
@@ -79,8 +82,8 @@ class Client:
         if "findImages" in query and "image_filter: $i" in query:
             field = next(iter(v["i"]))
             rows = [{"id": i, "tags": [{"id": x} for x in t], "performers": [{"id": x} for x in p], "galleries": [{"id": g}]}
-                    for i, (g, t, p) in ASSIGNED.items() if (t if field == "tag_count" else p)]
-            return {"findImages": {"images": rows if v["f"]["page"] == 1 else []}}
+                    for i, (g, t, p) in sorted(ASSIGNED.items(), key=lambda x: int(x[0])) if (t if field == "tag_count" else p)]
+            return {"findImages": {"images": rows if v["f"]["page"] == 1 else []}}  # (in id order, as Stash sends them)
         if "findGalleries" in query:
             field = next(iter(v["i"]))
             rows = [{"id": g, "tags": [{"id": x} for x in t], "performers": [{"id": x} for x in p]}
@@ -98,7 +101,8 @@ class Client:
 
 @pytest.fixture
 def index(tmp_path, monkeypatch):
-    monkeypatch.setattr(similar, "INDEX_PATH", tmp_path / "similar-index.npz")
+    monkeypatch.setattr(similar, "INDEX_HOME", tmp_path / "similar-index")
+    monkeypatch.setattr(similar, "LEGACY_PATH", tmp_path / "similar-index.npz")
     monkeypatch.setattr(similar, "_index", None)
     monkeypatch.setattr(similar, "_mapper", [None])
     config.save_settings({**config.get_settings().__dict__, "model": MODEL, "marker_tag": "BooruTagged",
@@ -162,9 +166,12 @@ def test_an_image_analysed_or_tagged_after_the_build_still_finds_others(index):
 
 
 def test_the_index_is_saved_and_rebuilt_when_stale(index, monkeypatch):
-    assert similar.INDEX_PATH.exists()
+    first = similar._newest()
+    assert first is not None and (first / "meta.json").exists() and not (first / "work").exists()
+    assert not (similar.INDEX_HOME / "building").exists()
     monkeypatch.setattr(similar, "_index", None)
-    ix = similar.index()  # (from the file)
+    ix = similar.index()  # (from the files, read from disk as needed)
+    assert isinstance(ix.spaces["content"].post_img, np.memmap)
     assert ix.meta["images"] == 10 and ix.meta["galleries"] == 9
     assert not similar.stale(ix, index)
     assert similar.stale(ix, index, model="another-model")
@@ -182,6 +189,7 @@ def test_the_index_is_saved_and_rebuilt_when_stale(index, monkeypatch):
     finally:
         del PREDICTED["100"]
     assert index.looked_up == before + 1
+    assert similar._newest() != first and similar.index().meta["images"] == 11
 
 
 def test_routes_and_the_images_view(index, monkeypatch):
@@ -198,3 +206,41 @@ def test_routes_and_the_images_view(index, monkeypatch):
     page = api.get("/api/library/images?similar=4&by=content").json()
     assert page["state"] == "ok" and page["items"][0]["id"] in ("1", "20")
     assert api.get("/api/library/images/count?similar=4&by=content").json()["count"] == len(similar.similar_images(index, "4", "content", 0, 600)["ids"])
+
+
+def results(client):
+    return {(i, k): (r["ids"], r["scores"]) for i in ("1", "3", "4", "20", "6")
+            for k in similar.KINDS for r in [similar.similar_images(client, i, k, 0, 20)]} | {
+           (g, k): (r["ids"], r["scores"]) for g in ("10", "30", "90")
+           for k in similar.KINDS for r in [similar.similar_galleries(client, g, k, 0, 20)]}
+
+
+def test_a_build_in_many_small_passes_gives_the_same_index(index, monkeypatch):
+    whole = results(index)
+    monkeypatch.setattr(similar, "BUILD_CHUNK", 3)   # (a few entries read at a time...)
+    monkeypatch.setattr(similar, "BUILD_BLOCK", 4)   # (... and a few tags' worth put in place each pass)
+    similar.rebuild(index)
+    assert similar.status()["state"] == "idle", similar.status()
+    assert results(index) == whole
+
+
+def test_an_index_saved_before_0_8_is_used_until_the_first_new_build(index, monkeypatch):
+    ix = similar.index()
+    arrays = {n: np.array(getattr(ix, n)) for n in similar.Index.ARRAYS}  # (copies: nothing left mapping the files)
+    arrays["meta"] = np.frombuffer(json.dumps(ix.meta).encode(), dtype=np.uint8)
+    for k, s in ix.spaces.items():
+        arrays[f"{k}_vocab"] = np.frombuffer(json.dumps(s.vocab).encode(), dtype=np.uint8)
+        arrays.update({f"{k}_{f}": np.array(getattr(s, f)) for f in similar.Index.SPACE_ARRAYS})
+    whole = results(index)
+    np.savez(similar.LEGACY_PATH, **arrays)
+    similar._index = None  # (not monkeypatch: it would keep the old index, and its files, open)
+    del ix, s
+    import gc
+    gc.collect()
+    import shutil
+    shutil.rmtree(similar.INDEX_HOME)
+    old = similar.index()
+    assert old.folder is None and results(index) == whole  # (the old file, as it was)
+    assert similar.stale(old, index)  # (and replaced at the first check)
+    similar.rebuild(index)
+    assert similar.index().folder is not None and not similar.LEGACY_PATH.exists()

@@ -20,6 +20,12 @@ breaking changes; they'll be called out here.
     tried again at the next start.
   - **Note:** once converted, the database can't be opened by v0.7.0 or earlier. Backups made
     before it can still be restored (and are converted at the next start).
+- **Similar images and galleries: a leaner index.** It's built a block at a time from files on disk
+  rather than all in memory, so a big library needs more time rather than more memory (on a library
+  with 660,000 indexed images, the build's peak went from about 860 MB to about 200 MB), and it's
+  read from disk as it's needed instead of being held in memory whole (about 45 MB instead of
+  230 MB). It's kept in `data/similar-index/`; an index saved by an earlier version is used until
+  the new one is built, a minute after start, and then removed. The lists are unchanged.
 
 ## [0.7.0] - 2026-12-17
 

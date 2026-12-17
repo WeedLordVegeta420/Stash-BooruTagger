@@ -16,8 +16,8 @@ than 1girl does; very common tags, and tags that say nothing about the picture (
 Favorite, ratings, watermarks...), are left out. Two images are alike by the cosine of their
 vectors. A gallery's vector is its known pages' vectors added up, plus its own tags and performers.
 
-The index is built in the background (kept in memory and saved under data/, so a restart doesn't
-rebuild it) and rebuilt once a day when something changed: more predictions, or more images or
+The index is built in the background and kept under data/similar-index/ (one file an array, read
+from disk as it's needed, so a big one needn't fit in memory), and rebuilt once a day when something changed: more predictions, or more images or
 galleries with tags or performers. Which galleries an image is in is looked up in Stash once and kept
 (image_galleries, shared with the review queue's gallery filter).
 
@@ -27,8 +27,11 @@ gallery-mates are left out.
 """
 from __future__ import annotations
 
+import gc
+import heapq
 import json
 import math
+import shutil
 from array import array
 import threading
 import time
@@ -65,7 +68,8 @@ META = {"watermark", "web_address", "signature", "artist_name", "patreon_logo", 
         "simple_background", "white_background", "transparent_background", "grey_background",
         "jpeg_artifacts", "lowres", "highres", "absurdres", "tagme"}
 
-INDEX_PATH = db.DB_PATH.parent / "similar-index.npz"
+INDEX_HOME = db.DB_PATH.parent / "similar-index"       # one folder a build (v<ms>), the newest in use
+LEGACY_PATH = db.DB_PATH.parent / "similar-index.npz"  # (before 0.8: read until the first new build)
 
 _lock = threading.Lock()
 _building = threading.Lock()
@@ -257,111 +261,208 @@ class Index:
     def gallery_pos(self, gallery_id: str) -> int | None:
         return self._pos(self.gal_ids, gallery_id)
 
-    # ---- saving / loading
-    def save(self, path: Path) -> None:
-        arrays = {"img_ids": self.img_ids, "gal_ids": self.gal_ids, "img_gal_ptr": self.img_gal_ptr, "img_gal": self.img_gal,
-                  "gal_img_ptr": self.gal_img_ptr, "gal_img": self.gal_img, "gal_pages": self.gal_pages,
-                  "meta": np.frombuffer(json.dumps(self.meta).encode(), dtype=np.uint8)}
+    # ---- saving / loading: one .npy file an array, read from disk as it's needed
+    ARRAYS = ("img_ids", "gal_ids", "img_gal_ptr", "img_gal", "gal_img_ptr", "gal_img", "gal_pages")
+    SPACE_ARRAYS = ("idf", "post_ptr", "post_img", "post_w", "gpost_ptr", "gpost_gal", "gpost_w", "gal_ptr", "gal_col", "gal_w")
+    folder: Path | None = None
+
+    def save(self, folder: Path) -> None:
+        def put(name: str, a) -> None:
+            if isinstance(a, np.memmap) and a.filename and Path(a.filename).resolve().parent == folder.resolve():
+                a.flush()  # (written in place by the build)
+            else:
+                np.save(folder / f"{name}.npy", np.asarray(a))
+
+        for name in self.ARRAYS:
+            put(name, getattr(self, name))
         for k, s in self.spaces.items():
-            arrays[f"{k}_vocab"] = np.frombuffer(json.dumps(s.vocab).encode(), dtype=np.uint8)
-            for f in ("idf", "post_ptr", "post_img", "post_w", "gpost_ptr", "gpost_gal", "gpost_w", "gal_ptr", "gal_col", "gal_w"):
-                arrays[f"{k}_{f}"] = getattr(s, f)
-        tmp = path.with_suffix(".part.npz")
-        np.savez(tmp, **arrays)
-        tmp.replace(path)
+            (folder / f"{k}_vocab.json").write_text(json.dumps(s.vocab), encoding="utf-8")
+            for f in self.SPACE_ARRAYS:
+                put(f"{k}_{f}", getattr(s, f))
+        (folder / "meta.json").write_text(json.dumps(self.meta), encoding="utf-8")  # (last: it's complete)
 
     @classmethod
-    def load(cls, path: Path) -> "Index":
-        with np.load(path) as z:
-            spaces = {}
-            for k in KINDS:
-                spaces[k] = Space(json.loads(z[f"{k}_vocab"].tobytes()), *(z[f"{k}_{f}"] for f in (
-                    "idf", "post_ptr", "post_img", "post_w", "gpost_ptr", "gpost_gal", "gpost_w", "gal_ptr", "gal_col", "gal_w")))
-            return cls(json.loads(z["meta"].tobytes()), z["img_ids"], z["gal_ids"], z["img_gal_ptr"], z["img_gal"],
-                       z["gal_img_ptr"], z["gal_img"], z["gal_pages"], spaces)
+    def load(cls, folder: Path) -> "Index":
+        def get(name: str):
+            try:
+                return np.load(folder / f"{name}.npy", mmap_mode="r")
+            except ValueError:  # (an empty array can't be mapped)
+                return np.load(folder / f"{name}.npy")
 
+        spaces = {k: Space(json.loads((folder / f"{k}_vocab.json").read_text(encoding="utf-8")),
+                           *(get(f"{k}_{f}") for f in cls.SPACE_ARRAYS)) for k in KINDS}
+        ix = cls(json.loads((folder / "meta.json").read_text(encoding="utf-8")), *(get(n) for n in cls.ARRAYS), spaces)
+        ix.folder = folder
+        return ix
+
+    @classmethod
+    def load_npz(cls, path: Path) -> "Index":
+        """An index saved before 0.8 (one .npz, read whole)."""
+        with np.load(path) as z:
+            spaces = {k: Space(json.loads(z[f"{k}_vocab"].tobytes()), *(z[f"{k}_{f}"] for f in cls.SPACE_ARRAYS))
+                      for k in KINDS}
+            return cls(json.loads(z["meta"].tobytes()), *(z[n] for n in cls.ARRAYS), spaces)
 
 # ---------------------------------------------------------------- building
-# (Kept lean: 25M tag entries. Numbers rather than names, 32-bit where it'll do, and galleries one
-# at a time, so a build stays well under a gigabyte.)
+# Lean however big the library: each image's tag entries go to files on disk as they're read (the
+# stored predictions and Stash's tagged images side by side, in image number order), and the index
+# is put together from those files in passes, a block of tags at a time. Memory grows with the number
+# of images (a few numbers each), not with their tags; a bigger library takes more passes instead.
+BUILD_CHUNK = 1_000_000     # tag entries read from the files at a time
+BUILD_BLOCK = 16_000_000    # tag entries put in their place in one pass over the files (6 bytes each)
+GALLERY_CHUNK = 5000        # images whose galleries are looked up together
+
+
 def _rows_to_csr(rows: np.ndarray, size: int) -> np.ndarray:
     ptr = np.zeros(size + 1, dtype=np.int64)
     np.cumsum(np.bincount(rows, minlength=size), out=ptr[1:])
     return ptr
 
 
-def _galleries_of(client: StashClient, image_ids: list[str]) -> dict[str, list[str]]:
-    """Each image's galleries: kept in image_galleries, looked up in Stash for those not known yet."""
-    c = db.conn()
-    known: dict[str, list[str]] = {}
-    for row in c.execute("SELECT image_id, gallery_ids FROM image_galleries"):
-        known[row[0]] = json.loads(row[1])
-    todo = [i for i in image_ids if i not in known]
-    _status.update(step="Finding which galleries the images are in", done=0, total=len(todo))
-    for i in range(0, len(todo), LOOKUP_CHUNK):
-        chunk = todo[i:i + LOOKUP_CHUNK]
-        found = {img["id"]: [g["id"] for g in img.get("galleries") or []]
-                 for img in client.get_images(chunk, fields="id galleries { id }")}
-        now = time.time()
-        c.executemany("INSERT OR REPLACE INTO image_galleries (image_id, gallery_ids, at) VALUES (?, ?, ?)",
-                      [(x, json.dumps(found.get(x, [])), now) for x in chunk])
-        known.update({x: found.get(x, []) for x in chunk})
-        _status["done"] = i + len(chunk)
-    return known
+class _Entries:
+    """One kind's tag entries (image row, tag number, score), appended to files as they come."""
+    TYPES = {"rows": ("i", np.int32), "cols": ("i", np.int32), "score": ("f", np.float32)}
+
+    def __init__(self, folder: Path, k: str):
+        self.paths = {f: folder / f"{k}_{f}.bin" for f in self.TYPES}
+        self.files = {f: open(p, "wb") for f, p in self.paths.items()}
+        self.n = 0
+        self.df = np.zeros(0, dtype=np.int64)  # images with each tag
+        self._fresh()
+
+    def _fresh(self) -> None:
+        self.buf = {f: array(code) for f, (code, _) in self.TYPES.items()}
+
+    def add(self, row: int, cols: list[int], scores: list[float]) -> None:
+        self.buf["rows"].extend([row] * len(cols))
+        self.buf["cols"].extend(cols)
+        self.buf["score"].extend(scores)
+        if len(self.buf["rows"]) >= BUILD_CHUNK:
+            self.flush()
+
+    def flush(self) -> None:
+        if not len(self.buf["rows"]):
+            return
+        counts = np.bincount(np.frombuffer(self.buf["cols"], dtype=np.int32))
+        if len(counts) > len(self.df):
+            self.df = np.concatenate([self.df, np.zeros(len(counts) - len(self.df), dtype=np.int64)])
+        self.df[:len(counts)] += counts
+        for f, b in self.buf.items():
+            b.tofile(self.files[f])
+        self.n += len(self.buf["rows"])
+        self._fresh()
+
+    def close(self) -> None:
+        self.flush()
+        for f in self.files.values():
+            f.close()
+
+    def arrays(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The entries, read from the files as they're used."""
+        return tuple(np.memmap(self.paths[f], dtype=dt, mode="r") if self.n else np.zeros(0, dtype=dt)
+                     for f, (_, dt) in self.TYPES.items())
 
 
-def _space(k: str, vocab: list[str], rows, cols, scores, n_old: int, where, gal_old_ptr, gal_old_rows, n_gal: int,
-           own: dict[int, tuple[np.ndarray, np.ndarray]], model_keys: set[str], n_assigned: int) -> Space:
-    """One kind's index from its entries (rows: images in reading order, ascending). own: a gallery's
-    own tags and performers {gallery position: (columns, weights)}.
+def _out(folder: Path, name: str, dtype, n: int) -> np.ndarray:
+    """An array of the index, written in place on disk."""
+    if not n:
+        return np.zeros(0, dtype=dtype)
+    return np.lib.format.open_memmap(folder / f"{name}.npy", mode="w+", dtype=dtype, shape=(n,))
+
+
+def _chunks(n: int):
+    for i in range(0, n, BUILD_CHUNK):
+        yield slice(i, min(n, i + BUILD_CHUNK))
+
+
+def _space(k: str, vocab: list[str], entries: _Entries, n_img: int, gal_ptr, gal_rows, n_gal: int,
+           own: dict[int, tuple[np.ndarray, np.ndarray]], model_keys: set[str], n_assigned: int, folder: Path) -> Space:
+    """One kind's index from its entries (in image order). own: a gallery's own tags and performers
+    {gallery position: (columns, weights)}.
     How rare a tag is counts among the images that could have it: all of them for one the model gives,
     but only those with tags or performers in Stash for one only ever assigned there (else a tag on
     most of those would look rare)."""
-    n_img = len(where)
-    df = np.bincount(cols, minlength=len(vocab))  # (a tag appears once per image)
+    nv = len(vocab)
+    df = np.zeros(nv, dtype=np.int64)
+    df[:len(entries.df)] = entries.df
     pop = np.array([n_img if key in model_keys else max(1, n_assigned) for key in vocab], dtype=np.float64)
     idf = np.log((pop + 1) / (df + 1)).clip(min=0).astype(np.float32)
     if k == "content":
         idf[df > COMMON * pop] = 0
-    keep = idf[cols] > 0
-    rows, cols = rows[keep], cols[keep]
-    w = scores[keep]
-    del keep
-    scores = None
-    w *= idf[cols]
-    # each image's length, in pieces (a float64 copy of 25M weights at once is 200 MB)
-    sq = np.zeros(n_old)
-    for i in range(0, len(w), 4_000_000):
-        sq += np.bincount(rows[i:i + 4_000_000], weights=w[i:i + 4_000_000] ** 2, minlength=n_old)
+    rows, cols, score = entries.arrays()
+    n = len(rows)
+    step = f"Putting the index together ({k})"
+    _status.update(step=step + ": weighing the tags", done=0, total=0)
+    # Each image's length, and how many entries each tag keeps.
+    sq = np.zeros(n_img)
+    kept = np.zeros(nv, dtype=np.int64)
+    for part in _chunks(n):
+        c = np.asarray(cols[part])
+        w = score[part] * idf[c]
+        sq += np.bincount(rows[part], weights=w.astype(np.float64) ** 2, minlength=n_img)
+        kept += np.bincount(c[idf[c] > 0], minlength=nv)
     norms = np.sqrt(sq).astype(np.float32)
     norms[norms == 0] = 1
-    for i in range(0, len(w), 4_000_000):
-        w[i:i + 4_000_000] /= norms[rows[i:i + 4_000_000]]
-    del sq, norms
-    o = np.argsort(cols, kind="stable")
-    post_ptr = _rows_to_csr(cols, len(vocab))
-    post_img = where[rows[o]].astype(np.int32)
-    post_w = w[o].astype(np.float16)
-    del o
+    del sq
+    # Each tag's images: a block of tags at a time, gathered from the files in one pass each.
+    _status.update(step=step + ": each tag's images")
+    post_ptr = np.zeros(nv + 1, dtype=np.int64)
+    np.cumsum(kept, out=post_ptr[1:])
+    post_img = _out(folder, f"{k}_post_img", np.int32, int(post_ptr[-1]))
+    post_w = _out(folder, f"{k}_post_w", np.float16, int(post_ptr[-1]))
+    c0 = 0
+    while c0 < nv:
+        c1 = c0 + 1
+        while c1 < nv and post_ptr[c1 + 1] - post_ptr[c0] <= BUILD_BLOCK:
+            c1 += 1
+        base, size = int(post_ptr[c0]), int(post_ptr[c1] - post_ptr[c0])
+        if size:
+            b_img = np.empty(size, dtype=np.int32)
+            b_w = np.empty(size, dtype=np.float16)
+            cursor = np.zeros(c1 - c0, dtype=np.int64)
+            for part in _chunks(n):
+                c = np.asarray(cols[part])
+                sel = (c >= c0) & (c < c1)
+                sel[sel] = idf[c[sel]] > 0
+                if not sel.any():
+                    continue
+                c, r, s = c[sel], np.asarray(rows[part])[sel], np.asarray(score[part])[sel]
+                o = np.argsort(c, kind="stable")
+                c, r, s = c[o], r[o], s[o]
+                local = c - c0
+                counts = np.bincount(local, minlength=c1 - c0)
+                rank = np.arange(len(c)) - np.repeat(np.cumsum(counts) - counts, counts)
+                at = post_ptr[c] - base + cursor[local] + rank
+                b_img[at] = r
+                b_w[at] = (s * idf[c] / norms[r]).astype(np.float16)
+                cursor += counts
+            post_img[base:base + size] = b_img
+            post_w[base:base + size] = b_w
+            del b_img, b_w
+        c0 = c1
     # Galleries, one at a time: its pages' vectors added up, plus its own tags; its strongest kept.
-    starts = np.searchsorted(rows, np.arange(n_old + 1))
+    _status.update(step=step + ": galleries")
+    # (each image's entries; the same type as rows, or numpy would copy all of them to compare)
+    starts = np.searchsorted(rows, np.arange(n_img + 1, dtype=rows.dtype)).astype(np.int64)
     g_ptr = np.zeros(n_gal + 1, dtype=np.int64)
     g_cols, g_ws = [], []
     for g in range(n_gal):
-        r = gal_old_rows[gal_old_ptr[g]:gal_old_ptr[g + 1]]
-        a, n = starts[r], starts[r + 1] - starts[r]
-        total = int(n.sum())
+        r = gal_rows[gal_ptr[g]:gal_ptr[g + 1]]
+        a, cnt = starts[r], starts[r + 1] - starts[r]
+        total = int(cnt.sum())
         acc = None
         if total:
-            idx = np.repeat(a, n) + (np.arange(total) - np.repeat(np.cumsum(n) - n, n))
-            acc = np.bincount(cols[idx], weights=w[idx], minlength=len(vocab))
+            idx = np.repeat(a, cnt) + (np.arange(total) - np.repeat(np.cumsum(cnt) - cnt, cnt))
+            c = np.asarray(cols[idx])
+            w = score[idx] * idf[c] / norms[np.repeat(r, cnt)]
+            acc = np.bincount(c, weights=w.astype(np.float64), minlength=nv)
             acc /= math.sqrt(float((acc ** 2).sum())) or 1
         if g in own:
             oc, ow = own[g]
             ow = ow * idf[oc]
             norm = math.sqrt(float((ow ** 2).sum()))
             if norm:
-                acc = np.zeros(len(vocab)) if acc is None else acc
+                acc = np.zeros(nv) if acc is None else acc
                 np.add.at(acc, oc, OWN_WEIGHT * ow / norm)
         if acc is not None and acc.any():
             top = np.flatnonzero(acc)
@@ -374,11 +475,14 @@ def _space(k: str, vocab: list[str], rows, cols, scores, n_old: int, where, gal_
             g_ptr[g + 1] = g_ptr[g] + len(top)
         else:
             g_ptr[g + 1] = g_ptr[g]
+        if g % 2000 == 0:
+            _status.update(done=g, total=n_gal)
+    del rows, cols, score, starts  # (the entry files can go once this returns)
     gal_col = np.concatenate(g_cols) if g_cols else np.zeros(0, dtype=np.int32)
     gal_w = np.concatenate(g_ws) if g_ws else np.zeros(0, dtype=np.float32)
     g_rows = np.repeat(np.arange(n_gal, dtype=np.int64), np.diff(g_ptr))
     o = np.argsort(gal_col, kind="stable")
-    return Space(vocab, idf, post_ptr, post_img, post_w, _rows_to_csr(gal_col, len(vocab)), g_rows[o].astype(np.int32),
+    return Space(vocab, idf, post_ptr, post_img, post_w, _rows_to_csr(gal_col, nv), g_rows[o].astype(np.int32),
                  gal_w[o].astype(np.float16), g_ptr, gal_col, gal_w)
 
 
@@ -416,68 +520,151 @@ def _signature(client: StashClient, model: str) -> list[int]:
     return sig
 
 
+def _assigned_images(client: StashClient):
+    """Every image with tags or performers in Stash, in id order: (id, tag ids, performer ids, gallery ids).
+    Read a page at a time (Stash can't OR the two counts: both, side by side)."""
+    q = _ASSIGNED.format(kind="Image", plural="Images", arg="image_filter", items="images", extra="galleries { id }")
+
+    def pages(field: str):
+        page, last = 1, -1
+        while True:
+            got = client.gql(q, {"f": {"per_page": STASH_CHUNK, "page": page, "sort": "id", "direction": "ASC"},
+                                 "i": {field: {"value": 0, "modifier": "GREATER_THAN"}}})["findImages"]["images"]
+            for x in got:
+                if x["id"].isdigit() and int(x["id"]) > last:  # (an image moved between pages: once)
+                    last = int(x["id"])
+                    yield (last, [t["id"] for t in x.get("tags") or []], [p["id"] for p in x.get("performers") or []],
+                           [g["id"] for g in x.get("galleries") or []])
+            if len(got) < STASH_CHUNK:
+                return
+            page += 1
+
+    last = -1
+    for item in heapq.merge(pages("tag_count"), pages("performer_count"), key=lambda x: x[0]):
+        if item[0] != last:  # (one with both comes twice)
+            last = item[0]
+            yield item
+
+
+def _predictions(c, model: str):
+    """The stored predictions, in image id order: (id, blob)."""
+    for image_id, blob in c.execute("SELECT image_id, data FROM predictions WHERE model = ? "
+                                    "ORDER BY CAST(image_id AS INTEGER)", (model,)):
+        if str(image_id).isdigit():
+            yield int(image_id), blob
+
+
 def build(client: StashClient, model: str | None = None) -> Index:
+    """A new index, written to a folder of its own under INDEX_HOME (and then in use from there)."""
     model = model or get_settings().model
+    INDEX_HOME.mkdir(parents=True, exist_ok=True)
+    part = INDEX_HOME / "building"
+    shutil.rmtree(part, ignore_errors=True)
+    (part / "work").mkdir(parents=True)
+    try:
+        _build_into(client, model, part)
+    except BaseException:
+        gc.collect()
+        shutil.rmtree(part, ignore_errors=True)
+        raise
+    gc.collect()  # (nothing may be left mapping its files before the folder is moved)
+    shutil.rmtree(part / "work", ignore_errors=True)
+    final = INDEX_HOME / f"v{time.time_ns() // 1_000_000}"
+    part.rename(final)
+    return Index.load(final)
+
+
+def _build_into(client: StashClient, model: str, folder: Path) -> None:
     c = db.conn()
     _status.update(state="building", step="Reading tags and performers from Stash", done=0, total=0, error=None)
     mapper = Mapper(client)
     signature = _signature(client, model)
-    assigned = _assigned(client, "Image")
-    n_assigned = len(assigned)
     own_raw = _assigned(client, "Gallery")
     total = signature[0]
     _status.update(step="Reading the stored predictions", done=0, total=total)
-    ids = array("q")
-    per_kind = {k: (array("i"), array("i"), array("f")) for k in KINDS}  # rows, tag numbers, weights
+    entries = {k: _Entries(folder / "work", k) for k in KINDS}
     numbers: dict[str, dict[str, int]] = {k: {} for k in KINDS}
-    galleries_known: dict[str, list[str]] = {}
+    ids = array("q")
+    pi, pg_raw = array("i"), array("q")            # (image row, gallery id) pairs
+    pending: list[tuple[int, int]] = []             # rows whose galleries are to be looked up
+    unknown_rows, unknown_ids = array("i"), array("q")
 
-    def add(image_id: str, chars: dict, content: dict) -> None:
+    def galleries(row: int, gals) -> None:
+        for g in gals:
+            if g.isdigit():
+                pi.append(row)
+                pg_raw.append(int(g))
+
+    def look_up() -> None:  # (galleries kept from earlier; the others from Stash at the end)
+        known = {}
+        keys = [str(i) for _, i in pending]
+        q = f"SELECT image_id, gallery_ids FROM image_galleries WHERE image_id IN ({','.join('?' * len(keys))})"
+        for image_id, gallery_ids in c.execute(q, keys):
+            known[image_id] = json.loads(gallery_ids)
+        for row, i in pending:
+            got = known.get(str(i))
+            if got is None:
+                unknown_rows.append(row)
+                unknown_ids.append(i)
+            else:
+                galleries(row, got)
+        pending.clear()
+
+    def add(image_id: int, preds, tags, perfs, gals) -> None:
+        chars, content = features(mapper, preds, tags, perfs)
         if not chars and not content:
             return  # (nothing to go on)
         row = len(ids)
-        ids.append(int(image_id))
+        ids.append(image_id)
         for k, feats in (("characters", chars), ("content", content)):
-            r, tg, s = per_kind[k]
-            num = numbers[k]
-            r.extend([row] * len(feats))
-            tg.extend(num.setdefault(key, len(num)) for key in feats)
-            s.extend(feats.values())
+            if feats:
+                num = numbers[k]
+                entries[k].add(row, [num.setdefault(key, len(num)) for key in feats], list(feats.values()))
+        if gals is None:
+            pending.append((row, image_id))
+            if len(pending) >= GALLERY_CHUNK:
+                look_up()
+        else:
+            galleries(row, gals)
 
-    for n, (image_id, blob) in enumerate(c.execute("SELECT image_id, data FROM predictions WHERE model = ?", (model,))):
-        if not str(image_id).isdigit():
-            continue
-        a = assigned.pop(image_id, None)
-        if a:
-            galleries_known[image_id] = a[2]
-        add(image_id, *features(mapper, db.unpack_rows(blob, c), a[0] if a else (), a[1] if a else ()))
-        if n % 5000 == 0:
-            _status["done"] = n
-    for image_id, (tags, perfs, gals) in assigned.items():  # tagged in Stash, never seen by the model
-        if image_id.isdigit():
-            galleries_known[image_id] = gals
-            add(image_id, *features(mapper, None, tags, perfs))
-    del assigned
-    raw_ids = np.frombuffer(ids, dtype=np.int64).copy() if len(ids) else np.zeros(0, dtype=np.int64)
-    del ids
-    order = np.argsort(raw_ids, kind="stable")
-    img_ids = raw_ids[order]
-    where = np.empty(len(order), dtype=np.int32)
-    where[order] = np.arange(len(order), dtype=np.int32)   # reading order -> sorted position
-    n_img = len(img_ids)
+    # The predictions and Stash's tagged images, side by side in id order.
+    n_assigned = done = 0
+    preds, stash = _predictions(c, model), _assigned_images(client)
+    p, a = next(preds, None), next(stash, None)
+    while p is not None or a is not None:
+        if a is None or (p is not None and p[0] < a[0]):
+            add(p[0], db.unpack_rows(p[1], c), (), (), None)
+            p, done = next(preds, None), done + 1
+        elif p is None or a[0] < p[0]:  # (tagged in Stash, never seen by the model)
+            add(a[0], None, a[1], a[2], a[3])
+            a, n_assigned = next(stash, None), n_assigned + 1
+        else:
+            add(p[0], db.unpack_rows(p[1], c), a[1], a[2], a[3])
+            p, a, done, n_assigned = next(preds, None), next(stash, None), done + 1, n_assigned + 1
+        if done % 5000 == 0:
+            _status["done"] = done
+    if pending:
+        look_up()
+    for e in entries.values():
+        e.close()
+    # Galleries of images not seen before, from Stash (and kept).
+    _status.update(step="Finding which galleries the images are in", done=0, total=len(unknown_ids))
+    for i in range(0, len(unknown_ids), LOOKUP_CHUNK):
+        chunk = [str(x) for x in unknown_ids[i:i + LOOKUP_CHUNK]]
+        found = {img["id"]: [g["id"] for g in img.get("galleries") or []]
+                 for img in client.get_images(chunk, fields="id galleries { id }")}
+        now = time.time()
+        c.executemany("INSERT OR REPLACE INTO image_galleries (image_id, gallery_ids, at) VALUES (?, ?, ?)",
+                      [(x, json.dumps(found.get(x, [])), now) for x in chunk])
+        for row, x in zip(unknown_rows[i:i + LOOKUP_CHUNK], chunk):
+            galleries(row, found.get(x, []))
+        _status["done"] = i + len(chunk)
+    del unknown_rows, unknown_ids
 
-    # Which galleries each image is in (those read with their tags are known already).
-    gal_map = _galleries_of(client, [str(i) for i in img_ids if str(i) not in galleries_known])
-    gal_map.update(galleries_known)
-    del galleries_known
     _status.update(step="Putting the index together", done=0, total=0)
-    pi, pg_raw = array("i"), array("q")
-    for p, i in enumerate(img_ids):
-        for g in gal_map.get(str(i), ()):
-            if g.isdigit():
-                pi.append(p)
-                pg_raw.append(int(g))
-    del gal_map
+    n_img = len(ids)
+    img_ids = np.frombuffer(ids, dtype=np.int64).copy() if n_img else np.zeros(0, dtype=np.int64)  # (ascending)
+    del ids
     pi = np.frombuffer(pi, dtype=np.int32).astype(np.int64) if len(pi) else np.zeros(0, dtype=np.int64)
     pg_raw = np.frombuffer(pg_raw, dtype=np.int64).copy() if len(pg_raw) else np.zeros(0, dtype=np.int64)
     # A gallery's own tags and performers.
@@ -504,34 +691,55 @@ def build(client: StashClient, model: str | None = None) -> Index:
     o = np.argsort(pg, kind="stable")
     gal_img_ptr, gal_img = _rows_to_csr(pg, n_gal), pi[o].astype(np.int32)
     gal_pages = np.diff(gal_img_ptr).astype(np.int32)
-    gal_old_rows = order[gal_img]                       # each gallery's images, in reading order numbers
     del pi, pg, pg_raw, o
 
-    def arrays(k):  # (handed straight on, so _space can let them go as it goes)
-        r, tg, s = per_kind.pop(k)
-        return (np.frombuffer(r, dtype=np.int32) if len(r) else np.zeros(0, dtype=np.int32),
-                np.frombuffer(tg, dtype=np.int32) if len(tg) else np.zeros(0, dtype=np.int32),
-                np.frombuffer(s, dtype=np.float32) if len(s) else np.zeros(0, dtype=np.float32))
-
     model_keys = {v for v in mapper._memo.values() if v}  # (keys the model's tags map to)
-    spaces = {k: _space(k, list(numbers[k]), *arrays(k), n_img, where, gal_img_ptr, gal_old_rows, n_gal, own[k],
-                        model_keys, n_assigned) for k in KINDS}
+    spaces = {}
+    for k in KINDS:
+        spaces[k] = _space(k, list(numbers[k]), entries[k], n_img, gal_img_ptr, gal_img, n_gal, own[k],
+                           model_keys, n_assigned, folder)
+    _status.update(step="Saving the index", done=0, total=0)
     meta = {"model": model, "built": time.time(), "predictions": total, "images": n_img, "galleries": n_gal,
             "signature": signature}
-    return Index(meta, img_ids, gal_ids, img_gal_ptr, img_gal, gal_img_ptr, gal_img, gal_pages, spaces)
-
+    Index(meta, img_ids, gal_ids, img_gal_ptr, img_gal, gal_img_ptr, gal_img, gal_pages, spaces).save(folder)
 
 # ---------------------------------------------------------------- the index in use
+def _newest() -> Path | None:
+    if not INDEX_HOME.exists():
+        return None
+    done = [p for p in INDEX_HOME.glob("v*") if p.name[1:].isdigit() and (p / "meta.json").exists()]
+    return max(done, key=lambda p: int(p.name[1:]), default=None)
+
+
+def _clean_up(keep: Path | None) -> None:
+    """Older builds (one still in use by a query is removed next time instead) and a pre-0.8 file."""
+    gc.collect()
+    for p in INDEX_HOME.glob("v*") if INDEX_HOME.exists() else ():
+        if p != keep:
+            shutil.rmtree(p, ignore_errors=True)
+    if keep is not None:
+        try:
+            LEGACY_PATH.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def index() -> Index | None:
     global _index
     with _lock:
-        if _index is None and INDEX_PATH.exists():
+        if _index is None:
+            folder = _newest()
             try:
-                _index = Index.load(INDEX_PATH)
-            except Exception:  # noqa: BLE001 - a broken file: build again
-                INDEX_PATH.unlink(missing_ok=True)
+                if folder is not None:
+                    _index = Index.load(folder)
+                elif LEGACY_PATH.exists():
+                    _index = Index.load_npz(LEGACY_PATH)
+            except Exception:  # noqa: BLE001 - broken: build again
+                if folder is not None:
+                    shutil.rmtree(folder, ignore_errors=True)
+                else:
+                    LEGACY_PATH.unlink(missing_ok=True)
         return _index
-
 
 def status() -> dict:
     ix = index()
@@ -542,6 +750,8 @@ def stale(ix: Index | None, client: StashClient | None = None, model: str | None
     """None yet, another model, or a day old and something changed (a week old: anyway)."""
     model = model or get_settings().model
     if ix is None or ix.meta.get("model") != model or "signature" not in ix.meta:
+        return True
+    if ix.folder is None:  # (saved before 0.8, and held in memory whole: replaced at once)
         return True
     age = time.time() - ix.meta["built"]
     if age < REBUILD_SECONDS:
@@ -557,9 +767,9 @@ def rebuild(client: StashClient) -> None:
         return  # (one at a time)
     try:
         ix = build(client)
-        ix.save(INDEX_PATH)
         with _lock:
             _index = ix
+        _clean_up(keep=ix.folder)
         _status.update(state="idle", step="", done=0, total=0)
     except Exception as e:  # noqa: BLE001 - shown in status; tried again later
         _status.update(state="error", step="", error=str(e))
