@@ -173,6 +173,33 @@
     and image are kept. A merge can't be undone; <i>Merged (log)</i> lists each one.</p>
 </section>
 
+<section id="gallery-studios" data-group="Organizing" data-title="Gallery studios" data-paths="/gallery-studios">
+  <h2>Gallery studios</h2>
+  <p>Galleries without a studio, grouped by the studio suggested for them, with the evidence for each.
+    Suggestions are weighed by what your galleries that already have a studio show (hover the summary
+    at the top to see what was learned), so they follow however your library is organised.</p>
+  <ul>
+    <li><b>Existing studios</b> are suggested when a folder in the gallery's path is named after one
+      (its name or an alias; case, spaces and punctuation don't count); when most galleries in the same
+      folder have it, whatever the folder is called; when at least half its images have it; or when the
+      file name's <i>[Circle]</i>, <i>[Circle (Artist)]</i> or <i>[Circle, Artist]</i> names it.</li>
+    <li><b>New studios</b> are suggested when nothing existing fits: from the circle or the artist in the
+      name (whichever your studios follow), and from the gallery's folder when your galleries tend to sit
+      in folders named after their studio. A folder holding galleries of several circles or studios isn't
+      taken for one. You can edit a new studio's name, or switch to the other name, before creating it.</li>
+    <li>Groups where the signals agree (say the name and the folder) come first; <b>Signals that agree</b>
+      shows only those.</li>
+    <li><b>Assign</b> gives the ticked galleries the studio (making it first if it's new), and with
+      <i>Also their images without a studio</i>, their images too. Undo takes it back off, and deletes
+      a studio it made if nothing else has it.</li>
+    <li><b>Not this</b> stops suggesting that studio for the ticked galleries; on <b>Refresh</b> their next
+      best suggestion comes up.</li>
+    <li><b>Copy studios down to images</b> gives images with no studio their gallery's (an image in galleries
+      with different studios is left alone). It runs in the background, can be stopped, and the last run
+      can be undone.</li>
+  </ul>
+</section>
+
 <section id="library-galleries" data-group="Library" data-title="Galleries" data-paths="/library">
   <h2>Library: Galleries</h2>
   <ul>
@@ -225,6 +252,8 @@
       in the lower left (when the O counter is on in Settings).</li>
     <li><b>Review queue</b>: how many of its images wait for review; <b>Review them</b> opens the
       Tagging page's review queue with just those (× on the <i>Gallery</i> chip shows them all).</li>
+    <li><b>Studio</b>: with none, the one <i>Gallery studios</i> suggests and why, to <b>Set</b> (also on its
+      images without a studio, with Undo) or turn down with <b>Not this</b>.</li>
     <li><b>From its images</b>: the tags and performers most of its tagged images share (by the rule
       under <i>Settings → Gallery tags</i>), with each one's share. <b>Add these</b> puts them on the
       gallery; the message that follows has Undo.</li>

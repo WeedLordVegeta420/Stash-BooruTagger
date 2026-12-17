@@ -9,6 +9,16 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Gallery studios** (new top-bar page, after *Duplicates*): galleries without a studio, grouped by
+  a suggested studio with the evidence for each: a folder named after a studio, the studio most
+  galleries in the same folder have, the studio most of its images have, or the circle or artist
+  in its name. Suggestions follow what your galleries that already have a studio show (whether
+  folders carry studio names, and whether studios follow the circle or the artist), and new studios
+  are suggested too, with an editable name. **Assign** (also on their images without a studio),
+  **Not this** (remembered), and **Undo**. A gallery without a studio shows the suggestion on its
+  page, to **Set** or turn down. **Copy studios down to images** gives images with no studio their
+  gallery's, in the background, with Stop and Undo; images are written in batches sized to how fast
+  Stash keeps up, so a slow Stash doesn't stop it.
 - **Automatic jobs** (*Batch jobs* page): keep new images tagged. The app checks Stash for images
   added since it was turned on (every 15 minutes by default) and, once a scan has stopped adding
   images for 10 minutes, tags them in an auto-apply + review job of their own, marked

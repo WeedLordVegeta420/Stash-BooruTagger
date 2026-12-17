@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -1103,6 +1103,79 @@ class TagGroupApply(BaseModel):
 def taggroups_apply(body: TagGroupApply):
     return taggroups.apply(stash(), body.page, body.group.model_dump(), [n.model_dump() for n in body.nodes],
                            [p.model_dump() for p in body.placements], body.unticked_ids)
+
+
+# ---- gallery studios: suggest studios for galleries without one, copy studios down to images ------
+@app.get("/gallery-studios")
+def gallery_studios_page():
+    return FileResponse(ROOT / "static" / "gallery-studios.html")
+
+
+@app.get("/api/gallery-studios")
+def gallery_studios(refresh: bool = False):
+    return studios.build(stash(), refresh)
+
+
+class StudioAssign(BaseModel):
+    gallery_ids: list[str]
+    studio_id: str | None = None
+    new_name: str | None = None
+    images: bool = True  # also the galleries' images without a studio
+
+
+@app.post("/api/gallery-studios/assign")
+def gallery_studios_assign(body: StudioAssign):
+    try:
+        return studios.assign(stash(), body.gallery_ids, body.studio_id, body.new_name, body.images)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class StudioDismiss(BaseModel):
+    gallery_ids: list[str]
+    studio_key: str
+
+
+@app.post("/api/gallery-studios/dismiss")
+def gallery_studios_dismiss(body: StudioDismiss):
+    studios.dismiss(body.gallery_ids, body.studio_key)
+    return {"ok": True}
+
+
+class StudioUndo(BaseModel):
+    log_id: int
+
+
+@app.post("/api/gallery-studios/undo")
+def gallery_studios_undo(body: StudioUndo):
+    try:
+        return studios.undo(stash(), body.log_id)
+    except KeyError:
+        raise HTTPException(404, "Nothing to undo there (already undone?)")
+
+
+@app.get("/api/gallery-studios/copy")
+def gallery_studios_copy_status():
+    return studios.copy_status(stash())
+
+
+class StudioCopy(BaseModel):
+    action: str  # start | stop
+
+
+@app.post("/api/gallery-studios/copy")
+def gallery_studios_copy(body: StudioCopy):
+    if body.action == "start":
+        return studios.start_copy(lambda: StashClient(get_settings()))
+    if body.action == "stop":
+        studios.stop_copy()
+        return studios.copy_status()
+    raise HTTPException(400, "action must be start or stop")
+
+
+@app.get("/api/library/gallery/{gallery_id}/studio-suggestion")
+def gallery_studio_suggestion(gallery_id: str):
+    return {"suggestion": studios.for_gallery(stash(), gallery_id)}
 
 
 # ---- duplicates: find and merge tags / performers that are the same ---------------------------

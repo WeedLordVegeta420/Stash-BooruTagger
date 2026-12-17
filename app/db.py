@@ -83,6 +83,31 @@ CREATE TABLE IF NOT EXISTS gallery_pending (
 ) WITHOUT ROWID;
 
 -- Reading galleries in the library (app/library.py). Kept here, not in Stash, so it can be queried.
+CREATE TABLE IF NOT EXISTS studio_dismissed (  -- Gallery studios: suggestions turned down ("Not this")
+    gallery_id TEXT NOT NULL,
+    studio_key TEXT NOT NULL,                   -- id:<studio id> | new:<name key>
+    at         REAL NOT NULL,
+    PRIMARY KEY (gallery_id, studio_key)
+);
+
+CREATE TABLE IF NOT EXISTS studio_log (      -- Gallery studios: each assignment or copying run, for Undo
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    at          REAL NOT NULL,
+    kind        TEXT NOT NULL,                  -- assign | copy
+    studio_id   TEXT,
+    created     INTEGER NOT NULL DEFAULT 0,     -- the studio was made for this assignment
+    gallery_ids TEXT,
+    image_ids   TEXT,
+    undone      REAL
+);
+
+CREATE TABLE IF NOT EXISTS studio_copied (   -- Gallery studios: images a copying run gave a studio
+    run_id   INTEGER NOT NULL,
+    image_id TEXT NOT NULL,
+    studio_id TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS studio_copied_run ON studio_copied (run_id);
+
 CREATE TABLE IF NOT EXISTS app_state (  -- small values the app keeps between runs (keeping images tagged)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

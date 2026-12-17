@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery studios · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body>
+<script src="/static/nav.js"></script>
+<script src="/static/help.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Gallery studios</h1>
+  <span id="summary" class="muted small">Looking through your galleries…</span>
+  <div class="spacer"></div>
+  <button id="refresh" type="button" title="Look through every gallery again">⟳ Refresh</button>
+</header>
+
+<main class="gs-main">
+  <section class="card gs-copy" id="copy" hidden>
+    <div class="row">
+      <div class="gs-copy-text">
+        <h2>Copy studios down to images</h2>
+        <span id="copy-text" class="muted"></span>
+      </div>
+      <div class="spacer"></div>
+      <button id="copy-start" type="button" class="primary" hidden>Copy studios down</button>
+      <button id="copy-stop" type="button" hidden>Stop</button>
+    </div>
+    <div id="copy-bar" class="meter" hidden><div class="meter-fill some"></div></div>
+    <div id="copy-last" class="muted small"></div>
+  </section>
+
+  <div class="row gs-filters">
+    <input id="q" type="search" placeholder="Search studios and galleries" aria-label="Search">
+    <select id="show" aria-label="Which suggestions">
+      <option value="">Every suggestion</option>
+      <option value="sure">Signals that agree</option>
+      <option value="existing">Existing studios</option>
+      <option value="new">New studios</option>
+      <option value="single">One signal only</option>
+    </select>
+    <label class="inline small" title="When assigning, also give each gallery's images that have no studio the same one">
+      <input id="with-images" type="checkbox" checked> Also their images without a studio</label>
+    <div class="spacer"></div>
+    <span id="shown" class="muted small"></span>
+  </div>
+  <div id="groups" class="gs-groups"></div>
+  <button id="more" type="button" class="gs-more" hidden>Show more</button>
+</main>
+<div id="toast" class="toast" hidden></div>
+
+<script src="/static/library-common.js"></script>
+<script src="/static/gallery-studios.js"></script>
+</body>
+</html>

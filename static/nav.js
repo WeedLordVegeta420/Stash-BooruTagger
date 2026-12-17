@@ -17,6 +17,7 @@
     { path: "/details", label: "Tag details", title: "Add descriptions and images to tags and performers" },
     { path: "/hierarchy", label: "Tag hierarchy", title: "Parent tags suggested from Danbooru" },
     { path: "/duplicates", label: "Duplicates", title: "Find and merge tags and performers that are the same" },
+    { path: "/gallery-studios", label: "Gallery studios", title: "Give galleries without a studio one, and their images their gallery's" },
   ];
   const GROUP_STARTS = new Set(["/tagging", "/missing", "/details"]); // a little gap before each group
   const here = location.pathname.replace(/\/+$/, "") || "/";

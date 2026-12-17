@@ -24,7 +24,7 @@ function render() {
   const links = (items, param) => items.map((it, i) => [i ? ", " : "", el("a", { href: libLink(param, it) }, it.name)]);
   $("facts").replaceChildren(
     // The studio and performers open their own pages; tags list the Library's galleries with that tag.
-    ...fact("Studio", g.studio ? el("a", { href: `/library/studio/${g.studio.id}` }, g.studio.name) : null),
+    ...fact("Studio", g.studio ? el("a", { href: `/library/studio/${g.studio.id}` }, g.studio.name) : studioTipLine()),
     ...fact("Performers", g.performers.map((p, i) => [i ? ", " : "", el("a", { href: `/library/performer/${p.id}` }, p.name)])),
     ...fact("Pages", fmt(g.pages)),
     ...fact("Date", g.date),
@@ -97,6 +97,55 @@ function renderPages(more = false) {
   $("pages-section").hidden = false;
 }
 
+// No studio: the one Gallery studios suggests (app/studios.py), to set here or turn down.
+let studioTip = null;
+async function loadStudioTip() {
+  studioTip = null;
+  if (!g.studio) {
+    try { studioTip = (await api(`/api/library/gallery/${galleryId}/studio-suggestion`)).suggestion; } catch { /* just no tip */ }
+  }
+  render();
+}
+
+function studioTipLine() {
+  const t = studioTip;
+  if (!t) return null;
+  const s = t.studio;
+  const set = async () => {
+    let r;
+    try {
+      r = await api("/api/gallery-studios/assign", { method: "POST", body: {
+        gallery_ids: [galleryId], ...(s.new ? { new_name: s.name } : { studio_id: s.id }), images: true } });
+      g = await api(`/api/library/gallery/${galleryId}`);
+    } catch (e) { toast(e.message, true); return; }
+    studioTip = null;
+    render();
+    toast(`${r.created ? `Made the studio “${s.name}” and set it` : `Set the studio “${s.name}”`}` +
+      (r.images ? ` (and on ${fmt(r.images)} images)` : ""), false, { label: "Undo", run: async () => {
+        try {
+          await api("/api/gallery-studios/undo", { method: "POST", body: { log_id: r.log_id } });
+          g = await api(`/api/library/gallery/${galleryId}`);
+        } catch (e) { toast(e.message, true); return; }
+        loadStudioTip();
+      } });
+  };
+  const notThis = async () => {
+    try {
+      await api("/api/gallery-studios/dismiss", { method: "POST", body: { gallery_ids: [galleryId], studio_key: t.key } });
+    } catch (e) { toast(e.message, true); return; }
+    studioTip = null;
+    render();
+    toast(`Won't suggest “${s.name}” for this gallery again`);
+  };
+  return el("span", { class: "gal-studio-tip" },
+    el("span", { class: "muted" }, "None · suggested: "),
+    el("b", {}, s.name), s.new ? el("span", { class: "muted small" }, " (new studio)") : null,
+    el("span", { class: "muted small" }, ` · ${t.evidence.join(" · ")}`),
+    el("button", { type: "button", class: "small", onclick: set, title: s.new ? "Make this studio in Stash and give it to this gallery (and its images without a studio)"
+      : "Give this gallery the studio (and its images without a studio)" }, "Set"),
+    el("button", { type: "button", class: "small", onclick: notThis, title: "Don't suggest this studio for this gallery again" }, "Not this"));
+}
+
 async function edit(body) {
   try {
     g = await api(`/api/library/gallery/${galleryId}`, { method: "POST", body });
@@ -158,6 +207,7 @@ async function init() {
   renderPages();
   loadFromImages();
   loadOCounts();
+  loadStudioTip();
   $("more").onclick = () => renderPages(true);
   $("organized").onchange = () => edit({ organized: $("organized").checked });
   $("favorite").onchange = () => edit({ favorite: $("favorite").checked });
