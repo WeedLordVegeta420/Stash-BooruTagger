@@ -764,3 +764,9 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .gal-from { margin: 12px 0 0; }
 .gal-from-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
 .gal-from .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---- the reader's rating and O row ---- */
+.reader-marks { justify-content: center; flex-wrap: wrap; gap: 12px; }
+.reader-marks .seg button { padding: 2px 10px; min-width: 38px; font-variant-numeric: tabular-nums; }
+.reader-o { padding: 2px 12px; font-weight: 600; }
+.reader-o span { font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }

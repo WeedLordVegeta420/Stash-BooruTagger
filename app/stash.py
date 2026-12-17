@@ -268,6 +268,15 @@ class StashClient:
             self.gql("mutation($i: ImageUpdateInput!) { imageUpdate(input: $i) { id } }",
                      {"i": {"id": image_id, "rating100": None}})
 
+    def image_marks(self, image_id: str) -> dict | None:
+        """An image's rating and O count."""
+        return self.gql("query($id: ID!) { findImage(id: $id) { id rating100 o_counter } }", {"id": image_id})["findImage"]
+
+    def change_o(self, image_id: str, up: bool) -> int:
+        """Add an O to an image (or take one off); returns its new count."""
+        op = "imageIncrementO" if up else "imageDecrementO"
+        return self.gql(f"mutation($id: ID!) {{ {op}(id: $id) }}", {"id": image_id})[op]
+
     def get_images(self, ids: list[str], fields: str = IMAGE_FIELDS) -> list[dict]:
         """Several images by id, in the order given (deleted ones are left out)."""
         if not ids:

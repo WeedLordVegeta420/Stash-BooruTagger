@@ -88,6 +88,67 @@ function arrived({ save = true } = {}) {
   }
   if (!webtoon()) preload();
   if (save) scheduleSave();
+  marksSide = 0;
+  showMarks();
+}
+
+// ---------------------------------------------------------------- the page's rating and O
+// Saved in Stash. With two pages on screen, buttons with their numbers pick which one.
+let settings = {};
+const marks = new Map(); // image id -> {rating100, o_counter (left out when the O counter is off)}
+let marksSide = 0;       // index into the view: 0 = the first page in reading order
+let marksTimer;
+const marksPage = () => { const v = views[cur]; return v[Math.min(marksSide, v.length - 1)]; };
+
+function showMarks() { // after a short pause, so flicking through pages doesn't ask Stash for each
+  clearTimeout(marksTimer);
+  marksTimer = setTimeout(renderMarks, 200);
+}
+
+async function renderMarks() {
+  const v = views[cur];
+  const page = marksPage();
+  const id = pages[page].id;
+  $("marks-pick").hidden = v.length < 2;
+  if (v.length === 2) {
+    $("marks-pick").replaceChildren(...(rtl() ? [1, 0] : [0, 1]).map((i) => el("button", {
+      type: "button", class: i === marksSide ? "on" : "", title: `Rate page ${v[i] + 1}`,
+      onclick: () => { marksSide = i; renderMarks(); $("stage").focus(); },
+    }, String(v[i] + 1))));
+  }
+  $("marks-label").textContent = v.length === 2 ? "Page" : `Page ${page + 1}`;
+  let m = marks.get(id);
+  if (!m) {
+    try { m = await api(`/api/library/image/${id}/marks`); } catch { return; }
+    marks.set(id, m);
+    if (pages[marksPage()].id !== id) return; // turned the page meanwhile
+  }
+  ratingControl($("page-rating"), { value: m.rating100, system: settings.rating_system, onChange: async (r) => {
+    $("stage").focus(); // (so Space and the arrows read the gallery, not the star)
+    try {
+      marks.set(id, await api(`/api/library/image/${id}/rating`, { method: "POST", body: { rating100: r } }));
+    } catch (e) { toast(e.message, true); }
+    renderMarks();
+  } });
+  $("o-button").hidden = !("o_counter" in m);
+  $("o-count").textContent = fmt(m.o_counter);
+  $("o-button").title = `Add an O to page ${page + 1} in Stash`;
+}
+
+async function changeO(id, up) {
+  try {
+    marks.set(id, await api(`/api/library/image/${id}/o`, { method: "POST", body: { up } }));
+  } catch (e) { toast(e.message, true); return null; }
+  renderMarks();
+  return marks.get(id);
+}
+
+async function addO() {
+  $("stage").focus();
+  const page = marksPage();
+  const id = pages[page].id;
+  const m = await changeO(id, true);
+  if (m) toast(`O added to page ${page + 1} (now ${fmt(m.o_counter)})`, false, { label: "Undo", run: () => changeO(id, false) });
 }
 
 // ---------------------------------------------------------------- webtoon
@@ -335,6 +396,7 @@ function wire() {
   };
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $("fullscreen").onclick = toggleFull;
+  $("o-button").onclick = addO;
   $("clip-play").onclick = clipPlay;
   $("clip-mute").onclick = clipSound;
   $("clip-volume").addEventListener("input", () => setVolume($("clip-volume").value / 100));
@@ -451,7 +513,7 @@ function showHint() {
 }
 
 async function init() {
-  g = await api(`/api/library/gallery/${galleryId}`);
+  [g, settings] = await Promise.all([api(`/api/library/gallery/${galleryId}`), loadSettings()]);
   pages = g.page_list;
   defaults = g.defaults;
   own = g.prefs || {};

@@ -176,6 +176,46 @@ def library_gallery_image_tags_add(gallery_id: str, body: GalleryTagsChange):
     return _gallery_or_404(gallery_id)
 
 
+# ---- an image's rating and O count (the reader) ------------------------------------------------
+def _marks(m: dict) -> dict:
+    out = {"id": m["id"], "rating100": m.get("rating100")}
+    if get_settings().o_counter:  # off: the app doesn't show it at all
+        out["o_counter"] = m.get("o_counter") or 0
+    return out
+
+
+@app.get("/api/library/image/{image_id}/marks")
+def image_marks(image_id: str):
+    m = stash().image_marks(image_id)
+    if m is None:
+        raise HTTPException(404, "No such image")
+    return _marks(m)
+
+
+class ImageRating(BaseModel):
+    rating100: int | None = None  # None clears it
+
+
+@app.post("/api/library/image/{image_id}/rating")
+def image_rating(image_id: str, body: ImageRating):
+    if body.rating100 is not None and not 0 <= body.rating100 <= 100:
+        raise HTTPException(400, "rating100 must be 0 to 100")
+    stash().set_rating([image_id], body.rating100)
+    return image_marks(image_id)
+
+
+class OChange(BaseModel):
+    up: bool = True  # False takes one off (Undo)
+
+
+@app.post("/api/library/image/{image_id}/o")
+def image_o(image_id: str, body: OChange):
+    if not get_settings().o_counter:
+        raise HTTPException(403, "The O counter is turned off in Settings")
+    stash().change_o(image_id, body.up)
+    return image_marks(image_id)
+
+
 class ReadingPosition(BaseModel):
     session: str
     page: int

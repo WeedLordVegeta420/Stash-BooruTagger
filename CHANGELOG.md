@@ -24,6 +24,10 @@ breaking changes; they'll be called out here.
   pages) for galleries with **Images to review** (in a writing job's review queue) or **Gallery tags
   to add** (as of each gallery's last check by a gallery job or its page). A gallery's page shows
   how many of its images wait for review, and **Review them** opens the review queue with just those.
+- **Reader: rating and O**: the footer rates the page on screen (by the *Settings → Library*
+  ratings choice) and adds an **O** to it in Stash, with Undo; with two pages, their numbers pick
+  which one. *Settings → Library → O counter* turns the O off everywhere in the app, for a purely
+  SFW setup.
 
 ## [0.5.0] - 2026-12-16
 
