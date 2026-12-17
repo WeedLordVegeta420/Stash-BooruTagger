@@ -26,8 +26,12 @@ breaking changes; they'll be called out here.
   how many of its images wait for review, and **Review them** opens the review queue with just those.
 - **Reader: rating and O**: the footer rates the page on screen (by the *Settings → Library*
   ratings choice) and adds an **O** to it in Stash, with Undo; with two pages, their numbers pick
-  which one. *Settings → Library → O counter* turns the O off everywhere in the app, for a purely
-  SFW setup.
+  which one (shown as 💦, as in Stash). *Settings → Library → O counter* turns the O off everywhere
+  in the app, for a purely SFW setup.
+- **Library: O counts**: a gallery's page shows its 💦 total and a badge on each page with any;
+  gallery covers (Galleries tab, studio and performer pages, Library Dashboard) show their total;
+  studio and performer pages show Stash's own total. Galleries can be sorted by **💦 O count**. All of
+  it hidden when the O counter is off.
 
 ## [0.5.0] - 2026-12-16
 

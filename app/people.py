@@ -31,8 +31,8 @@ FIELDS = {
     "performer": "id name disambiguation alias_list image_path gallery_count image_count rating100 favorite",
 }
 DETAIL_FIELDS = {
-    "studio": FIELDS["studio"] + " details urls tags { id name } parent_studio { id name } child_studios { id name gallery_count }",
-    "performer": FIELDS["performer"] + " details urls tags { id name }",
+    "studio": FIELDS["studio"] + " o_counter details urls tags { id name } parent_studio { id name } child_studios { id name gallery_count }",
+    "performer": FIELDS["performer"] + " o_counter details urls tags { id name }",
 }
 _GQL = {"studio": ("findStudios", "studios", "StudioFilterType", "studio_filter"),
         "performer": ("findPerformers", "performers", "PerformerFilterType", "performer_filter")}
@@ -278,10 +278,12 @@ def entity(client: StashClient, kind: str, entity_id: str) -> dict | None:
     out = {**card(e, kind, stats, stand_in), "details": e.get("details") or None, "urls": e.get("urls") or [],
            "tags": e.get("tags") or [], "parent": e.get("parent_studio"),
            "children": sorted(e.get("child_studios") or [], key=lambda c: c["name"].casefold()), "continue": None}
+    if get_settings().o_counter:  # Stash's own total (images with this studio or performer)
+        out["o"] = e.get("o_counter") or 0
     if stats and stats.get("continue"):
         g = library.gallery_summary(client, stats["continue"])
         if g:
-            out["continue"] = g
+            out["continue"] = library.with_o(client, [g])[0]
     if kind == "studio":
         out["characters"] = characters(client, entity_id)
     return out

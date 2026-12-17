@@ -768,5 +768,9 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 /* ---- the reader's rating and O row ---- */
 .reader-marks { justify-content: center; flex-wrap: wrap; gap: 12px; }
 .reader-marks .seg button { padding: 2px 10px; min-width: 38px; font-variant-numeric: tabular-nums; }
-.reader-o { padding: 2px 12px; font-weight: 600; }
-.reader-o span { font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.reader-o { padding: 2px 12px; }
+.reader-o #o-count { margin-left: 2px; font-variant-numeric: tabular-nums; }
+.gal-page-o { position: absolute; left: 4px; bottom: 4px; font-size: 11px; padding: 0 5px; border-radius: 6px;
+  background: #000b; color: #fff; font-variant-numeric: tabular-nums; }
+.lib-o { position: absolute; left: 6px; bottom: 10px; font-size: 11px; padding: 1px 7px; border-radius: 8px;
+  background: #000b; color: #fff; font-variant-numeric: tabular-nums; pointer-events: none; }

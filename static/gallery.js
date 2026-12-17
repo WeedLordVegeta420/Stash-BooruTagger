@@ -29,6 +29,7 @@ function render() {
     ...fact("Pages", fmt(g.pages)),
     ...fact("Date", g.date),
     ...fact("Reading", progressText(g.progress)),
+    ...(oCounts ? fact(el("span", { title: "O count: all its pages together" }, "💦"), fmt(oCounts.total)) : []),
     ...fact("Tags", links(g.tags, "tag")));
   $("details").hidden = !g.details;
   $("details").textContent = g.details || "";
@@ -58,6 +59,25 @@ function render() {
   $("top").hidden = false;
 }
 
+// O counts (Settings → Library → O counter): the gallery's total, and a badge on each page with any.
+let oCounts = null; // {total, images: {image id: count}}
+function oBadge(id) {
+  const n = oCounts?.images[id];
+  return n ? el("span", { class: "gal-page-o", title: `O count: ${n}` }, `💦 ${fmt(n)}`) : null;
+}
+
+async function loadOCounts() {
+  if (!settings.o_counter) return;
+  try {
+    oCounts = await api(`/api/library/gallery/${galleryId}/o`);
+  } catch { return; }
+  render();
+  for (const a of $("pages").querySelectorAll(".gal-page")) {
+    const badge = oBadge(a.dataset.id);
+    if (badge) a.append(badge);
+  }
+}
+
 function renderPages(more = false) {
   if (!more) { $("pages").replaceChildren(); shown = 0; }
   const list = g.page_list;
@@ -65,9 +85,10 @@ function renderPages(more = false) {
   $("pages").append(...next.map((pg, i) => {
     const n = shown + i;
     return el("a", { class: "gal-page" + (inProgress(g.progress) && n === g.position ? " current" : ""),
-                     href: readUrl(n), title: `Page ${n + 1}` + (pg.clip ? " (clip)" : "") },
+                     href: readUrl(n), "data-id": pg.id, title: `Page ${n + 1}` + (pg.clip ? " (clip)" : "") },
       el("img", { src: imageUrl(pg.id, "thumbnail"), alt: "", loading: "lazy" }),
-      el("span", { class: "gal-page-n" }, pg.clip ? `▶ ${n + 1}` : String(n + 1)));
+      el("span", { class: "gal-page-n" }, pg.clip ? `▶ ${n + 1}` : String(n + 1)),
+      oBadge(pg.id));
   }));
   shown += next.length;
   $("more").hidden = shown >= list.length;
@@ -136,6 +157,7 @@ async function init() {
   render();
   renderPages();
   loadFromImages();
+  loadOCounts();
   $("more").onclick = () => renderPages(true);
   $("organized").onchange = () => edit({ organized: $("organized").checked });
   $("favorite").onchange = () => edit({ favorite: $("favorite").checked });

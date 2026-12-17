@@ -209,6 +209,7 @@ function galleryCard(g, { ratingSystem, meta, href, coverHref, corner } = {}) {
       p.reads > 1 ? `✓ Finished ×${p.reads}` : "✓ Finished") : null,
     favoriteButton(Object.assign(g, { kind: "gallery" })),
     corner || null,
+    g.o ? el("span", { class: "lib-o", title: `O count: ${g.o} (its pages together)` }, `💦 ${fmt(g.o)}`) : null,
     share != null ? el("div", { class: "lib-progress", title: progressText(p) }, el("div", { style: `width:${share * 100}%` })) : null);
   const lines = [el("div", { class: "lib-card-name" }, g.name),
     el("div", { class: "lib-card-meta muted small" }, meta ??

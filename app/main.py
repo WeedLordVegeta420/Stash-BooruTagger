@@ -121,7 +121,7 @@ def reader_page(gallery_id: str):
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
                       direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60):
-    if sort not in (*library.SORTS, "read"):
+    if sort not in (*library.SORTS, "read", "o"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
                                        "rating": rating, "status": status, "pending": pending,
@@ -192,6 +192,15 @@ def image_marks(image_id: str):
     return _marks(m)
 
 
+@app.get("/api/library/gallery/{gallery_id}/o")
+def gallery_o(gallery_id: str):
+    """The O counts of a gallery's images (only those with any), and their total."""
+    if not get_settings().o_counter:
+        raise HTTPException(403, "The O counter is turned off in Settings")
+    counts = stash().gallery_o_counts(gallery_id)
+    return {"total": sum(counts.values()), "images": counts}
+
+
 class ImageRating(BaseModel):
     rating100: int | None = None  # None clears it
 
@@ -213,6 +222,7 @@ def image_o(image_id: str, body: OChange):
     if not get_settings().o_counter:
         raise HTTPException(403, "The O counter is turned off in Settings")
     stash().change_o(image_id, body.up)
+    library.forget_o_totals()
     return image_marks(image_id)
 
 

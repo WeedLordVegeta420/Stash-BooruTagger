@@ -171,6 +171,29 @@ def _all_ids(client: StashClient, q: dict) -> list[str]:
     return ids
 
 
+_o_totals: tuple[float, dict[str, int]] | None = None  # (at, every gallery's O total), for the O order
+O_SECONDS = 60
+
+
+def o_totals(client: StashClient) -> dict[str, int]:
+    """Every gallery's O total (only those with any), kept a minute or until an O changes."""
+    global _o_totals
+    with _lock:
+        hit = _o_totals
+    if hit and time.time() - hit[0] < O_SECONDS:
+        return hit[1]
+    totals = client.all_galleries_o_totals()
+    with _lock:
+        _o_totals = (time.time(), totals)
+    return totals
+
+
+def forget_o_totals() -> None:
+    global _o_totals
+    with _lock:
+        _o_totals = None
+
+
 def _by_ids(client: StashClient, ids: list[str]) -> list[dict]:
     if not ids:
         return []
@@ -182,7 +205,7 @@ def _by_ids(client: StashClient, ids: list[str]) -> list[dict]:
 
 def galleries(client: StashClient, q: dict) -> dict:
     """One page of galleries. Plain browsing pages through Stash; a reading-status filter or the
-    "recently read" order lists every match's id first (kept a few minutes) and pages here."""
+    "recently read" or O count order lists every match's id first (kept a few minutes) and pages here."""
     per_page = int(q.get("per_page") or 60)
     per_page = per_page if per_page in PER_PAGE else 60
     page = max(1, int(q.get("page") or 1))
@@ -194,7 +217,9 @@ def galleries(client: StashClient, q: dict) -> dict:
         if not q["favorite_tag"]:  # no Favorite tag yet: no favorites
             return {"count": 0, "page": 1, "pages": 1, "per_page": per_page, "items": []}
     waiting = q.get("pending") if q.get("pending") in pending.KINDS else ""
-    if status or waiting or q.get("sort") == "read":
+    if q.get("sort") == "o" and not get_settings().o_counter:
+        q = {**q, "sort": "added"}
+    if status or waiting or q.get("sort") in ("read", "o"):
         # Only galleries with images waiting for review, or gallery tags to add (both kept in the app).
         keep = pending.gallery_ids(client, waiting) if waiting else None
         if q.get("sort") == "read":
@@ -204,7 +229,15 @@ def galleries(client: StashClient, q: dict) -> dict:
             matching = set(_all_ids(client, {**q, "sort": "added"}))
             ids = [i for i in read if i in matching]
         else:
-            all_ids = _all_ids(client, q)
+            if q.get("sort") == "o":
+                # By O total (the app adds them up: Stash has none for galleries); ties, and those
+                # with none, newest first.
+                all_ids = _all_ids(client, {**q, "sort": "added", "direction": "desc"})
+                totals = o_totals(client)
+                sign = 1 if q.get("direction") == "asc" else -1
+                all_ids = sorted(all_ids, key=lambda i: sign * totals.get(i, 0))
+            else:
+                all_ids = _all_ids(client, q)
             if status == "unread":
                 read = set(_read_ids("read"))
                 ids = [i for i in all_ids if i not in read]
@@ -229,7 +262,16 @@ def galleries(client: StashClient, q: dict) -> dict:
             return galleries(client, {**q, "page": pages})
     marks = progress([g["id"] for g in items])
     return {"count": count, "page": page, "pages": pages, "per_page": per_page,
-            "items": [summary(g, marks.get(g["id"])) for g in items]}
+            "items": with_o(client, [summary(g, marks.get(g["id"])) for g in items])}
+
+
+def with_o(client: StashClient, cards: list[dict]) -> list[dict]:
+    """Each gallery card's O total (its images' O counts added up), when the O counter is on."""
+    if cards and get_settings().o_counter:
+        totals = client.galleries_o_totals([c["id"] for c in cards])
+        for c in cards:
+            c["o"] = totals.get(c["id"], 0)
+    return cards
 
 
 def summary(g: dict, mark: dict | None = None) -> dict:

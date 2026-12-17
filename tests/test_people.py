@@ -18,6 +18,9 @@ def fresh_caches():
 class People:
     """Answers the queries app/people.py makes (a stand-in for Stash)."""
 
+    def galleries_o_totals(self, gallery_ids):  # no image has an O count here
+        return {}
+
     def __init__(self, studios, performers, galleries):
         self.entities = {"studio": studios, "performer": performers}
         self.galleries = galleries  # [{id, studio, performers, created, cover}]

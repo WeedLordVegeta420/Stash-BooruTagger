@@ -272,6 +272,39 @@ class StashClient:
         """An image's rating and O count."""
         return self.gql("query($id: ID!) { findImage(id: $id) { id rating100 o_counter } }", {"id": image_id})["findImage"]
 
+    def gallery_o_counts(self, gallery_id: str) -> dict[str, int]:
+        """{image id: O count} for a gallery's images with any."""
+        data = self.gql("""query($g: [ID!]) { findImages(filter: {per_page: -1}, image_filter: {
+            galleries: {value: $g, modifier: INCLUDES}, o_counter: {value: 0, modifier: GREATER_THAN}}) {
+            images { id o_counter } } }""", {"g": [gallery_id]})
+        return {img["id"]: img["o_counter"] for img in data["findImages"]["images"] if img.get("o_counter")}
+
+    def galleries_o_totals(self, gallery_ids: list[str]) -> dict[str, int]:
+        """{gallery id: its images' O counts added up}, for galleries with any (one query: only
+        images with an O come back)."""
+        if not gallery_ids:
+            return {}
+        data = self.gql("""query($g: [ID!]) { findImages(filter: {per_page: -1}, image_filter: {
+            galleries: {value: $g, modifier: INCLUDES}, o_counter: {value: 0, modifier: GREATER_THAN}}) {
+            images { o_counter galleries { id } } } }""", {"g": gallery_ids})
+        wanted, totals = set(gallery_ids), {}
+        for img in data["findImages"]["images"]:
+            for g in img.get("galleries") or []:
+                if g["id"] in wanted:
+                    totals[g["id"]] = totals.get(g["id"], 0) + (img.get("o_counter") or 0)
+        return totals
+
+    def all_galleries_o_totals(self) -> dict[str, int]:
+        """{gallery id: its images' O counts added up}, for every gallery with any (one query over
+        the images with an O)."""
+        data = self.gql("""{ findImages(filter: {per_page: -1}, image_filter: {
+            o_counter: {value: 0, modifier: GREATER_THAN}}) { images { o_counter galleries { id } } } }""")
+        totals: dict[str, int] = {}
+        for img in data["findImages"]["images"]:
+            for g in img.get("galleries") or []:
+                totals[g["id"]] = totals.get(g["id"], 0) + (img.get("o_counter") or 0)
+        return totals
+
     def change_o(self, image_id: str, up: bool) -> int:
         """Add an O to an image (or take one off); returns its new count."""
         op = "imageIncrementO" if up else "imageDecrementO"

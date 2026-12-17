@@ -58,6 +58,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(taggroups, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(dashboard, "_cache", {})
     monkeypatch.setattr(library, "_ids_cache", OrderedDict())
+    monkeypatch.setattr(library, "_o_totals", None)
     monkeypatch.setattr(pending, "_cache", {"version": None, "by_gallery": {}})
     yield
     c = getattr(db._local, "conn", None)

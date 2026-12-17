@@ -66,7 +66,7 @@ async function load({ push = false } = {}) {
   if (FIXED) params.set(FIXED, FIXED_ID);
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
-  if ($("status").value || $("pending").value || $("sort").value === "read") $("summary").textContent = "Listing galleries…";
+  if ($("status").value || $("pending").value || ["read", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
   let data;
   try {
     data = await api("/api/library/galleries?" + params);
@@ -179,6 +179,7 @@ async function init() {
   state.settings = await loadSettings().catch(() => ({}));
   $("rating").replaceChildren(el("option", { value: "" }, "Any rating"),
     ...ratingFilterChoices(state.settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
+  if (!state.settings.o_counter) $("sort").querySelector('option[value="o"]').remove(); // (O counter off)
   if (!FIXED) libraryTabs("galleries");
   const saved = new URLSearchParams(location.search.length > 1 ? location.search : localStorage.getItem(PREFS_KEY) || "");
   fromParams(saved);

@@ -26,8 +26,8 @@ def _cards(client: StashClient, rows: list, extra) -> list[dict]:
     ids = [r["gallery_id"] for r in rows]
     found = {g["id"]: g for g in library._by_ids(client, ids)}
     marks = library.progress(ids)
-    return [{**library.summary(found[r["gallery_id"]], marks.get(r["gallery_id"])), **extra(r)}
-            for r in rows if r["gallery_id"] in found]
+    return library.with_o(client, [{**library.summary(found[r["gallery_id"]], marks.get(r["gallery_id"])), **extra(r)}
+                                   for r in rows if r["gallery_id"] in found])
 
 
 def _continue_where(now: float) -> tuple[str, dict]:

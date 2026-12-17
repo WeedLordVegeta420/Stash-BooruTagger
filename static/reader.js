@@ -132,7 +132,8 @@ async function renderMarks() {
   } });
   $("o-button").hidden = !("o_counter" in m);
   $("o-count").textContent = fmt(m.o_counter);
-  $("o-button").title = `Add an O to page ${page + 1} in Stash`;
+  $("o-button").title = `Add an O to page ${page + 1} in Stash (O counter: ${fmt(m.o_counter)})`;
+  $("o-button").setAttribute("aria-label", $("o-button").title);
 }
 
 async function changeO(id, up) {
@@ -148,7 +149,7 @@ async function addO() {
   const page = marksPage();
   const id = pages[page].id;
   const m = await changeO(id, true);
-  if (m) toast(`O added to page ${page + 1} (now ${fmt(m.o_counter)})`, false, { label: "Undo", run: () => changeO(id, false) });
+  if (m) toast(`💦 added to page ${page + 1} (now ${fmt(m.o_counter)})`, false, { label: "Undo", run: () => changeO(id, false) });
 }
 
 // ---------------------------------------------------------------- webtoon

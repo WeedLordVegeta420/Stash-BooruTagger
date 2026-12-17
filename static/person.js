@@ -30,6 +30,7 @@
       ...fact("Sub-studios", list(p.children || [], (c) => `/library/studio/${c.id}`)),
       ...fact("Galleries", fmt(p.galleries)),
       ...fact("Images", fmt(p.images)),
+      ...("o" in p ? fact(el("span", { title: `O count: Stash's total for images with this ${kind}` }, "💦"), fmt(p.o)) : []),
       ...fact("Reading", peopleReadingText(p.reading, p.galleries)),
       ...fact("Tags", list(p.tags, tagLink)),
       ...fact("Links", p.urls.map((u, i) => [i ? ", " : "", el("a", { href: u, target: "_blank", rel: "noopener" }, u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))])));

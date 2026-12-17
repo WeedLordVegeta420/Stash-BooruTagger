@@ -10,11 +10,22 @@ class Client:
     image_marks = StashClient.image_marks
     change_o = StashClient.change_o
     set_rating = StashClient.set_rating
+    gallery_o_counts = StashClient.gallery_o_counts
+    galleries_o_totals = StashClient.galleries_o_totals
 
     def __init__(self):
-        self.images = {"1": {"id": "1", "rating100": None, "o_counter": 2}}
+        self.images = {"1": {"id": "1", "rating100": None, "o_counter": 2},
+                       "2": {"id": "2", "rating100": None, "o_counter": 0},
+                       "3": {"id": "3", "rating100": None, "o_counter": 5}}
+        self.galleries = {"10": ["1", "2", "3"], "11": ["2"]}
 
     def gql(self, query, v=None):
+        if "findImages(" in query:  # galleries' images with an O count
+            assert v["g"] and "o_counter: {value: 0, modifier: GREATER_THAN}" in query
+            ids = {i for g in v["g"] for i in self.galleries.get(g, [])}
+            return {"findImages": {"images": [
+                {**self.images[i], "galleries": [{"id": g} for g, imgs in self.galleries.items() if i in imgs]}
+                for i in sorted(ids) if self.images[i]["o_counter"] > 0]}}
         if "findImage(" in query:
             return {"findImage": self.images.get(v["id"])}
         for op, step in (("imageIncrementO", 1), ("imageDecrementO", -1)):
@@ -54,3 +65,23 @@ def test_with_the_o_counter_off_it_is_neither_shown_nor_changed(monkeypatch, set
     assert api.post("/api/library/image/1/o", json={}).status_code == 403
     assert client.images["1"]["o_counter"] == 2
     assert "o_counter" not in api.post("/api/library/image/1/rating", json={"rating100": 40}).json()
+
+
+def test_a_gallerys_o_counts_and_their_total(monkeypatch, settings):
+    client = Client()
+    monkeypatch.setattr(main, "stash", lambda: client)
+    api = TestClient(main.app)
+    assert api.get("/api/library/gallery/10/o").json() == {"total": 7, "images": {"1": 2, "3": 5}}
+    assert api.get("/api/library/gallery/11/o").json() == {"total": 0, "images": {}}
+    settings(o_counter=False)
+    assert api.get("/api/library/gallery/10/o").status_code == 403
+
+
+def test_gallery_cards_get_their_o_totals_when_the_o_counter_is_on(settings):
+    from app import library
+    client = Client()
+    client.galleries["12"] = ["1"]  # image 1 is in galleries 10 and 12
+    cards = library.with_o(client, [{"id": "10"}, {"id": "11"}, {"id": "12"}])
+    assert [c["o"] for c in cards] == [7, 0, 2]
+    settings(o_counter=False)
+    assert library.with_o(client, [{"id": "10"}]) == [{"id": "10"}]

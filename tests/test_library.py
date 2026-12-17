@@ -4,10 +4,12 @@ from fastapi.testclient import TestClient
 
 from app import db, library
 from app.main import app
+from app.stash import StashClient
 
 
 class Galleries:
     """Answers the gallery queries the library makes (a stand-in for Stash)."""
+    galleries_o_totals = StashClient.galleries_o_totals  # (no image has an O count here)
 
     def __init__(self, galleries, pages=None):
         self.galleries = galleries          # in Stash's sort order
@@ -25,6 +27,8 @@ class Galleries:
         if "galleryUpdate" in query:
             self.updates.append(v["i"])
             return {"galleryUpdate": {"id": v["i"]["id"]}}
+        if "findImages" in query and "o_counter" in query:
+            return {"findImages": {"images": []}}
         if "findImages" in query:
             rows = self.pages.get(v["g"][0], [])
             return {"findImages": {"images": [
@@ -214,3 +218,26 @@ def test_marking_many_galleries_read_or_unread_at_once(stash, monkeypatch):
     assert library.progress(["1", "2", "3"]).keys() == {"2"}
     api = TestClient(app)
     assert api.post("/api/reading/bulk", json={"ids": ["x"] * (library.BULK_MAX + 1), "read": True}).status_code == 400
+
+
+def test_galleries_can_be_ordered_by_o_count_unless_the_o_counter_is_off(settings):
+    client = Galleries([gallery(str(i), f"{i}.zip") for i in range(1, 6)])  # newest first: 1..5
+    totals = {"2": 1, "4": 3, "5": 1}
+    client.all_galleries_o_totals = lambda: totals
+    order = lambda **q: [g["id"] for g in library.galleries(client, {"sort": "o", **q})["items"]]
+    assert order() == ["4", "2", "5", "1", "3"]                 # most first; ties newest first
+    assert order(direction="asc") == ["1", "3", "2", "5", "4"]
+    client.all_galleries_o_totals = lambda: {**totals, "1": 9}  # kept a minute...
+    assert order()[0] == "4"
+    library.forget_o_totals()                                   # ...or until an O changes
+    assert order()[0] == "1"
+    settings(o_counter=False)
+    assert order() == ["1", "2", "3", "4", "5"]                 # recently added instead
+
+
+def test_the_galleries_route_accepts_the_o_order(monkeypatch):
+    client = Galleries([gallery("1", "a.zip"), gallery("2", "b.zip")])
+    client.all_galleries_o_totals = lambda: {"2": 4}
+    monkeypatch.setattr("app.main.stash", lambda: client)
+    r = TestClient(app).get("/api/library/galleries?sort=o")
+    assert r.status_code == 200 and [g["id"] for g in r.json()["items"]] == ["2", "1"]
