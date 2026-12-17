@@ -202,6 +202,7 @@ def restore(path: Path) -> dict:
             dst.executescript(db.SCHEMA)  # (a backup from an older version gets the newer tables)
             db._migrate(dst)
         finally:
+            db.forget_vocab()  # (the restored predictions number their tags their own way)
             dst.close()
             src.close()
         _step("Restoring the settings")

@@ -1,6 +1,7 @@
 """FastAPI app: serves the UI and bridges Stash <-> the tagger models."""
 from __future__ import annotations
 
+import html
 import io
 import threading
 from collections import OrderedDict
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from PIL import Image
@@ -21,17 +22,49 @@ from .stash import IMAGE_FIELDS_UI, StashClient, StashError
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    keeptagged.note_interrupted()  # (before the runner pauses what a server stop interrupted)
-    batch.runner.start()
-    keeptagged.checker.start()
-    ostats.watcher.start()
-    backup.scheduler.start()
-    similar_builder.start()
+    def start():
+        db.conn()  # (the database first: an upgrade after an update runs here)
+        keeptagged.note_interrupted()  # (before the runner pauses what a server stop interrupted)
+        batch.runner.start()
+        keeptagged.checker.start()
+        ostats.watcher.start()
+        backup.scheduler.start()
+        similar_builder.start()
+
+    if db.needs_upgrade():
+        # A database from before 0.8 is rebuilt in a smaller format, once: minutes on a big one. The
+        # pages answer meanwhile with its progress (upgrading_page), and the rest starts after it.
+        db._upgrade.update(running=True, step="Starting")
+        threading.Thread(target=start, name="db-upgrade", daemon=True).start()
+    else:
+        start()
     yield
 
 
 app = FastAPI(title="Stash BooruTagger", version=__version__, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+
+UPGRADING_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3">
+<title>Upgrading the database · Stash BooruTagger</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><main style="max-width:560px;margin:15vh auto;padding:0 20px"><div class="card">
+<h1 style="margin-top:0">Upgrading the database</h1>
+<p>This version keeps its database in a smaller format. It's being converted now, once: on a big
+database that takes a few minutes. Nothing is lost, and this page carries on by itself when it's done.</p>
+<p class="muted"><span class="spinner"></span> {step}{progress}</p></div></main></body></html>"""
+
+
+@app.middleware("http")
+async def upgrading_page(request: Request, call_next):
+    """While the database is being upgraded (db.upgrade_storage), every page shows its progress."""
+    u = db.upgrade_status()
+    if not u["running"] or request.url.path.startswith("/static/"):
+        return await call_next(request)
+    progress = f": {u['done'] * 100 // u['total']}%" if u["total"] else "…"
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": "Upgrading the database" + progress}, status_code=503, headers={"Retry-After": "5"})
+    return HTMLResponse(UPGRADING_PAGE.format(step=html.escape(u["step"] or "Starting"), progress=progress),
+                        status_code=503, headers={"Retry-After": "5", "Cache-Control": "no-store"})
 
 
 @app.middleware("http")

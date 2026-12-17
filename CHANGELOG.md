@@ -7,6 +7,20 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A much smaller database.** Saved predictions are stored compactly (each tag as a number with its
+  score, exactly as the model gave it) and job plans are compressed, and the two biggest tables no
+  longer take a mostly empty extra page for most of their rows. On a library with 630,000 analysed
+  images the database went from 5.3 GB to 0.9 GB.
+  - **Upgrading:** an existing database is converted once, automatically, the first time the new
+    version starts (about two minutes for that library). Every page shows its progress meanwhile.
+    It's built as a new file beside the old one and checked before it replaces it; if it can't be
+    finished (a full disk, say), the old database is kept as it was and keeps working, and it's
+    tried again at the next start.
+  - **Note:** once converted, the database can't be opened by v0.7.0 or earlier. Backups made
+    before it can still be restored (and are converted at the next start).
+
 ## [0.7.0] - 2026-12-17
 
 ### Added

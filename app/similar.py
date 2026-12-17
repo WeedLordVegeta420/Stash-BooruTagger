@@ -32,7 +32,6 @@ import math
 from array import array
 import threading
 import time
-import zlib
 from pathlib import Path
 
 import numpy as np
@@ -451,7 +450,7 @@ def build(client: StashClient, model: str | None = None) -> Index:
         a = assigned.pop(image_id, None)
         if a:
             galleries_known[image_id] = a[2]
-        add(image_id, *features(mapper, json.loads(zlib.decompress(blob)), a[0] if a else (), a[1] if a else ()))
+        add(image_id, *features(mapper, db.unpack_rows(blob, c), a[0] if a else (), a[1] if a else ()))
         if n % 5000 == 0:
             _status["done"] = n
     for image_id, (tags, perfs, gals) in assigned.items():  # tagged in Stash, never seen by the model
@@ -620,7 +619,7 @@ def mapper(client: StashClient) -> Mapper:
 
 def _stored(image_id: str, model: str) -> list | None:
     row = db.conn().execute("SELECT data FROM predictions WHERE model = ? AND image_id = ?", (model, image_id)).fetchone()
-    return json.loads(zlib.decompress(row[0])) if row else None
+    return db.unpack_rows(row[0]) if row else None
 
 
 def _top(scores: np.ndarray, offset: int, limit: int, kind: str) -> tuple[list[int], list[float], int]:

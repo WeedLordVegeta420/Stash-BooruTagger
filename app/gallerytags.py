@@ -337,7 +337,7 @@ def run_copy(runner, job_id: int, target: Target) -> None:
             c.executemany(
                 """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, added_tag_ids,
                    added_performer_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(job_id, r["id"], r["status"], json.dumps(reasons(r["plan"])), json.dumps(r["plan"]) if r["plan"] else None,
+                [(job_id, r["id"], r["status"], json.dumps(reasons(r["plan"])), db.dump_plan(r["plan"]),
                   json.dumps(r["added_tags"]) if r.get("added_tags") else None,
                   json.dumps(r["added_performers"]) if r.get("added_performers") else None,
                   r.get("error"), time.time()) for r in results])

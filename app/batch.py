@@ -211,7 +211,7 @@ def job_items(job_id: int, status: str | None, limit: int, offset: int) -> dict:
     ).fetchall()
     return {"items": [{
         "image_id": r["image_id"], "status": r["status"], "error": r["error"], "reviewed": r["reviewed"],
-        "reasons": json.loads(r["reasons"] or "[]"), "plan": json.loads(r["plan"] or "{}"),
+        "reasons": json.loads(r["reasons"] or "[]"), "plan": db.load_plan(r["plan"]),
     } for r in rows]}
 
 
@@ -259,7 +259,7 @@ def review_info(image_id: str, job_id: int | None = None) -> dict | None:
     if row is None:
         return None
     return {"job_id": row["job_id"], "mode": row["mode"], "reasons": json.loads(row["reasons"] or "[]"),
-            "plan": json.loads(row["plan"] or "{}")}
+            "plan": db.load_plan(row["plan"])}
 
 
 def mark_auto(predictions: list[dict], plan: dict) -> None:
@@ -916,7 +916,7 @@ class Runner:
                 """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, added_tag_ids,
                    added_performer_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [(ctx.job_id, r["image_id"], r["status"], json.dumps(r.get("reasons", [])),
-                  json.dumps(r["plan"]) if r.get("plan") else None,
+                  db.dump_plan(r.get("plan")),
                   json.dumps(r["added_tag_ids"]) if r.get("added_tag_ids") else None,
                   json.dumps(r["added_performer_ids"]) if r.get("added_performer_ids") else None,
                   r.get("error"), time.time()) for r in results])

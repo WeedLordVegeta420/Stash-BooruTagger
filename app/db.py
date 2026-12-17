@@ -4,10 +4,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import sqlite3
+import sys
 import threading
 import time
 import zlib
+from array import array
 from pathlib import Path
 
 from .config import ROOT
@@ -15,15 +18,40 @@ from .config import ROOT
 log = logging.getLogger("boorutagger")
 DB_PATH = Path(os.environ.get("BOORUTAGGER_DB", ROOT / "data" / "boorutagger.db"))
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS predictions (
+# The two big tables are ordinary (rowid) tables: their rows are over a kilobyte, which a WITHOUT
+# ROWID table can't keep in its 4 KB page, so most rows took a whole extra page (3x the data on disk).
+# Databases made before 0.8 are rebuilt once, at start (see upgrade_storage).
+PREDICTIONS_TABLE = """CREATE TABLE IF NOT EXISTS predictions (
     model       TEXT NOT NULL,
     image_id    TEXT NOT NULL,
     fingerprint TEXT NOT NULL,   -- file md5 (or path|size|mtime): a changed file is re-tagged
-    data        BLOB NOT NULL,   -- zlib-compressed JSON: [[name, category, score], ...]
+    data        BLOB NOT NULL,   -- see _encode (older rows: zlib-compressed JSON [[name, category, score], ...])
     created     REAL NOT NULL,
     PRIMARY KEY (model, image_id)
-) WITHOUT ROWID;
+)"""
+JOB_ITEMS_TABLE = """CREATE TABLE IF NOT EXISTS job_items (
+    job_id              INTEGER NOT NULL REFERENCES jobs(id),
+    image_id            TEXT NOT NULL,
+    status              TEXT NOT NULL,     -- applied|queued|skipped|failed|reviewed|undone
+    reasons             TEXT,              -- JSON list of why it was queued
+    added_tag_ids       TEXT,              -- JSON list: tags this job added (for undo)
+    added_performer_ids TEXT,              -- JSON list: performers this job added (for undo)
+    error               TEXT,
+    plan                BLOB,              -- what the rules decided (also for dry runs): see dump_plan
+    processed_at        REAL NOT NULL,
+    reviewed            REAL,              -- when a queued image was saved in the tagger
+    PRIMARY KEY (job_id, image_id)
+)"""
+
+SCHEMA = PREDICTIONS_TABLE + """;
+
+-- The tags in stored predictions, numbered (a prediction stores numbers, not names).
+CREATE TABLE IF NOT EXISTS pred_vocab (
+    id       INTEGER PRIMARY KEY,
+    name     TEXT NOT NULL,
+    category INTEGER NOT NULL,
+    UNIQUE (name, category)
+);
 
 CREATE TABLE IF NOT EXISTS jobs (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,19 +80,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     recheck_json   TEXT                          -- re-check of the review queue in progress (see batch.py)
 );
 
-CREATE TABLE IF NOT EXISTS job_items (
-    job_id              INTEGER NOT NULL REFERENCES jobs(id),
-    image_id            TEXT NOT NULL,
-    status              TEXT NOT NULL,     -- applied|queued|skipped|failed|reviewed|undone
-    reasons             TEXT,              -- JSON list of why it was queued
-    added_tag_ids       TEXT,              -- JSON list: tags this job added (for undo)
-    added_performer_ids TEXT,              -- JSON list: performers this job added (for undo)
-    error               TEXT,
-    plan                TEXT,              -- JSON: what the rules decided (also for dry runs)
-    processed_at        REAL NOT NULL,
-    reviewed            REAL,              -- when a queued image was saved in the tagger
-    PRIMARY KEY (job_id, image_id)
-) WITHOUT ROWID;
+""" + JOB_ITEMS_TABLE + """;
 CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
 
 -- Which galleries an image is in, looked up in Stash for the review queue's images (app/pending.py).
@@ -264,23 +280,43 @@ def queue_version() -> tuple[int, int]:
     return _queue_version, _queue_major
 
 
+def _open() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)  # autocommit; use explicit BEGIN
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
+    c.execute("PRAGMA synchronous=NORMAL")
+    return c
+
+
 def conn() -> sqlite3.Connection:
     """One connection per thread (sqlite3 connections aren't shareable)."""
-    global _initialised
     c = getattr(_local, "conn", None)
     if c is None:
-        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        c = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)  # autocommit; use explicit BEGIN
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        c.execute("PRAGMA synchronous=NORMAL")
-        _local.conn = c
-        with _init_lock:
-            if not _initialised:
-                c.executescript(SCHEMA)
-                _migrate(c)
-                _initialised = True
+        _init()  # (first: an upgrade replaces the file, so no connection may be open on it meanwhile)
+        c = _local.conn = _open()
     return c
+
+
+def _init() -> None:
+    """Tables, columns added since, and (once) the storage upgrade; before any connection is used."""
+    global _initialised
+    if _initialised:
+        return
+    with _init_lock:
+        if _initialised:
+            return
+        c = _open()
+        try:
+            c.executescript(SCHEMA)
+            _migrate(c)
+            old = needs_upgrade(c)
+        finally:
+            c.close()
+        if old:
+            upgrade_storage()
+        forget_vocab()
+        _initialised = True
 
 
 def _migrate(c: sqlite3.Connection) -> None:
@@ -328,11 +364,11 @@ def _migrate_queue_missing(c: sqlite3.Connection) -> None:
     c.execute("BEGIN")
     try:
         c.execute(QUEUE_MISSING_SCHEMA)
-        c.execute("""INSERT INTO queue_missing (job_id, image_id, kind, name, booru)
-                     SELECT i.job_id, i.image_id, json_extract(m.value, '$.kind'), json_extract(m.value, '$.name'),
-                            json_extract(m.value, '$.booru')
-                     FROM job_items i, json_each(i.plan, '$.missing') m
-                     WHERE i.status = 'queued' AND i.plan IS NOT NULL""")
+        cur = c.execute("SELECT job_id, image_id, plan FROM job_items WHERE status = 'queued' AND plan IS NOT NULL")
+        while rows := cur.fetchmany(5000):  # (plans are JSON text, or compressed since 0.8)
+            c.executemany("INSERT INTO queue_missing (job_id, image_id, kind, name, booru) VALUES (?, ?, ?, ?, ?)",
+                          [(j, i, m.get("kind"), m.get("name"), m.get("booru"))
+                           for j, i, plan in rows for m in load_plan(plan).get("missing") or []])
         c.execute("CREATE INDEX queue_missing_item ON queue_missing(job_id, image_id)")
         c.execute("COMMIT")
     except BaseException:
@@ -375,14 +411,97 @@ def save_queue_missing(c: sqlite3.Connection, job_id: int, results: list[dict]) 
 
 
 # ---- predictions ---------------------------------------------------------------
-def _pack(preds: list[dict]) -> bytes:
-    rows = [[p["name"], CATEGORY_CODES.get(p["category"], 0), p["score"]] for p in preds]
-    return zlib.compress(json.dumps(rows, separators=(",", ":")).encode(), 6)
+# A prediction is stored as one byte for the format, then each tag's number in pred_vocab (2 bytes,
+# or 4 with format 2) and then each score x 10000 (2 bytes): the models' scores have 4 decimals,
+# so this keeps them exactly, in about a third of the space of compressed JSON.
+# Rows saved before 0.8 are zlib-compressed JSON (first byte 0x78) and are still read.
+_vocab_lock = threading.Lock()
+_vocab: tuple[dict, dict] | None = None  # ({(name, category code): id}, {id: (name, category code)})
+_LITTLE = sys.byteorder == "little"
+
+
+def forget_vocab() -> None:
+    """Forget the tag numbers read so far (a restore or an upgrade may have changed them)."""
+    global _vocab
+    with _vocab_lock:
+        _vocab = None
+
+
+def _load_vocab(c: sqlite3.Connection) -> tuple[dict, dict]:
+    global _vocab
+    ids, names = {}, {}
+    for i, n, cat in c.execute("SELECT id, name, category FROM pred_vocab"):
+        ids[(n, cat)] = i
+        names[i] = (n, cat)
+    _vocab = (ids, names)
+    return _vocab
+
+
+def _ids_for(c: sqlite3.Connection, keys) -> dict:
+    """{(name, category code): id}, adding new tags (outside any transaction: c must be idle)."""
+    with _vocab_lock:
+        ids = (_vocab or _load_vocab(c))[0]
+        new = [k for k in dict.fromkeys(keys) if k not in ids]
+        if new:
+            c.executemany("INSERT OR IGNORE INTO pred_vocab (name, category) VALUES (?, ?)", new)
+            ids = _load_vocab(c)[0]
+        return ids
+
+
+def _names(c: sqlite3.Connection, want=()) -> dict:
+    with _vocab_lock:
+        names = (_vocab or _load_vocab(c))[1]
+        if any(i not in names for i in want):  # (added by another connection since)
+            names = _load_vocab(c)[1]
+        return names
+
+
+def _encode(rows: list[tuple[str, int, float]], ids: dict) -> bytes:
+    nums = [ids[(n, cat)] for n, cat, _ in rows]
+    wide = bool(nums) and max(nums) > 0xFFFF
+    a = array("I" if wide else "H", nums)
+    s = array("H", [round(score * 10000) for _, _, score in rows])
+    if not _LITTLE:
+        a.byteswap()
+        s.byteswap()
+    return (b"\x02" if wide else b"\x01") + a.tobytes() + s.tobytes()
+
+
+def unpack_rows(blob: bytes, c: sqlite3.Connection | None = None) -> list[tuple[str, int, float]]:
+    """A stored prediction as [(name, category code, score)], from either format."""
+    if blob[:1] == b"\x78":  # (saved before 0.8)
+        return [tuple(r) for r in json.loads(zlib.decompress(blob))]
+    width = 4 if blob[:1] == b"\x02" else 2
+    n = (len(blob) - 1) // (width + 2)
+    a = array("I" if width == 4 else "H")
+    a.frombytes(blob[1:1 + n * width])
+    s = array("H")
+    s.frombytes(blob[1 + n * width:])
+    if not _LITTLE:
+        a.byteswap()
+        s.byteswap()
+    names = _names(c or conn(), a)
+    return [(*names[i], v / 10000) for i, v in zip(a, s)]
+
+
+def _pack(preds: list[dict], c: sqlite3.Connection | None = None) -> bytes:
+    rows = [(p["name"], CATEGORY_CODES.get(p["category"], 0), p["score"]) for p in preds]
+    return _encode(rows, _ids_for(c or conn(), [(n, cat) for n, cat, _ in rows]))
 
 
 def _unpack(blob: bytes) -> list[dict]:
-    return [{"name": n, "category": CATEGORY_NAMES.get(c, "general"), "score": s}
-            for n, c, s in json.loads(zlib.decompress(blob))]
+    return [{"name": n, "category": CATEGORY_NAMES.get(c, "general"), "score": s} for n, c, s in unpack_rows(blob)]
+
+
+def dump_plan(plan: dict | None) -> bytes | None:
+    """A job item's plan as stored: compressed JSON (plans saved before 0.8 are plain JSON text)."""
+    return zlib.compress(json.dumps(plan, separators=(",", ":")).encode(), 6) if plan else None
+
+
+def load_plan(value) -> dict:
+    if not value:
+        return {}
+    return json.loads(zlib.decompress(value) if isinstance(value, bytes) else value)
 
 
 def get_prediction(model: str, image_id: str, fingerprint: str) -> list[dict] | None:
@@ -411,11 +530,12 @@ def put_predictions(model: str, items: list[tuple[str, str, list[dict]]]) -> Non
     """items: [(image_id, fingerprint, predictions)]"""
     now = time.time()
     c = conn()
+    rows = [(model, image_id, fp, _pack(preds, c), now) for image_id, fp, preds in items]  # (before BEGIN: new tags)
     c.execute("BEGIN")
     try:
         c.executemany(
             "INSERT OR REPLACE INTO predictions (model, image_id, fingerprint, data, created) VALUES (?, ?, ?, ?, ?)",
-            [(model, image_id, fp, _pack(preds), now) for image_id, fp, preds in items],
+            rows,
         )
         c.execute("COMMIT")
     except BaseException:
@@ -577,3 +697,154 @@ def stats() -> dict:
     count = c.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
     size = sum(p.stat().st_size for p in DB_PATH.parent.glob(DB_PATH.name + "*") if p.is_file())
     return {"predictions": count, "bytes": size, "path": str(DB_PATH)}
+
+
+# ---- storage upgrade (once, for databases made before 0.8) ------------------------------------
+_upgrade = {"running": False, "step": "", "done": 0, "total": 0, "error": None, "before": 0, "after": 0}
+UPGRADE_CHUNK = 5000
+
+
+def upgrade_status() -> dict:
+    return dict(_upgrade)
+
+
+def needs_upgrade(c: sqlite3.Connection | None = None) -> bool:
+    """Whether the database still has the old storage layout (big tables WITHOUT ROWID)."""
+    own = c is None
+    if own:
+        if not DB_PATH.exists():
+            return False
+        c = sqlite3.connect(f"file:{DB_PATH.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = c.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name IN ('predictions', 'job_items')")
+        return any("WITHOUT ROWID" in (r[0] or "").upper() for r in rows)
+    except sqlite3.DatabaseError:
+        return False
+    finally:
+        if own:
+            c.close()
+
+
+def upgrade_storage() -> bool:
+    """Rebuild the database in the current layout: into a new file beside it, checked, then swapped
+    in, so a stop or a full disk part way leaves the old one as it was. Predictions get the compact
+    format and plans are compressed. False (the old database kept, and tried again next start) when
+    it can't be done."""
+    src = DB_PATH
+    tmp = src.with_name(src.name + ".upgrading")
+    _upgrade.update(running=True, step="Starting", done=0, total=0, error=None, before=src.stat().st_size, after=0)
+    started = time.time()
+    log.warning("Upgrading the database to a smaller format (once, after an update; a few minutes on a big one)…")
+    try:
+        tmp.unlink(missing_ok=True)
+        if shutil.disk_usage(src.parent).free < src.stat().st_size // 3 + (100 << 20):
+            raise OSError(f"not enough free disk space next to {src.name} (it needs about a third of its size)")
+        _rebuild(src, tmp)
+        _upgrade["step"] = "Swapping in the new file"
+        c = sqlite3.connect(src)  # (leave WAL mode, so no -wal file is left to be read into the new one)
+        try:
+            c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            c.execute("PRAGMA journal_mode=DELETE")
+        finally:
+            c.close()
+        if src.with_name(src.name + "-wal").exists():
+            raise OSError("the database is still in use")
+        os.replace(tmp, src)
+        src.with_name(src.name + "-shm").unlink(missing_ok=True)
+        _upgrade["after"] = src.stat().st_size
+        log.warning("Database upgraded in %d s: %.0f MB -> %.0f MB.", time.time() - started,
+                    _upgrade["before"] / 1e6, _upgrade["after"] / 1e6)
+        return True
+    except Exception as e:  # noqa: BLE001 - the old database still works; tried again next start
+        _upgrade["error"] = str(e)
+        log.error("The database upgrade didn't finish (%s); carrying on with the old format, "
+                  "and trying again next start.", e)
+        return False
+    finally:
+        for p in (tmp, tmp.with_name(tmp.name + "-journal")):
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:
+                pass
+        _upgrade.update(running=False, step="")
+
+
+def _rebuild(src: Path, tmp: Path) -> None:
+    d = sqlite3.connect(tmp, isolation_level=None)
+    try:
+        d.execute("PRAGMA journal_mode=OFF")  # (a new file: if anything goes wrong it's thrown away)
+        d.execute("PRAGMA synchronous=OFF")
+        d.execute("ATTACH DATABASE ? AS old", (str(src),))
+        objects = d.execute("SELECT type, name, sql FROM old.sqlite_master WHERE sql IS NOT NULL").fetchall()
+        tables = [n for kind, n, _ in objects if kind == "table" and not n.startswith("sqlite_")]
+        counts = {n: d.execute(f'SELECT COUNT(*) FROM old."{n}"').fetchone()[0] for n in tables}
+        _upgrade["total"] = sum(counts.values())
+        new_sql = {"predictions": PREDICTIONS_TABLE, "job_items": JOB_ITEMS_TABLE}
+        d.execute("BEGIN")
+        for kind, name, sql in objects:
+            if kind == "table" and name in tables:
+                d.execute(new_sql.get(name, sql))
+        # The big two last: predictions need pred_vocab's numbers (some may be saved already).
+        for name in sorted(tables, key=lambda n: (n in new_sql, n == "predictions")):
+            _upgrade["step"] = f"Copying {name}"
+            old_cols = [r[1] for r in d.execute(f'PRAGMA old.table_info("{name}")')]
+            have = {r[1] for r in d.execute(f'PRAGMA main.table_info("{name}")')}
+            cols = [x for x in old_cols if x in have]
+            names = ", ".join(f'"{x}"' for x in cols)
+            if name == "predictions":
+                _copy_predictions(d, cols)
+            elif name == "job_items":
+                _copy_rows(d, name, cols, {cols.index("plan"): _plan_blob} if "plan" in cols else {})
+            else:
+                d.execute(f'INSERT INTO main."{name}" ({names}) SELECT {names} FROM old."{name}"')
+                _upgrade["done"] += counts[name]
+        if any(n == "sqlite_sequence" for _, n, _ in objects):  # (AUTOINCREMENT numbers: never reused)
+            d.execute("DELETE FROM main.sqlite_sequence")
+            d.execute("INSERT INTO main.sqlite_sequence SELECT * FROM old.sqlite_sequence")
+        _upgrade["step"] = "Indexing"
+        for kind, name, sql in objects:
+            if kind in ("index", "view", "trigger"):
+                d.execute(sql)
+        d.execute("COMMIT")
+        _upgrade["step"] = "Checking"
+        for name in tables:
+            got = d.execute(f'SELECT COUNT(*) FROM main."{name}"').fetchone()[0]
+            if got != counts[name] and not (name == "pred_vocab" and got > counts[name]):  # (it grows)
+                raise RuntimeError(f"{name}: copied {got} of {counts[name]} rows")
+        if d.execute("PRAGMA main.quick_check").fetchone()[0] != "ok":
+            raise RuntimeError("the new file didn't pass SQLite's check")
+        d.execute("DETACH DATABASE old")
+    finally:
+        d.close()
+
+
+def _plan_blob(value):
+    return dump_plan(json.loads(value)) if isinstance(value, str) else value
+
+
+def _copy_rows(d: sqlite3.Connection, name: str, cols: list[str], convert: dict) -> None:
+    names = ", ".join(f'"{x}"' for x in cols)
+    insert = f'INSERT INTO main."{name}" ({names}) VALUES ({", ".join("?" * len(cols))})'
+    cur = d.execute(f'SELECT {names} FROM old."{name}"')
+    while rows := cur.fetchmany(UPGRADE_CHUNK):
+        if convert:
+            rows = [tuple(f(v) if (f := convert.get(i)) else v for i, v in enumerate(r)) for r in rows]
+        d.executemany(insert, rows)
+        _upgrade["done"] += len(rows)
+
+
+def _copy_predictions(d: sqlite3.Connection, cols: list[str]) -> None:
+    ids = {(n, cat): i for i, n, cat in d.execute("SELECT id, name, category FROM main.pred_vocab")}
+    at = cols.index("data")
+
+    def blob(value: bytes) -> bytes:
+        if value[:1] != b"\x78":  # (already compact)
+            return value
+        rows = json.loads(zlib.decompress(value))
+        for n, cat, _ in rows:
+            if (n, cat) not in ids:
+                ids[(n, cat)] = d.execute("INSERT INTO main.pred_vocab (name, category) VALUES (?, ?)",
+                                          (n, cat)).lastrowid
+        return _encode(rows, ids)
+
+    _copy_rows(d, "predictions", cols, {at: blob})
