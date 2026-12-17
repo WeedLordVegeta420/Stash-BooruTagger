@@ -7,6 +7,8 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
 ### Added
 
 - **Gallery tags**: copy the tags and performers most of a gallery's images share up to the gallery,
@@ -32,6 +34,16 @@ breaking changes; they'll be called out here.
   gallery covers (Galleries tab, studio and performer pages, Library Dashboard) show their total;
   studio and performer pages show Stash's own total. Galleries can be sorted by **💦 O count**. All of
   it hidden when the O counter is off.
+- **Reader: help**: a **?** in the reader's top bar (and the <kbd>?</kbd> key) opens the help on the
+  reader's topic, now in sections: page turn direction, layout, scaling, keyboard and on-screen
+  controls.
+
+### Fixed
+
+- **Tagging**: the image list no longer creeps a few pixels with each selection; it scrolls only to
+  bring the selected image into view.
+- **Reader**: *Fit width* no longer squeezes or stretches pages to the screen's height; taller pages
+  scroll and shorter ones are centred.
 
 ## [0.5.0] - 2026-12-16
 
@@ -260,7 +272,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.2.0...v0.3.0
