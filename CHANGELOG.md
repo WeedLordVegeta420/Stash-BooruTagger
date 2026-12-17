@@ -28,6 +28,12 @@ breaking changes; they'll be called out here.
   unfinished. The Dashboard shows how it's going, with **Pause** (resuming catches up on what was
   added meanwhile).
 
+### Fixed
+
+- A gallery's **Tag these images** opened Tagging with an unquoted path, so Stash's search matched
+  images whose paths shared any of its words (and other galleries whose paths only start the
+  same). The path is now quoted and ends in a separator, so only that gallery's images are listed.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

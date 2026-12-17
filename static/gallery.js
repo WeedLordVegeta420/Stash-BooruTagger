@@ -50,7 +50,11 @@ function render() {
     onChange: (v) => edit(v == null ? { clear_rating: true } : { rating100: v }) });
   $("organized").checked = !!g.organized;
   $("favorite").checked = !!g.favorite;
-  $("tagging").href = `/tagging?${new URLSearchParams({ mode: "all", q: g.path })}`;
+  // Quoted, or Stash's search matches any of the path's words; and ending in a separator, so a
+  // gallery whose path only starts the same ("…Clips 2" for "…Clips") isn't matched too. (A zip's
+  // images have paths inside it: "…\book.zip\1.jpg".)
+  const sep = g.path.includes("\\") ? "\\" : "/";
+  $("tagging").href = `/tagging?${new URLSearchParams({ mode: "all", q: `"${g.path}${sep}"` })}`;
   $("stash").href = `${settings.stash_public_url || settings.stash_url}/galleries/${galleryId}`;
   const waiting = g.waiting_review || 0;
   $("review-line").hidden = !waiting;
