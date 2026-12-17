@@ -7,6 +7,20 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Gallery tags**: copy the tags and performers most of a gallery's images share up to the gallery,
+  so the Library's tag filter finds galleries by what's in them. A tag goes on a gallery when it's
+  on at least 50% of its tagged images, once at least 50% of its images (and 5) are tagged. The
+  marker tag, *Favorite* and a "never copy to galleries" list are left out; the list and the
+  defaults are under the new *Settings → Gallery tags*. Only adds.
+  - **Batch jobs**: a second kind of job, **Copy tags to galleries**, over every gallery holding
+    tagged images (optionally by search, studio or performer) or the galleries of one image job's
+    images. Dry run, pause and resume, retry and undo as for image jobs. A finished image job offers
+    **Update galleries…**.
+  - **A gallery's page**: **From its images** shows what the rule would add, with each tag's share,
+    and **Add these** (with Undo).
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
