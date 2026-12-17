@@ -253,6 +253,30 @@
       whole image, never cropped) and <b>Actual size</b>, or the keys <kbd>H</kbd> <kbd>W</kbd> <kbd>S</kbd>
       <kbd>A</kbd>. Whatever doesn't fit scrolls. The choice is remembered.</li>
     <li>The <b>↗</b> on a thumbnail (on hover) goes straight to the image's page; the ♡ marks a favorite.</li>
+    <li><b>Similar</b> (in the viewer) lists the images like that one: <b>Same characters and series</b>
+      or <b>Similar content</b>, most alike first (hover a thumbnail for how alike). <b>✕ All images</b>
+      goes back to the usual list. See <a href="#similar">Similar images and galleries</a>.</li>
+  </ul>
+</section>
+
+<section id="similar" data-group="Library" data-title="Similar images and galleries">
+  <h2>Similar images and galleries</h2>
+  <ul>
+    <li>Worked out from what's known about each image: its <b>tags and performers in Stash</b> (however
+      they got there, by hand or by the app) and the <b>model's tag scores</b>, kept from tagging. A model
+      tag counts as the Stash tag it matches, and a character as its performer, so an image you tagged
+      by hand is found from one the model tagged, and the other way round.</li>
+    <li>A gallery counts its known pages and its own tags and performers.</li>
+    <li>Two lists: <b>Same characters and series</b> (performers, series tags, and the characters the
+      model recognised with their series; another character from the same series counts a little), and
+      <b>Similar content</b> (the other tags: scene, outfit, act…). Rare tags count for more than common
+      ones; the marker tag, <i>Favorite</i>, ratings and watermark-type tags don't count.</li>
+    <li>An image's own gallery is left out of its similar images.</li>
+    <li>Shown on an image's page, a gallery's page, in the viewer (<b>Similar</b>) and at the end of a
+      gallery in the reader (<b>Read next</b>).</li>
+    <li>The app builds what it needs in the background: the first time takes a few minutes. It's built
+      again once a day when something changed (more tagged images, galleries or model results). The
+      image or gallery you're looking at always uses its tags as they are now.</li>
   </ul>
 </section>
 
@@ -267,6 +291,8 @@
       with it.</li>
     <li><b>Suggested</b>: the model runs when the page opens (reusing saved predictions). Ticked
       suggestions are added when you save; untick one on the image to take it off.</li>
+    <li><b>Similar images</b>: with the same characters and series, and with similar content (see
+      <a href="#similar">Similar images and galleries</a>); <b>See all ›</b> lists them all in Images.</li>
     <li><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the changes to Stash as the Tagging page does,
       adding the marker tag from Settings. <b>Revert</b> drops them.</li>
   </ul>
@@ -312,6 +338,8 @@
     <li><b>From its images</b>: the tags and performers most of its tagged images share (by the rule
       under <i>Settings → Copying tags up</i>), with each one's share. <b>Add these</b> puts them on the
       gallery; the message that follows has Undo.</li>
+    <li><b>Similar galleries</b> (below the pages): with the same characters and series, and with similar
+      content (see <a href="#similar">Similar images and galleries</a>).</li>
   </ul>
   <p>Reading a finished gallery again keeps it finished and offers Continue from where the reread got to;
     each time you reach the end counts as another read.</p>
@@ -329,6 +357,8 @@
       right goes forward (the page follows your finger).</li>
     <li>Turning past the first or last page says so; turning again within five seconds goes back to the
       gallery's page.</li>
+    <li>At the end, <b>Read next</b> offers galleries like this one (same characters and series, and
+      similar content); a cover opens it in the reader. <kbd>Esc</kbd> or × closes it.</li>
   </ul>
 
   <h3>Page Layout</h3>

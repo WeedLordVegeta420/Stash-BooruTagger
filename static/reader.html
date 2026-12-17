@@ -69,6 +69,15 @@
 </footer>
 
 <div id="hint" class="reader-hint" role="status" hidden></div>
+<!-- At the end of the gallery: galleries like it, to read next. -->
+<aside id="next-panel" class="reader-next" hidden aria-label="Read next">
+  <div class="reader-next-head">
+    <strong>Read next</strong> <span class="muted small">galleries like this one</span>
+    <span class="spacer"></span>
+    <button id="next-close" type="button" title="Close (Esc)" aria-label="Close">×</button>
+  </div>
+  <div id="next-similar"></div>
+</aside>
 <p id="error" class="reader-error" hidden></p>
 <div id="toast" class="toast" hidden></div>
 <script src="/static/library-common.js"></script>

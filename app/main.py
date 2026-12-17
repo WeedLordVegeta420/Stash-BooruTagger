@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, backup, batch, images, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
+from . import __version__, backup, batch, images, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -26,6 +26,7 @@ async def lifespan(_: FastAPI):
     keeptagged.checker.start()
     ostats.watcher.start()
     backup.scheduler.start()
+    similar_builder.start()
     yield
 
 
@@ -206,6 +207,8 @@ def _image_query(request: Request) -> dict:
             q.setdefault(k, []).append(v)
         else:
             q[k] = v
+    if q.get("by"):
+        _similar_kind(q["by"])
     if q.get("sort") and q["sort"] not in images.SORTS:
         raise HTTPException(400, f"Unknown sort {q['sort']}")
     if q.get("rating") and not str(q["rating"]).isdigit():
@@ -221,6 +224,46 @@ def library_images(request: Request):
 @app.get("/api/library/images/count")
 def library_images_count(request: Request):
     return {"count": images.count(stash(), _image_query(request))}
+
+
+# ---- similar images and galleries ---------------------------------------------------------------
+similar_builder = similar.Builder(lambda: stash())
+
+
+def _similar_kind(by: str) -> str:
+    if by not in similar.KINDS:
+        raise HTTPException(400, "by must be characters or content")
+    return by
+
+
+def _similar_info(r: dict) -> dict:
+    ix = similar.index()
+    return {"state": r["state"], "count": r["count"], "building": similar.status()["state"] == "building",
+            "index": {"images": ix.meta["images"], "galleries": ix.meta["galleries"], "built": ix.meta["built"]} if ix else None}
+
+
+@app.get("/api/similar/image/{image_id}")
+def similar_images(image_id: str, by: str = "content", limit: int = 12):
+    client = stash()
+    r = similar.similar_images(client, image_id, _similar_kind(by), 0, max(1, min(limit, 60)))
+    return {**_similar_info(r), "items": images.cards_of(client, r["ids"], r["scores"])}
+
+
+@app.get("/api/similar/gallery/{gallery_id}")
+def similar_galleries(gallery_id: str, by: str = "content", limit: int = 12):
+    client = stash()
+    r = similar.similar_galleries(client, gallery_id, _similar_kind(by), 0, max(1, min(limit, 60)))
+    return {**_similar_info(r), "analysed": r["analysed"], "items": library.cards_of(client, r["ids"], r["scores"])}
+
+
+@app.get("/api/similar/status")
+def similar_status():
+    return similar.status()
+
+
+@app.post("/api/similar/rebuild")
+def similar_rebuild():
+    return {"started": similar.start_rebuild(stash())}
 
 
 @app.get("/api/library/image/{image_id}")

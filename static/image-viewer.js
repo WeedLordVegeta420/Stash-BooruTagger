@@ -35,6 +35,7 @@ function openViewer({ items, index, settings, turn, changed }) {
   const counter = el("span", { class: "iv-count muted small" });
   const title = el("span", { class: "iv-title" });
   const pageLink = el("a", { class: "button iv-link", title: "This image's own page: its tags, the model's suggestions, its galleries" }, "Image page ↗");
+  const simLink = el("a", { class: "button iv-link", title: "Images like this one (same characters, or similar content), in the Images view" }, "Similar");
   const where = el("span", { class: "iv-where small" });
   const close = el("button", { type: "button", class: "iv-close", title: "Close (Esc)", "aria-label": "Close" }, "×");
   const rating = el("span", { class: "lib-rating-box iv-rating" });
@@ -43,7 +44,7 @@ function openViewer({ items, index, settings, turn, changed }) {
   const prev = el("button", { type: "button", class: "iv-nav iv-prev", title: "Previous (←)", "aria-label": "Previous image" }, "‹");
   const next = el("button", { type: "button", class: "iv-nav iv-next", title: "Next (→)", "aria-label": "Next image" }, "›");
   const box = el("div", { class: "iv", role: "dialog", "aria-modal": "true", "aria-label": "Image viewer", tabindex: "-1" },
-    el("div", { class: "iv-top" }, counter, title, el("span", { class: "spacer" }), where, fitBox, pageLink, close),
+    el("div", { class: "iv-top" }, counter, title, el("span", { class: "spacer" }), where, fitBox, simLink, pageLink, close),
     el("div", { class: "iv-stage" }, prev, media, next),
     el("div", { class: "iv-bottom" }, rating, fav, o));
   document.body.append(box);
@@ -91,6 +92,7 @@ function openViewer({ items, index, settings, turn, changed }) {
     title.textContent = it.title || "";
     title.title = it.title || "";
     pageLink.href = `/library/image/${it.id}`;
+    simLink.href = `/library/images?${new URLSearchParams({ similar: it.id, by: "content" })}`;
     where.replaceChildren();
     media.scrollTo(0, 0);
     media.replaceChildren(it.clip

@@ -18,6 +18,18 @@
 
 <main class="lib-main" id="lib-main">
   <div class="lib-head">
+    <!-- "Images like this one" (from the viewer's Similar, or an image page's See all): no other filters then. -->
+    <div id="similar-bar" class="sim-bar" hidden>
+      <a id="sim-link" class="sim-thumb" title="The image's page"><img id="sim-thumb" alt=""></a>
+      <span>Images like <a id="sim-name" title="The image's page">this one</a></span>
+      <span class="seg" id="sim-by" role="group" aria-label="Alike by">
+        <button type="button" data-value="characters" title="The same characters, and the series they're from">Same characters and series</button>
+        <button type="button" data-value="content" title="What's in the picture: the scene, outfit, act…">Similar content</button>
+      </span>
+      <span class="muted small">Its own gallery's pages are left out; only images with tags, performers or the model's results can be found.</span>
+      <div class="spacer"></div>
+      <a id="sim-exit" class="button" href="/library/images">✕ All images</a>
+    </div>
     <div class="row lib-filters">
       <input id="q" type="search" placeholder="Search titles and paths…" title="Searches image titles and file paths">
       <span id="pick-tags" class="tag-chips"></span>

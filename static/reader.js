@@ -83,6 +83,7 @@ function arrived({ save = true } = {}) {
   if (webtoon()) attachClip(pages[cur].clip ? stripPages()[cur]?.querySelector("video") : null);
   if (edge) { // turned back into the gallery: the start/end notice goes, and the next try asks again
     edge = null;
+    hideNext();
     clearTimeout(messageTimer);
     $("hint").hidden = true;
   }
@@ -322,8 +323,22 @@ function pastEdge(which) {
   }
   edge = { which, from: now + EDGE_ARM_MS, until: now + EDGE_MS };
   flash(`${which === "end" ? "End" : "Start"} of the gallery · Turn the page again to go back to the gallery's page`, EDGE_MS);
-  if (which === "end") save(); // the last page was reached: finished
+  if (which === "end") {
+    save(); // the last page was reached: finished
+    showNext();
+  }
 }
+
+// "Read next": galleries like this one, offered at the end (looked up the first time it's reached).
+let nextLoaded = false;
+function showNext() {
+  $("next-panel").hidden = false;
+  if (nextLoaded) return;
+  nextLoaded = true;
+  similarRows($("next-similar"), { kind: "gallery", id: galleryId, limit: 8, ratingSystem: settings.rating_system,
+                                   link: (g) => `/read/${g.id}` });
+}
+const hideNext = () => { $("next-panel").hidden = true; };
 
 function leave() {
   save(true);
@@ -423,6 +438,7 @@ function wire() {
   // In a webtoon the sides scroll a screen up (left) or down (right).
   $("stage").addEventListener("scroll", onStripScroll, { passive: true });
   window.addEventListener("resize", () => { if (webtoon()) show(cur, { save: false }); }); // the strip reflowed: keep the page
+  $("next-close").onclick = hideNext;
   $("stage").addEventListener("click", (e) => {
     const x = e.clientX / window.innerWidth;
     if (x < 0.35) goLeft();
@@ -452,7 +468,10 @@ function wire() {
     } else if (key === "Home") show(0);
     else if (key === "End") show(views.length - 1);
     else if (key === "f" || key === "F") toggleFull();
-    else if (key === "Escape") { if (!document.fullscreenElement) leave(); }
+    else if (key === "Escape") {
+      if (!$("next-panel").hidden) hideNext(); // (the "Read next" panel first)
+      else if (!document.fullscreenElement) leave();
+    }
     else return;
     e.preventDefault();
   });

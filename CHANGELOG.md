@@ -63,6 +63,15 @@ breaking changes; they'll be called out here.
   galleries it's in (**Read from here** opens the reader at its page), its details, and its
   performers and tags. The model runs when the page opens, with the model and thresholds shown;
   suggestions and hand-added tags or performers are saved to Stash as on the Tagging page.
+- **Similar images and galleries**, in two lists: **Same characters and series** and **Similar
+  content**. From each image's tags and performers in Stash (however they got there) and the model's
+  stored tag scores, as one: a model tag counts as the Stash tag it matches, and a character as its
+  performer. A gallery counts its pages and its own tags and performers. Rare tags count for more;
+  the marker tag, Favorite, ratings and very common tags don't count. Shown on an image's page
+  (with **See all ›**), a gallery's page, in the viewer (**Similar**, opening Images in a "like this
+  image" mode) and at the end of a gallery in the reader (**Read next**). An image's own gallery is
+  left out of its similar images. The index is built in the background (a few minutes the first
+  time) and rebuilt daily when something changed.
 
 ### Changed
 

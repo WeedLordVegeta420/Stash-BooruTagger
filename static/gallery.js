@@ -243,6 +243,8 @@ async function init() {
   loadOCounts();
   loadFavImages();
   loadStudioTip();
+  $("similar-section").hidden = false;
+  similarRows($("similar"), { kind: "gallery", id: galleryId, limit: 12, ratingSystem: settings.rating_system });
   $("more").onclick = () => renderPages(true);
   $("organized").onchange = () => edit({ organized: $("organized").checked });
   $("favorite").onchange = () => edit({ favorite: $("favorite").checked });

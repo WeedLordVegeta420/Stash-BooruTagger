@@ -6,12 +6,19 @@
 
 const PREFS_KEY = "library-images-prefs";
 const state = { settings: null, tags: { tags: [], any: false }, studio: null, performer: null, page: 1, seed: 1,
-                data: null, count: null };
+                data: null, count: null, similar: null, by: "content" };
 let loadToken = 0;
 
 // ---------------------------------------------------------------- the URL and saved choices
 function toParams() {
   const p = new URLSearchParams();
+  if (state.similar) { // images like one image: nothing else applies
+    p.set("similar", state.similar);
+    p.set("by", state.by);
+    p.set("per_page", $("per-page").value);
+    if (state.page > 1) p.set("page", state.page);
+    return p;
+  }
   const q = $("q").value.trim();
   if (q) p.set("q", q);
   for (const t of state.tags.tags) p.append(t.not ? "not" : "tag", `${t.id}:${t.name}`);
@@ -29,6 +36,8 @@ function toParams() {
 }
 
 function fromParams(p, fresh = false) {
+  state.similar = p.get("similar") || null;
+  state.by = p.get("by") === "characters" ? "characters" : "content";
   $("q").value = p.get("q") || "";
   const tag = (v, not) => { const [id, ...rest] = v.split(":"); return { id, name: rest.join(":") || id, not }; };
   state.tags = { tags: [...p.getAll("tag").map((v) => tag(v, false)), ...p.getAll("not").map((v) => tag(v, true))], any: p.get("any") === "1" };
@@ -43,6 +52,18 @@ function fromParams(p, fresh = false) {
   // A new visit gets a new random set; Back and reloads keep the one in the URL.
   state.seed = (!fresh && parseInt(p.get("seed"), 10)) || Math.floor(Math.random() * 1e6);
   state.page = fresh ? 1 : Math.max(1, parseInt(p.get("page"), 10) || 1);
+  showSimilar();
+}
+
+// The "Images like this one" bar, and the filters hidden meanwhile.
+function showSimilar() {
+  const on = !!state.similar;
+  $("similar-bar").hidden = !on;
+  document.querySelector(".lib-head").classList.toggle("similar-mode", on);
+  if (!on) return;
+  $("sim-link").href = $("sim-name").href = `/library/image/${state.similar}`;
+  $("sim-thumb").src = imageUrl(state.similar, "thumbnail");
+  for (const b of $("sim-by").children) b.classList.toggle("on", b.dataset.value === state.by);
 }
 
 const filtered = () => !!($("q").value.trim() || state.tags.tags.length || state.studio || state.performer ||
@@ -63,10 +84,12 @@ async function load({ push = false } = {}) {
   const url = `${location.pathname}?${params}`;
   if (push) history.pushState(null, "", url); else history.replaceState(null, "", url);
   $("clear-filters").hidden = !filtered();
-  const remembered = new URLSearchParams(params);
-  remembered.delete("page");
-  remembered.delete("seed");
-  localStorage.setItem(PREFS_KEY, remembered.toString());
+  if (!state.similar) { // (a "like this one" list isn't what the next visit should open on)
+    const remembered = new URLSearchParams(params);
+    remembered.delete("page");
+    remembered.delete("seed");
+    localStorage.setItem(PREFS_KEY, remembered.toString());
+  }
   $("shuffle").hidden = $("sort").value !== "random";
   $("direction").hidden = $("sort").value === "random";
   $("grid").classList.add("loading");
@@ -111,6 +134,7 @@ function card(img, n) {
       view(n);
     } },
     el("img", { src: imageUrl(img.id, "thumbnail"), alt: img.title || "", loading: "lazy" }));
+  if (img.score != null) hit.title = `${img.title} · ${Math.round(img.score * 100)}% alike`;
   const heart = el("button", { type: "button", class: "lib-fav img-fav", onclick: async () => {
     try {
       Object.assign(img, await api(`/api/library/image/${img.id}/favorite`, { method: "POST", body: { favorite: !img.favorite } }));
@@ -130,6 +154,12 @@ function render() {
   $("grid").classList.remove("loading");
   $("grid").replaceChildren(...d.items.map(card));
   $("empty").hidden = d.items.length > 0;
+  $("empty").textContent = !state.similar ? "No image matches these filters." : {
+    building: "Getting ready: the similarity index is being built (the first time takes a few minutes). Try again shortly.",
+    nothing: "Nothing to go on yet: this image has no tags or performers, and the model hasn't looked at it (open its page to run it).",
+    no_characters: "No characters were recognised in this image: try Similar content.",
+    no_tags: "Not enough was recognised in this image to go on.",
+  }[d.state] || "No image is alike enough.";
   renderCount();
 }
 
@@ -140,7 +170,7 @@ function renderCount() {
     pagers.render({ page: d?.page || 1, pages: d?.page || 1, count: 0, per_page: d?.per_page || 60 });
     return;
   }
-  $("summary").textContent = `${fmt(state.count)} ${state.count === 1 ? "image" : "images"}`;
+  $("summary").textContent = `${state.similar && state.count >= 600 ? "600+" : fmt(state.count)} ${state.count === 1 ? "image" : "images"}${state.similar ? " like this one" : ""}`;
   if (d) pagers.render({ page: d.page, pages: Math.max(1, Math.ceil(state.count / d.per_page)), count: state.count, per_page: d.per_page });
 }
 
@@ -204,6 +234,9 @@ async function init() {
     state.page = 1;
     load({ push: true });
   };
+  for (const b of $("sim-by").children) {
+    b.onclick = () => { state.by = b.dataset.value; state.page = 1; showSimilar(); load({ push: true }); };
+  }
   window.addEventListener("popstate", () => {
     fromParams(new URLSearchParams(location.search));
     tags.set(state.tags);

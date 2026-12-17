@@ -159,6 +159,51 @@ function tagChips(box, { value, onChange }) {
   return { set(v) { tags = [...(v?.tags || [])]; any = !!v?.any; render(); } };
 }
 
+// "Same characters and series" and "Similar content": images or galleries like this one, from their
+// tags and performers in Stash and the model's tag scores (GET /api/similar/{kind}/{id}).
+// kind: "image" | "gallery". Only what something is known about can be found; the rows say so.
+const SIMILAR_KINDS = [["characters", "Same characters and series"], ["content", "Similar content"]];
+
+async function similarRows(box, { kind, id, limit = 12, ratingSystem, wait, link } = {}) {
+  const blocks = SIMILAR_KINDS.map(([by, label]) => {
+    const count = el("span", { class: "muted small" }, " …");
+    const all = kind === "image" ? el("a", { class: "small sim-all", href: `/library/images?${new URLSearchParams({ similar: id, by })}`, hidden: true,
+      title: "All the images like this one, in the Images view" }, "See all ›") : null;
+    const row = el("div", { class: kind === "image" ? "sim-row" : "lib-grid-row sim-gal-row" });
+    const block = el("div", { class: "sim-block" }, el("div", { class: "sim-head" }, el("h4", { class: "sim-h" }, label, count), all), row);
+    return { by, count, all, row, block };
+  });
+  box.replaceChildren(...blocks.map((b) => b.block));
+  if (wait) await wait; // (the image page: after the model has run, so a new image is found too)
+  const what = kind === "image" ? "images" : "galleries";
+  await Promise.all(blocks.map(async (b) => {
+    let r;
+    try {
+      r = await api(`/api/similar/${kind}/${encodeURIComponent(id)}?${new URLSearchParams({ by: b.by, limit })}`);
+    } catch (e) {
+      b.count.textContent = "";
+      b.row.replaceChildren(el("p", { class: "muted small" }, e.message));
+      return;
+    }
+    const of = r.index ? ` among the ${fmt(kind === "image" ? r.index.images : r.index.galleries)} ${what} with tags, performers or the model's results` : "";
+    const note = {
+      building: "Getting ready: the similarity index is being built (the first time takes a few minutes).",
+      nothing: kind === "image" ? "Nothing to go on yet: this image has no tags or performers, and the model hasn't looked at it."
+        : "Nothing to go on yet: no tags or performers on this gallery or its pages, and the model hasn't looked at them.",
+      no_characters: "No characters recognised.",
+      no_tags: "Not enough recognised to go on.",
+    }[r.state] || (r.items.length ? null : `Nothing alike enough${of}.`);
+    b.count.textContent = r.state === "ok" && r.count ? ` (${r.count >= 600 ? "600+" : fmt(r.count)})` : "";
+    if (b.all) b.all.hidden = !r.items.length;
+    if (note) { b.row.replaceChildren(el("p", { class: "muted small" }, note)); return; }
+    b.row.replaceChildren(...r.items.map((it) => kind === "image"
+      ? el("a", { class: "sim-img", href: `/library/image/${it.id}`, title: `${it.title} · ${Math.round(it.score * 100)}% alike` },
+        el("img", { src: imageUrl(it.id, "thumbnail"), alt: "", loading: "lazy" }),
+        it.clip ? el("span", { class: "img-clip" }, "▶") : null)
+      : galleryCard(it, { ratingSystem, href: link?.(it), meta: [`${Math.round(it.score * 100)}% alike`, `${fmt(it.pages)} pages`].join(" · ") })));
+  }));
+}
+
 async function loadSettings() {
   const s = await api("/api/settings");
   if (window.applyBlur) applyBlur(s.blur_images);

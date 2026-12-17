@@ -2,7 +2,7 @@
 filtered by tags (must have / must not have), studio, performer, favorites, 💦 and rating."""
 from __future__ import annotations
 
-from . import library
+from . import library, similar
 from .config import get_settings
 from .matching import gallery_name, image_summary
 from .stash import StashClient
@@ -90,11 +90,24 @@ def _favorites_any(client: StashClient, q: dict) -> list[dict]:
     return [i for i in data if want & {t["id"] for t in i.get("tags") or []}]
 
 
+def cards_of(client: StashClient, ids: list[str], scores: list[float] | None = None) -> list[dict]:
+    """Cards for these images, in this order (with each one's likeness, when given)."""
+    found = {i["id"]: i for i in client.get_images(ids, fields=CARD_FIELDS)} if ids else {}
+    out = []
+    for n, i in enumerate(ids):
+        if i in found:
+            out.append({**card(found[i]), **({"score": scores[n]} if scores else {})})
+    return out
+
+
 def listing(client: StashClient, q: dict) -> dict:
     """One page of images (the count comes separately: on 6M images it's the slow part)."""
     per_page = int(q.get("per_page") or 60)
     per_page = per_page if per_page in PER_PAGE else 60
     page = max(1, int(q.get("page") or 1))
+    if q.get("similar"):  # images like this one (no other filters then)
+        r = similar.similar_images(client, q["similar"], q.get("by") or "content", (page - 1) * per_page, per_page)
+        return {"page": page, "per_page": per_page, "state": r["state"], "items": cards_of(client, r["ids"], r["scores"])}
     if _any_with_favorites(q):
         found = _favorites_any(client, q)[(page - 1) * per_page: page * per_page]
     else:
@@ -105,6 +118,8 @@ def listing(client: StashClient, q: dict) -> dict:
 
 
 def count(client: StashClient, q: dict) -> int:
+    if q.get("similar"):
+        return similar.similar_images(client, q["similar"], q.get("by") or "content", 0, 0)["count"]
     if _any_with_favorites(q):
         return len(_favorites_any(client, q))
     f = {"per_page": 0, **({"q": q["q"]} if q.get("q") else {})}

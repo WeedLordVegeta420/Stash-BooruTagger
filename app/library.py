@@ -309,6 +309,15 @@ def galleries(client: StashClient, q: dict) -> dict:
             "items": with_o(client, [summary(g, marks.get(g["id"])) for g in items])}
 
 
+def cards_of(client: StashClient, ids: list[str], scores: list[float] | None = None) -> list[dict]:
+    """Gallery cards for these galleries, in this order (with each one's likeness, when given)."""
+    items = _by_ids(client, ids)
+    marks = progress([g["id"] for g in items])
+    score = dict(zip(ids, scores or []))
+    return with_o(client, [{**summary(g, marks.get(g["id"])), **({"score": score[g["id"]]} if g["id"] in score else {})}
+                           for g in items])
+
+
 def with_o(client: StashClient, cards: list[dict]) -> list[dict]:
     """Each gallery card's O total (its images' O counts added up), when the O counter is on."""
     if cards and get_settings().o_counter:

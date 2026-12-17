@@ -47,6 +47,11 @@
         el("header", { class: "help-head" }, el("h1", {}, "Help"), close),
         el("div", { class: "help-main" }, list, body));
       dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); }); // (the backdrop)
+      body.addEventListener("click", (e) => { // a link to another topic (href="#its-id") opens it here
+        const a = e.target.closest('a[href^="#"]');
+        const s = a && sections.find((x) => x.id === a.getAttribute("href").slice(1));
+        if (s) { e.preventDefault(); show(s); }
+      });
       document.body.append(dialog);
       dialog.showTopic = () => show(topicFor(sections));
     }

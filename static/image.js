@@ -373,7 +373,9 @@ async function init() {
   });
   window.addEventListener("beforeunload", (e) => { if (touched()) { e.preventDefault(); e.returnValue = ""; } });
   wireAdd();
-  predict();
+  const ran = predict();
+  // (after the model has run: an image it hadn't seen before then finds others too)
+  similarRows($("similar"), { kind: "image", id: imageId, limit: 12, wait: ran });
 }
 
 init().catch((e) => toast(e.message, true));
