@@ -130,7 +130,10 @@ def _settings_snapshot() -> dict:
     return data
 
 
-def create_job(mode: str, filter_mode: str, query: str, model: str, rules: dict, max_images: int | None) -> int:
+def create_job(mode: str, filter_mode: str, query: str, model: str, rules: dict, max_images: int | None,
+               after: int = 0, upto: int | None = None, origin: str | None = None) -> int:
+    """A tagging job. after/upto limit it to images with ids in (after, upto] (keeping new images
+    tagged); origin "auto" marks a job the app started itself."""
     if mode not in ENABLED_MODES:
         raise ValueError(f"Mode {mode!r} is not available yet")
     if filter_mode not in FILTER_MODES:
@@ -143,16 +146,19 @@ def create_job(mode: str, filter_mode: str, query: str, model: str, rules: dict,
     client = StashClient(s)
     try:
         exclude = _marker_id(client, s) if filter_mode == "unmarked" else None
-        total = client.find_images(1, 1, filter_mode, query, "id", "ASC", exclude)["count"]
+        if upto is not None:
+            total = client.count_images_between(filter_mode, exclude, after, upto)
+        else:
+            total = client.find_images(1, 1, filter_mode, query, "id", "ASC", exclude)["count"]
     finally:
         client.close()
     now = time.time()
     frozen = {"rules": asdict(Rules.from_dict(rules)), "settings": _settings_snapshot()}
+    filt = {"mode": filter_mode, "q": query, **({"after": after, "upto": upto} if upto is not None else {})}
     cur = db.conn().execute(
-        """INSERT INTO jobs (created, updated, status, mode, model, filter_json, rules_json, max_images, total_estimate)
-           VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?)""",
-        (now, now, mode, model, json.dumps({"mode": filter_mode, "q": query}), json.dumps(frozen),
-         max_images or None, total),
+        """INSERT INTO jobs (created, updated, status, mode, model, filter_json, rules_json, max_images, total_estimate,
+           cursor_last_id, origin) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (now, now, mode, model, json.dumps(filt), json.dumps(frozen), max_images or None, total, after, origin),
     )
     runner.wake()
     return cur.lastrowid
@@ -655,6 +661,11 @@ class Runner:
                 return
             exclude = _marker_id(client, s) if filt["mode"] == "unmarked" else None
             images = client.find_images_after(listed_cursor, limit, filt["mode"], filt["q"], exclude)
+            if filt.get("upto") is not None:  # (a range of ids: keeping new images tagged)
+                within = [img for img in images if int(img["id"]) <= filt["upto"]]
+                if len(within) < len(images):
+                    exhausted = True  # past the range: this page is the last
+                images = within
             if not images:
                 exhausted = True
                 return

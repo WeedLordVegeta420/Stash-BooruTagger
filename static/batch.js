@@ -59,8 +59,11 @@ function filterLabel(f, job) {
     const by = [f.studio_name && `studio ${f.studio_name}`, f.performer_name && `performer ${f.performer_name}`].filter(Boolean);
     return "galleries with tagged images" + (by.length ? `, ${by.join(", ")}` : "") + (f.q ? ` matching “${f.q}”` : "");
   }
+  if (f.upto != null) return `new images (ids ${fmt(f.after + 1)}–${fmt(f.upto)})`; // (keeping new images tagged)
   return FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}”` : "");
 }
+// A job the app started itself (Settings → Keep new images tagged).
+const autoChip = (j) => j.origin === "auto" ? el("span", { class: "job-auto", title: "Started by Keep new images tagged" }, "Automatic") : null;
 const isDry = (job) => job.mode === "dry_run";
 const MODE_LABELS = { dry_run: "dry run", auto_review: "auto-apply + review", auto_only: "auto-apply only" };
 const modeLabel = (j) => isGalleries(j) ? (isDry(j) ? "gallery tags · dry run" : "gallery tags") : MODE_LABELS[j.mode];
@@ -351,7 +354,7 @@ async function loadJobs() {
       class: "job-row" + (j.id === state.selected ? " active" : ""), onclick: () => selectJob(j.id),
     },
     el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
-      el("span", { class: "muted small" }, modeLabel(j))),
+      autoChip(j), el("span", { class: "muted small" }, modeLabel(j))),
     el("div", { class: "muted small" }, `${filterLabel(j.filter, j)} · ${fmt(j.processed)} / ${j.target == null ? "…" : fmt(j.target)}`))));
   fillScopes();
   if (!state.jobs.length) $("jobs").append(el("li", { class: "muted small" }, "No jobs yet."));
@@ -452,7 +455,7 @@ function renderJob() {
   setChildren($("job-view"),
     el("div", { class: "card job-head" },
       el("div", { class: "row" },
-        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)), autoChip(j),
         j.phase ? el("span", { class: "muted small" }, j.phase) : null,
         el("div", { class: "spacer" }), ...buttons),
       el("div", { class: "muted small" },
@@ -525,7 +528,7 @@ function renderGalleryJob() {
   setChildren($("job-view"),
     el("div", { class: "card job-head" },
       el("div", { class: "row" },
-        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)), autoChip(j),
         j.phase ? el("span", { class: "muted small" }, j.phase) : null,
         el("div", { class: "spacer" }), ...buttons),
       el("div", { class: "muted small" },
@@ -694,6 +697,85 @@ function galleryResult(it) {
       note("Already on it", p.already), note("Left out (never copied)", p.left_out)));
 }
 
+// ---------------------------------------------------------------- automatic jobs
+// Keeping new images tagged (app/keeptagged.py): its settings, saved with the app's settings, and how
+// it's going. The fields are filled when the page opens and after saving, never while you edit them.
+const AUTO_FIELDS = ["keep_tagged", "keep_tagged_every", "keep_tagged_quiet", "keep_tagged_from", "keep_tagged_until"];
+let autoSaved = "";
+
+function autoValues() {
+  const f = $("auto-jobs");
+  return Object.fromEntries(AUTO_FIELDS.map((n) => [n, f.elements[n].type === "checkbox" ? f.elements[n].checked : f.elements[n].value]));
+}
+
+function fillAuto(s) {
+  const f = $("auto-jobs");
+  for (const n of AUTO_FIELDS) {
+    if (f.elements[n].type === "checkbox") f.elements[n].checked = !!s[n];
+    else f.elements[n].value = s[n] ?? "";
+  }
+  autoSaved = JSON.stringify(autoValues());
+  autoChanged();
+}
+
+function autoChanged() {
+  $("auto-parts").classList.toggle("off", !$("auto-jobs").elements.keep_tagged.checked);
+  $("auto-save").disabled = JSON.stringify(autoValues()) === autoSaved;
+}
+
+async function saveAuto(e) {
+  e.preventDefault();
+  const v = autoValues();
+  $("auto-save").disabled = true;
+  try {
+    state.settings = await api("/api/settings", { method: "POST", body: {
+      ...v, keep_tagged_every: parseInt(v.keep_tagged_every, 10), keep_tagged_quiet: parseInt(v.keep_tagged_quiet, 10) } });
+    fillAuto(state.settings);
+    toast(v.keep_tagged ? "Saved: automatic jobs are on" : "Saved: automatic jobs are off");
+  } catch (err) {
+    toast(err.message, true);
+    autoChanged();
+  }
+  loadAutoStatus();
+}
+
+function autoNow(k) {
+  if (k.paused) return "Paused: not looking for new images";
+  if (k.error) return `Couldn't check Stash: ${k.error}`;
+  if (k.job) {
+    const link = el("a", { href: "#", onclick: (e) => { e.preventDefault(); selectJob(k.job.id); } }, `job #${k.job.id}`);
+    return k.job.status === "paused" ? ["Paused: ", link, k.in_window ? "" : ` (until ${k.window[0]})`] : ["Tagging new images: ", link];
+  }
+  if (k.waiting) return `${fmt(k.waiting)} new image${k.waiting === 1 ? "" : "s"} waiting` +
+    (k.in_window ? " (starting once none have arrived for a while)" : ` (from ${k.window[0]})`);
+  return k.checked ? "Up to date" : "Starting…";
+}
+
+let autoTimer;
+async function loadAutoStatus() {
+  clearTimeout(autoTimer);
+  let k;
+  try {
+    k = await api("/api/keep-tagged");
+  } catch { return; }
+  $("auto-hint").textContent = !k.enabled ? "Off" : k.paused ? "Paused" : "On";
+  $("auto-status").hidden = $("auto-pause").hidden = !k.enabled;
+  if (k.enabled) {
+    const week = k.week.jobs ? `This week: ${fmt(k.week.tagged)} tagged` + (k.week.queued ? `, ${fmt(k.week.queued)} for review` : "") : null;
+    $("auto-status").replaceChildren(
+      el("div", { class: k.error && !k.paused ? "err" : "" }, autoNow(k)),
+      el("div", { class: "muted" }, [k.checked ? `Checked ${new Date(k.checked * 1000).toLocaleTimeString()}` : null, week].filter(Boolean).join(" · ")));
+    $("auto-pause").textContent = k.paused ? "Resume" : "Pause";
+    $("auto-pause").title = k.paused ? "Look for new images again (catching up on any added meanwhile)"
+      : "Stop looking for new images for now (a running job carries on)";
+    $("auto-pause").onclick = async () => {
+      await api("/api/keep-tagged", { method: "POST", body: { paused: !k.paused } }).catch((e) => toast(e.message, true));
+      loadAutoStatus();
+    };
+  }
+  autoTimer = setTimeout(loadAutoStatus, 15000);
+}
+
 // ---------------------------------------------------------------- collapsible sections
 // The sidebar's sections fold away (click the heading); open/closed is remembered.
 const SECTIONS_KEY = "boorutagger.batchSections";
@@ -721,6 +803,10 @@ async function init() {
   state.pickers = { studio: picker($("g-studio"), "Studio", "/api/studios/search"),
                     performer: picker($("g-performer"), "Performer", "/api/performers/search") };
   $("new-job").model.replaceChildren(...models.map((m) => el("option", { value: m.key }, m.label)));
+  fillAuto(settings);
+  $("auto-jobs").addEventListener("input", autoChanged);
+  $("auto-jobs").addEventListener("submit", saveAuto);
+  loadAutoStatus();
   const dev = status.device || defaults.device;
   $("device").textContent = dev ? `Model on ${dev}` : "Model not loaded yet";
   $("device").className = "status " + (dev && dev.startsWith("GPU") ? "ok" : "");

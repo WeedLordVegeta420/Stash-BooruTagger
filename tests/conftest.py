@@ -186,7 +186,10 @@ class FakeStash(StashClient):
                 keep = i[key].get("modifier") == "INCLUDES"  # else EXCLUDES
                 out = [im for im in out if bool(wanted & set(im[field])) == keep]
         if "id" in i:
-            out = [im for im in out if int(im["id"]) > i["id"]["value"]]
+            if i["id"]["modifier"] == "BETWEEN":
+                out = [im for im in out if i["id"]["value"] <= int(im["id"]) <= i["id"]["value2"]]
+            else:
+                out = [im for im in out if int(im["id"]) > i["id"]["value"]]
         if f.get("direction") == "DESC":
             out.reverse()
         if str(f.get("sort", "")).startswith("random_"):  # Stash's seeded random order

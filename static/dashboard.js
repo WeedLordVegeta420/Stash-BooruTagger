@@ -223,6 +223,7 @@ function jobRow(j) {
   return el("li", { class: "dash-job" + (running ? " running" : "") },
     el("a", { class: "dash-job-id", href: `/batch?job=${j.id}` }, `#${j.id}`),
     el("span", { class: `jstatus ${j.status}` }, status),
+    j.origin === "auto" ? el("span", { class: "job-auto", title: "Started by Keep new images tagged" }, "Automatic") : null,
     el("span", { class: "muted small" }, galleries ? (j.mode === "dry_run" ? "gallery tags · dry run" : "gallery tags")
       : MODE_LABELS[j.mode] || j.mode),
     el("span", { class: "dash-job-text" }, parts.filter(Boolean).join(" · ")),
@@ -231,6 +232,44 @@ function jobRow(j) {
       el("div", { class: "meter-fill some", style: `width:${share * 100}%` })) : el("div", { class: "spacer" }),
     j.waiting ? el("a", { class: "button primary", href: `/tagging?mode=review&job=${j.id}` }, `Review ${fmt(j.waiting)}`) : null,
     el("a", { class: "button", href: `/batch?job=${j.id}` }, "Open"));
+}
+
+// ---------------------------------------------------------------- keeping new images tagged
+let keepTimer;
+async function loadKeepTagged() {
+  clearTimeout(keepTimer);
+  let k;
+  try {
+    k = await api("/api/keep-tagged");
+  } catch { return; }
+  $("keep-tagged").hidden = !k.enabled;
+  if (!k.enabled) return;
+  const week = k.week.jobs ? `this week: ${plural(k.week.tagged, "image")} tagged` +
+    (k.week.queued ? `, ${fmt(k.week.queued)} for review` : "") : null;
+  const until = k.window ? ` (from ${k.window[0]})` : "";
+  let now;
+  if (k.paused) now = "Paused";
+  else if (k.error) now = `Couldn't check Stash: ${k.error}`;
+  else if (k.job) {
+    const link = el("a", { href: `/batch?job=${k.job.id}` }, `job #${k.job.id}`);
+    now = k.job.status === "paused" ? ["Paused: ", link, k.in_window ? "" : until] : ["Tagging new images: ", link];
+  } else if (k.waiting) {
+    now = `${plural(k.waiting, "new image")} waiting` + (k.in_window ? " (starting once none have arrived for a while)" : until);
+  } else now = "Up to date";
+  const toggle = async () => {
+    await fetch("/api/keep-tagged", { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ paused: !k.paused }) });
+    loadKeepTagged();
+  };
+  $("keep-tagged").replaceChildren(
+    el("a", { class: "dash-keep-name", href: "/batch", title: "Set up under Batch jobs → Automatic jobs" }, "Keeping new images tagged"),
+    el("span", { class: k.error && !k.paused ? "dash-error" : "" }, now),
+    k.checked ? el("span", { class: "muted small", title: new Date(k.checked * 1000).toLocaleString() }, `checked ${ago(k.checked)}`) : null,
+    week ? el("span", { class: "muted small" }, week) : null,
+    el("div", { class: "spacer" }),
+    el("button", { type: "button", onclick: toggle, title: k.paused ? "Look for new images again (catching up on any added meanwhile)"
+      : "Stop looking for new images for now (a running job carries on)" }, k.paused ? "Resume" : "Pause"));
+  keepTimer = setTimeout(loadKeepTagged, 60000);
 }
 
 // ---------------------------------------------------------------- wiring
@@ -249,6 +288,7 @@ function refreshAll(refresh = false) {
   loadProgress(refresh);
   loadCards();
   loadJobs();
+  loadKeepTagged();
 }
 
 $("measure").onchange = () => {
@@ -259,7 +299,7 @@ $("refresh").onclick = () => refreshAll(true);
 setInterval(showUpdated, 30000);
 // Back from another page: count the waiting work again (cheap); the image counts stay as they are.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") { loadCards(); loadJobs(); }
+  if (document.visibilityState === "visible") { loadCards(); loadJobs(); loadKeepTagged(); }
 });
 
 (async () => {

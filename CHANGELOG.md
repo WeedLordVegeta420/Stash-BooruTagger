@@ -7,6 +7,17 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Automatic jobs** (*Batch jobs* page): keep new images tagged. The app checks Stash for images
+  added since it was turned on (every 15 minutes by default) and, once a scan has stopped adding
+  images for 10 minutes, tags them in an auto-apply + review job of their own, marked
+  **Automatic**, with the model in Settings and the batch rules' defaults. When it's done, a gallery
+  job copies tags up to those images' galleries. Optional **Hours**: jobs only start between those
+  times, and a running one is paused outside them. No new automatic job starts while one is
+  unfinished. The Dashboard shows how it's going, with **Pause** (resuming catches up on what was
+  added meanwhile).
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

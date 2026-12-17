@@ -14,14 +14,16 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, library, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    keeptagged.note_interrupted()  # (before the runner pauses what a server stop interrupted)
     batch.runner.start()
+    keeptagged.checker.start()
     yield
 
 
@@ -429,9 +431,43 @@ def write_settings(data: dict):
                     raise ValueError
             except (TypeError, ValueError):
                 raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
+    for name, low, high in (("keep_tagged_every", 1, 1440), ("keep_tagged_quiet", 0, 1440)):
+        if name in data:
+            try:
+                if not low <= int(data[name]) <= high:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{name} must be a whole number of minutes, {low} to {high}")
+    for name in ("keep_tagged_from", "keep_tagged_until"):
+        if name in data:
+            data[name] = str(data[name] or "").strip()
+            if not keeptagged.valid_time(data[name]):
+                raise HTTPException(400, f"{name} must be a time such as 01:00 (or blank)")
+    if bool(data.get("keep_tagged_from")) != bool(data.get("keep_tagged_until")) and "keep_tagged_from" in data and "keep_tagged_until" in data:
+        raise HTTPException(400, "Give the time window both a start and an end (or neither)")
+    turned_on = bool(data.get("keep_tagged")) and not get_settings().keep_tagged
     save_settings(data)
     reset_stash()
+    if turned_on:
+        keeptagged.restart()  # only images added from now on
+    else:
+        keeptagged.checker.wake()  # (a changed interval or window counts straight away)
     return read_settings()
+
+
+@app.get("/api/keep-tagged")
+def keep_tagged_status():
+    return keeptagged.status()
+
+
+class KeepTaggedChange(BaseModel):
+    paused: bool
+
+
+@app.post("/api/keep-tagged")
+def keep_tagged_change(body: KeepTaggedChange):
+    keeptagged.set_paused(body.paused)
+    return keeptagged.status()
 
 
 @app.get("/api/models")

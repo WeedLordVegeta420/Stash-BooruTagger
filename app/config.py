@@ -88,6 +88,15 @@ class Settings:
     gallery_min_tagged: int = 5
     # Tags never copied to galleries (on almost every gallery, so no use for finding one).
     gallery_never_copy: list[str] = field(default_factory=lambda: list(GALLERY_NEVER_COPY))
+    # Keeping new images tagged (app/keeptagged.py): every keep_tagged_every minutes, look for images
+    # added to Stash since the last automatic job; once none have arrived for keep_tagged_quiet minutes,
+    # tag them in a batch job (and then copy tags up to their galleries). Only between
+    # keep_tagged_from and keep_tagged_until ("HH:MM", both blank: any time).
+    keep_tagged: bool = False
+    keep_tagged_every: int = 15
+    keep_tagged_quiet: int = 10
+    keep_tagged_from: str = ""
+    keep_tagged_until: str = ""
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
     # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
     tag_rules: dict = field(default_factory=dict)

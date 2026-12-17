@@ -68,6 +68,24 @@
     <li>It only adds. <b>Dry run</b> shows what each gallery would get; <b>Undo job</b> takes off exactly
       what the job added.</li>
   </ul>
+
+  <h3>Keeping new images tagged</h3>
+  <p>Turned on under <b>Automatic jobs</b> on this page, the app looks for images added to Stash
+    (every 15 minutes by default) and tags them in a job of their own, marked <b>Automatic</b>. Only
+    images added after it's turned on count.</p>
+  <ul>
+    <li>Stash adds images in bursts while it scans, so the job starts once none have arrived for 10
+      minutes: one job for the whole scan.</li>
+    <li>It's an ordinary auto-apply + review job, with the model in Settings and the batch rules'
+      defaults: pause, cancel, retry, undo and the review queue work as for any job. Images with the
+      marker tag are left alone.</li>
+    <li>When it's done, a gallery job (also <b>Automatic</b>) copies tags up to those images' galleries.</li>
+    <li>No new automatic job starts while one is unfinished. With <b>Hours</b> set, jobs only start
+      between those times, and a running one is paused outside them and resumed when they come round again.</li>
+    <li>The section shows how it's going (as does the Dashboard): new images waiting, the running job,
+      what was tagged this week. <b>Pause</b> stops looking for new images; on <b>Resume</b> it catches up
+      on those added meanwhile. Turning it off and on again starts from then.</li>
+  </ul>
 </section>
 
 <section id="missing" data-group="Tagging" data-title="Missing tags" data-paths="/missing">

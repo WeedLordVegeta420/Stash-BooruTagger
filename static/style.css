@@ -779,3 +779,18 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
   background: #000b; color: #fff; font-variant-numeric: tabular-nums; }
 .lib-o { position: absolute; left: 6px; bottom: 10px; font-size: 11px; padding: 1px 7px; border-radius: 8px;
   background: #000b; color: #fff; font-variant-numeric: tabular-nums; pointer-events: none; }
+.dash-keep { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px 16px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.dash-keep-name { font-weight: 600; color: var(--text); }
+.job-auto { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
+/* Batch jobs → Automatic jobs: rows read as sentences, wrapping like text. */
+.auto-jobs { display: flex; flex-direction: column; gap: 8px; }
+.auto-jobs p { margin: 0; }
+.auto-parts { display: flex; flex-direction: column; gap: 8px; padding-left: 8px; transition: opacity .15s; }
+.auto-parts.off { opacity: .45; }
+.auto-parts label.inline { display: block; line-height: 1.8; }
+.auto-parts label.inline > .muted { display: block; line-height: 1.35; }
+.auto-parts input[type=number] { width: 52px; padding: 3px 6px; margin: 0 3px; }
+.auto-parts input[type=time] { width: auto; padding: 3px 6px; margin: 2px 3px; }
+.auto-status { padding: 8px 10px; border-radius: 6px; background: var(--panel-2); display: flex; flex-direction: column; gap: 2px; }
+.auto-status .err { color: var(--bad, #e66); }

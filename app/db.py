@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     kind           TEXT NOT NULL DEFAULT 'images',  -- images (tagging) | galleries (copying tags to galleries;
                                                     -- its job_items' image_id is then a gallery id)
+    origin         TEXT,                   -- NULL: started by you | auto: by keeping new images tagged
     created        REAL NOT NULL,
     updated        REAL NOT NULL,
     status         TEXT NOT NULL,          -- pending|running|paused|done|cancelled|failed
@@ -82,6 +83,11 @@ CREATE TABLE IF NOT EXISTS gallery_pending (
 ) WITHOUT ROWID;
 
 -- Reading galleries in the library (app/library.py). Kept here, not in Stash, so it can be queried.
+CREATE TABLE IF NOT EXISTS app_state (  -- small values the app keeps between runs (keeping images tagged)
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS reading_progress (
     gallery_id TEXT PRIMARY KEY,         -- Stash's gallery id
     path       TEXT,                     -- its zip or folder, and the zip's md5: to find it again if
@@ -243,7 +249,7 @@ def _migrate(c: sqlite3.Connection) -> None:
                  "queued": "INTEGER NOT NULL DEFAULT 0", "skipped": "INTEGER NOT NULL DEFAULT 0",
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
                  "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT",
-                 "kind": "TEXT NOT NULL DEFAULT 'images'"},
+                 "kind": "TEXT NOT NULL DEFAULT 'images'", "origin": "TEXT"},
         "job_items": {"plan": "TEXT", "reviewed": "REAL"},
         "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0",
                              "shelf_hidden_at": "REAL"},

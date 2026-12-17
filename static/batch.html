@@ -90,6 +90,32 @@
     </form>
     </details>
 
+    <details class="card side-section" id="sec-auto" open>
+      <summary><h2>Automatic jobs</h2><span class="sec-hint muted small" id="auto-hint"></span></summary>
+      <form id="auto-jobs" class="auto-jobs">
+        <p class="muted small">Tag images as they're added to Stash: each scan's new images get a job of their own
+          (marked <i>Automatic</i>), with the model in Settings and the batch rules' defaults, and then their
+          galleries get their tags copied up. Only images added after this is turned on count.</p>
+        <label class="inline"><input type="checkbox" name="keep_tagged"> Keep new images tagged</label>
+        <div id="auto-parts" class="auto-parts">
+          <label class="inline">Check every
+            <input name="keep_tagged_every" type="number" min="1" max="1440" step="1"> minutes</label>
+          <label class="inline">Start after
+            <input name="keep_tagged_quiet" type="number" min="0" max="1440" step="1"> quiet minutes
+            <span class="muted small">(Wait until Stash hasn't added an image for this many minutes before starting job)</span></label>
+          <label class="inline">Hours
+            <input name="keep_tagged_from" type="time" aria-label="From"> – <input name="keep_tagged_until" type="time" aria-label="Until">
+            <span class="muted small">(only start jobs between these times; outside them, a running automatic job is paused until they come round again. Both blank: any time)</span></label>
+        </div>
+        <div id="auto-status" class="auto-status small" hidden></div>
+        <div class="row">
+          <button type="submit" class="primary" id="auto-save" disabled>Save</button>
+          <button type="button" id="auto-pause" hidden></button>
+          <span id="auto-msg" class="muted small"></span>
+        </div>
+      </form>
+    </details>
+
     <details class="card side-section" id="sec-jobs" open>
       <summary><h2>Jobs</h2><span class="sec-hint muted small" id="jobs-hint"></span></summary>
       <ul id="jobs" class="job-list"></ul>

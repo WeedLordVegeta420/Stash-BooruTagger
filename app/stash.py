@@ -113,6 +113,20 @@ class StashClient:
             image_filter["tags"] = {"value": [exclude_tag_id], "modifier": "EXCLUDES", "depth": 0}
         return image_filter
 
+    def newest_images_above(self, after_id: int) -> tuple[int, int | None]:
+        """(how many images have an id above after_id, the highest id): what's been added since."""
+        data = self.gql("""query($v: Int!) { findImages(filter: {per_page: 1, sort: "id", direction: DESC},
+            image_filter: {id: {value: $v, modifier: GREATER_THAN}}) { count images { id } } }""", {"v": after_id})
+        found = data["findImages"]
+        return found["count"], int(found["images"][0]["id"]) if found["images"] else None
+
+    def count_images_between(self, mode: str, exclude_tag_id: str | None, after_id: int, upto_id: int) -> int:
+        image_filter = self.image_filter(mode, exclude_tag_id)
+        image_filter["id"] = {"value": after_id + 1, "value2": upto_id, "modifier": "BETWEEN"}
+        data = self.gql("query($i: ImageFilterType) { findImages(filter: {per_page: 0}, image_filter: $i) { count } }",
+                        {"i": image_filter})
+        return data["findImages"]["count"]
+
     def find_images_after(self, after_id: int, per_page: int, mode: str, query: str,
                           exclude_tag_id: str | None = None) -> list[dict]:
         """Next images by ascending id (keyset paging: resumable, and unaffected by
