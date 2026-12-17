@@ -419,6 +419,7 @@ function wire() {
 
   document.addEventListener("keydown", (e) => {
     lastActivity = Date.now();
+    if (window.helpOpen?.()) return; // (help's own: Esc closes it rather than leaving the reader)
     if (e.target.matches("input, select, textarea") && e.target.id !== "slider") return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const stage = $("stage");

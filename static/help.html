@@ -1,4 +1,4 @@
-<!-- The in-app help, opened with ? in the top bar (static/nav.js). One <section> per topic:
+<!-- The in-app help, opened with ? in the top bar or the ? key (static/help.js). One <section> per topic:
      data-group: the heading it's listed under; data-paths: the pages it opens on (a path ending in
      "/" also covers the pages under it, e.g. /library/gallery/ for every gallery's page). -->
 
@@ -217,26 +217,54 @@
 
 <section id="reader" data-group="Library" data-title="The reader" data-paths="/read/">
   <h2>The reader</h2>
-  <p>One page or two side by side, left to right or right to left (manga), or <b>webtoon</b>: every page
-    in one vertical strip. Fitted to the screen's height or width, or at actual size. With two pages the
-    cover can be alone, so spreads pair up as in the book. Changes here are kept for that gallery only;
-    <b>Use my defaults</b> goes back to <i>Settings → Reader</i>.</p>
+  <p>The choices in the top bar are kept for that gallery only; <b>Use my defaults</b> goes back to
+    <i>Settings → Reader</i>. Click the middle of the screen, or press <kbd>C</kbd>, to show or hide the controls.</p>
+
+  <h3>Page Turn Direction</h3>
   <ul>
-    <li><b>Turn pages</b>: <kbd>←</kbd> <kbd>→</kbd> (in manga order <kbd>←</kbd> goes forward),
-      <kbd>Space</kbd> / <kbd>PageDown</kbd>, the wheel, swiping, or clicking the sides of the screen.
-      <kbd>Home</kbd> / <kbd>End</kbd> jump to the ends.</li>
-    <li><b>Controls</b>: click the middle of the screen, or <kbd>C</kbd> / <kbd>Enter</kbd>, to show or
-      hide them. The slider jumps anywhere and previews the page under the mouse.</li>
-    <li><kbd>F</kbd>: full screen. <kbd>Esc</kbd>: back to the gallery's page.</li>
+    <li><b>Left → right</b>: Western books. <kbd>→</kbd> and the right side of the screen go forward.</li>
+    <li><b>Right → left</b>: manga. <kbd>←</kbd> and the left side of the screen go forward, and swiping
+      right goes forward (the page follows your finger).</li>
     <li>Turning past the first or last page says so; turning again within five seconds goes back to the
       gallery's page.</li>
-    <li><b>Clips</b> play muted and on a loop: <kbd>Space</kbd> plays or pauses, <kbd>M</kbd> turns the sound
-      on or off; the footer has the position and volume.</li>
-    <li><b>Webtoon</b>: scroll to read; <kbd>Space</kbd>, the arrow keys and the sides move a screen at a
-      time. The page at the top of the screen is where you are.</li>
-    <li><b>Rating and O</b>: the footer rates the page on screen (as set under <i>Settings → Library</i>)
-      and adds an O (💦) to it in Stash, with Undo. With two pages, the page numbers next to it pick
-      which one. The O counter can be turned off in Settings.</li>
+  </ul>
+
+  <h3>Page Layout</h3>
+  <ul>
+    <li><b>1 page</b>: one page at a time.</li>
+    <li><b>2 pages</b>: two side by side, in the reading direction. <b>Cover alone</b> shows the first
+      page on its own, so spreads pair up as in the book.</li>
+    <li><b>Webtoon</b>: every page in one vertical strip; scroll to read. The page at the top of the
+      screen is where you are.</li>
+  </ul>
+
+  <h3>Page Scaling</h3>
+  <ul>
+    <li><b>Fit height</b>: the whole page on screen; the mouse wheel turns pages.</li>
+    <li><b>Fit width</b>: as wide as the screen; the wheel scrolls the page and turns at its ends.</li>
+    <li><b>Actual size</b>: the image's own size, scrolled the same way.</li>
+  </ul>
+
+  <h3>Keyboard Controls</h3>
+  <ul>
+    <li><kbd>←</kbd> <kbd>→</kbd>: turn the page (in manga order <kbd>←</kbd> goes forward).</li>
+    <li><kbd>Space</kbd> / <kbd>PageDown</kbd>: forward, scrolling first when the page is taller than the
+      screen (in a webtoon, a screen at a time). <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>PageUp</kbd>: back.</li>
+    <li><kbd>Home</kbd> / <kbd>End</kbd>: the first or last page.</li>
+    <li><kbd>C</kbd> / <kbd>Enter</kbd>: show or hide the controls.</li>
+    <li><kbd>F</kbd>: full screen.</li>
+    <li><kbd>Esc</kbd>: back to the gallery's page (in full screen, leaves full screen first).</li>
+    <li><kbd>?</kbd>: this help.</li>
+    <li>On a clip: <kbd>Space</kbd> plays or pauses, <kbd>M</kbd> turns the sound on or off.</li>
+  </ul>
+
+  <h3>On-Screen Controls</h3>
+  <ul>
+    <li><b>Slider</b>: jumps to any page, and previews the page under the mouse.</li>
+    <li><b>Rating and O</b>: rate the page on screen (as set under <i>Settings → Library</i>) and add an
+      O (💦) to it in Stash, with Undo. With two pages, the page numbers next to them pick which one.
+      The O counter can be turned off in Settings.</li>
+    <li><b>Clips</b> play muted and on a loop; the footer has their position and volume.</li>
   </ul>
 </section>
 
