@@ -47,6 +47,31 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; }
 .nav-link.running::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-left: 6px; animation: nav-pulse 1.6s ease-in-out infinite; }
 @keyframes nav-pulse { 50% { opacity: .35; } }
 .nav-settings { align-self: center; white-space: nowrap; }
+.nav-help { align-self: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; font-weight: 700; font-size: 15px; margin-right: -10px; }
+/* The help dialog (static/help.html, opened by ? in the top bar). */
+.help-dialog { width: min(920px, 94vw); height: min(680px, 88vh); padding: 0; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--panel); color: var(--text); box-shadow: 0 20px 60px #000a; }
+.help-dialog[open] { display: flex; flex-direction: column; }
+.help-dialog::backdrop { background: #0009; }
+.help-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.help-head h1 { margin: 0; font-size: 16px; }
+.help-close { padding: 0 10px; font-size: 20px; line-height: 1.4; }
+.help-main { flex: 1; display: flex; min-height: 0; }
+.help-topics { width: 200px; flex: none; overflow-y: auto; padding: 10px 8px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; }
+.help-topics button { text-align: left; background: none; border: 1px solid transparent; padding: 4px 10px; font-size: 13px; color: var(--muted); }
+.help-topics button:hover { color: var(--text); border-color: transparent; background: var(--panel-2); }
+.help-topics button.on { color: var(--text); background: var(--panel-2); border-color: var(--border); }
+.help-group { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 10px 10px 4px; }
+.help-group:first-child { margin-top: 2px; }
+.help-body { flex: 1; overflow-y: auto; padding: 14px 22px 22px; font-size: 14px; line-height: 1.55; outline: none; }
+.help-body h2 { margin: 0 0 8px; font-size: 18px; text-transform: none; letter-spacing: normal; color: var(--text); }
+.help-body h3 { text-transform: none; letter-spacing: normal; color: var(--text); }
+.help-body h3 { margin: 16px 0 6px; font-size: 14px; }
+.help-body p, .help-body ul, .help-body ol { margin: 0 0 10px; }
+.help-body li { margin-bottom: 4px; }
+.help-body code { background: var(--panel-2); padding: 0 4px; border-radius: 4px; font-size: 12.5px; }
+.help-body kbd { display: inline-block; min-width: 16px; text-align: center; padding: 0 5px; border: 1px solid var(--border);
+  border-bottom-width: 2px; border-radius: 4px; background: var(--panel-2); font: 12px/1.5 inherit; }
 .nav-settings.active { border-color: var(--accent); color: var(--text); }
 header.page-bar { display: flex; align-items: center; gap: 14px; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--border); min-height: 50px; flex: none; }
 .page-title { font-size: 16px; color: var(--text); text-transform: none; letter-spacing: 0; }

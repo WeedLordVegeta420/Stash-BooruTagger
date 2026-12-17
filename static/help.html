@@ -1,0 +1,228 @@
+<!-- The in-app help, opened with ? in the top bar (static/nav.js). One <section> per topic:
+     data-group: the heading it's listed under; data-paths: the pages it opens on (a path ending in
+     "/" also covers the pages under it, e.g. /library/gallery/ for every gallery's page). -->
+
+<section id="tagging" data-group="Tagging" data-title="Tagging" data-paths="/tagging">
+  <h2>Tagging</h2>
+  <ol>
+    <li>Pick a list on the left (<i>Images with no tags</i>, <i>Not organized</i>, <i>All images</i>, or a
+      batch job's <i>Review queue</i>), and search by path or title if you like. 📁 picks a Stash folder.
+      <i>Random</i> keeps its order across pages; 🔀 shuffles again.</li>
+    <li>Click an image. The model runs, and the next image is tagged in the background.</li>
+    <li>Tick or untick suggestions. Badges mark tags already <b>on image</b>, <b>new</b> ones (created when
+      you save), and character, series and rating tags. Remove existing tags with ×, or add tags by hand.</li>
+    <li><b>Save &amp; next</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves. <kbd>→</kbd> skips, <kbd>←</kbd> goes back.</li>
+  </ol>
+  <h3>Several images at once</h3>
+  <p><kbd>Ctrl</kbd>+click thumbnails to add or remove them, <kbd>Shift</kbd>+click for a range.</p>
+  <ul>
+    <li><b>Shared suggestions</b> lists only what was suggested for every image, ranked by its lowest
+      confidence. Existing tags show how many have them (<i>Ponytail 2/5</i>).</li>
+    <li>Saving <b>adds</b> the ticked tags to every image and removes only what you removed with ×.</li>
+    <li><kbd>Esc</kbd> goes back to one image.</li>
+  </ul>
+  <p>The rating above <b>Save &amp; next</b> is saved with the tags: click the current star again (or ×)
+    to clear it, ↺ to undo. With several images, "mixed" ratings are left alone unless you set one.</p>
+  <p>Clips (mp4/webm) are tagged from their thumbnail, or a frame taken with ffmpeg.</p>
+</section>
+
+<section id="batch" data-group="Tagging" data-title="Batch jobs" data-paths="/batch">
+  <h2>Batch jobs</h2>
+  <p>A job runs the model over every image in a list, in the background, one job at a time. It comes
+    back paused after a restart. Jobs only ever <i>add</i> tags and performers, and ask before writing.</p>
+  <ul>
+    <li><b>Dry run</b> writes nothing and shows what the rules would do.</li>
+    <li><b>Auto-apply + review queue</b> writes the images that pass the rules and queues the rest for
+      review (nothing is added to them).</li>
+    <li><b>Auto-apply only</b> writes every image's confident tags.</li>
+  </ul>
+  <p><b>Rules</b> (fixed when the job starts): existing tags at ≥ 0.85 confidence and existing performers
+    at ≥ 0.95 are applied. An image is queued when a confident tag or likely performer isn't in Stash
+    yet, a likely character is below the threshold, or it has too few confident tags. Missing tags are
+    created only at the auto-create threshold (default: never).</p>
+  <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
+  <ul>
+    <li><b>Undo job</b> removes exactly what the job added, and can delete the tags and performers it
+      created if nothing else uses them.</li>
+    <li><b>Retry failed</b> runs the failed images again. A job pauses itself if Stash refuses 10 writes
+      in a row: fix Stash, then Retry failed and Resume.</li>
+  </ul>
+  <h3>Review queue</h3>
+  <p>Pick <b>Review queue</b> in the Tagging page's list, or click <b>Review N waiting</b> on a job. Each
+    image shows why it was queued; suggestions the job would have applied are marked <b>auto</b>. Saving
+    an image, even unchanged, takes it out of the queue.</p>
+  <p><b>Re-check</b> runs a job's rules again on its waiting images, against Stash as it is now (the tags,
+    aliases and performers you've added since, and your current <i>Never suggest</i> list and thresholds).
+    Images that now pass are written. Pause a running job before re-checking it.</p>
+</section>
+
+<section id="missing" data-group="Tagging" data-title="Missing tags" data-paths="/missing">
+  <h2>Missing tags</h2>
+  <p>The tags, series and performers the model was confident about that aren't in Stash: the main
+    reason images are queued. They're ranked by how many waiting images each holds up.</p>
+  <ul>
+    <li><b>Create</b> adds it to Stash: tags with their Danbooru description, series under the series
+      parent tag, characters as performers.</li>
+    <li><b>Alias…</b> makes it match an existing tag or performer from now on.</li>
+    <li><b>Hide</b> adds it to <i>Never suggest</i>.</li>
+  </ul>
+  <p>Tick several to create or hide them together; ticks are kept across pages. When the list is empty,
+    the page offers to re-check the waiting images, so the ones you unblocked get tagged.</p>
+</section>
+
+<section id="accuracy" data-group="Tagging" data-title="Accuracy" data-paths="/accuracy">
+  <h2>Accuracy</h2>
+  <p>Every save records which suggestions you kept, dropped or added by hand. This page shows, per tag,
+    how often you kept it and at what confidence. Once a tag has 10 saves it recommends one change, made
+    only when you click <b>Apply</b>:</p>
+  <ul>
+    <li><b>Never suggest</b>: dropped at least 80% of the time.</li>
+    <li><b>Raise its threshold</b> to where you kept at least 90% of what passes, or <b>lower</b> it when you
+      often ticked it below.</li>
+    <li><b>Don't auto-apply</b>: dropped at least 3 times (30%) even at ≥ 0.85. Batch jobs never apply these.</li>
+  </ul>
+  <p>Tags you keep adding by hand are listed as the model's blind spots. Thresholds can also be set by hand.</p>
+</section>
+
+<section id="details" data-group="Organizing" data-title="Tag details" data-paths="/details">
+  <h2>Tag details</h2>
+  <p>Fills in the tags and performers that have no description or image, most-used first. Only empty
+    fields are filled: nothing is replaced.</p>
+  <ul>
+    <li><b>Description</b>: the Danbooru wiki summary, ready to edit. For performers it's looked up only
+      once Danbooru confirms the character (so "Fern" isn't the plant).</li>
+    <li><b>Image</b>: pictures from your library. <i>Highest confidence</i> shows the ones the model is surest
+      about; <i>Random</i> shows images that have it in Stash, and <i>Shuffle</i> (<kbd>R</kbd>) another set.
+      Pick one to see it cropped: square for tags, portrait for performers.</li>
+    <li><b>Save &amp; next</b> (<kbd>Enter</kbd>), <b>Skip</b> (<kbd>S</kbd>) to leave one as it is,
+      <kbd>1</kbd>–<kbd>9</kbd> to pick a picture, <kbd>↑</kbd> / <kbd>↓</kbd> to move through the list.</li>
+  </ul>
+  <p><b>Auto-fill…</b> fills many at once after a preview: descriptions, and images only where the model
+    is at least 80% sure.</p>
+</section>
+
+<section id="hierarchy" data-group="Organizing" data-title="Tag hierarchy" data-paths="/hierarchy">
+  <h2>Tag hierarchy</h2>
+  <p>Suggests parent tags from Danbooru's implications: <code>cat_ears</code> implies
+    <code>animal_ears</code>, so <i>Cat Ears</i> can go under <i>Animal Ears</i>. One parent at a time,
+    most images first.</p>
+  <ul>
+    <li>Tick the tags to put under it; unticked ones are remembered.</li>
+    <li>A parent marked <i>new</i> is created (with its description) when you apply; rename it first if you like.</li>
+    <li><i>Also put it under</i> places the parent itself, e.g. under <i>Body</i>.</li>
+    <li><b>Apply</b> (<kbd>Enter</kbd>), or <b>Skip</b> (<kbd>S</kbd>) a parent you don't want.</li>
+  </ul>
+  <p>Links are only added: a tag keeps its other parents, and loops are left out. The first visit asks
+    Danbooru about every tag (a minute or two); the answers are kept for a month.</p>
+  <h3>From tag groups</h3>
+  <p>Organizes tags into categories from Danbooru's tag groups (<i>Hair styles</i> › <i>Ponytails</i> ›
+    <i>Side Ponytail</i>). Only groups that list some of your tags are shown. Choose the group's parent
+    tag, give each heading a parent of its own or put its tags into the one above, and check
+    <b>What applying does</b> before applying.</p>
+  <p>The mapping is kept in Stash as an alias on the parent tag (<code>tag group:hair styles</code>). With
+    <i>Put new tags under their Danbooru tag group's parent tag</i> on in Settings, tags the app creates
+    later go under the mapped parent.</p>
+</section>
+
+<section id="duplicates" data-group="Organizing" data-title="Duplicates" data-paths="/duplicates">
+  <h2>Duplicates</h2>
+  <p>Finds tags and performers that are probably the same, likeliest first, and merges them one group at a time.</p>
+  <ul>
+    <li><b>Tags</b>: names Danbooru treats as one (<i>China Dress</i>, <i>Qipao</i>), names that differ
+      only in case, spaces or underscores, and singular/plural. Pairs Danbooru keeps apart
+      (<i>Arm Up</i>, <i>Arms Up</i>) are left out.</li>
+    <li><b>Performers</b>: the same name in another order (<i>Yazawa Nico</i>), with and without a series,
+      or one's alias as another's name. The same name in two series is never suggested.</li>
+  </ul>
+  <p>Choose the one to keep, untick any that aren't the same, and pick the name, series, description and
+    image; <i>After merging</i> shows the result. <b>Not duplicates</b> (<kbd>N</kbd>) hides a group for good.</p>
+  <p>Merging uses Stash's own merge, then puts back what Stash drops: the merged names become aliases
+    (so the model's tags still match), a tag's parents and children move over, and your chosen description
+    and image are kept. A merge can't be undone; <i>Merged (log)</i> lists each one.</p>
+</section>
+
+<section id="library-galleries" data-group="Library" data-title="Galleries" data-paths="/library">
+  <h2>Library: Galleries</h2>
+  <ul>
+    <li>Search by name or path, and filter by studio, performer, tag, rating, favorites and reading status.
+      <b>✕ Clear</b> clears the filters (the order and page size stay).</li>
+    <li>The ♡ on a cover marks a favorite: it adds the gallery's <i>Favorite</i> tag in Stash.</li>
+    <li>Untitled galleries are named from their file: <code>(C84) [Circle (Artist)] Title (Series) [English].zip</code>
+      is <i>Title</i>, with the circle and series as labels.</li>
+    <li><b>☑ Select</b> turns clicks into picking covers (<kbd>Shift</kbd>+click for a run, <b>All on page</b>),
+      then <b>✓ Mark read</b> or <b>Mark unread</b> marks them all. Picks stay while paging and go when the
+      filters change. <b>Done</b> or <kbd>Esc</kbd> stops.</li>
+  </ul>
+  <p>A cover's bar shows your place; <i>✓ Finished ×2</i> means read twice.</p>
+</section>
+
+<section id="library-people" data-group="Library" data-title="Studios and performers"
+  data-paths="/library/studios,/library/performers,/library/studio/,/library/performer/">
+  <h2>Library: Studios and performers</h2>
+  <ul>
+    <li>Each shows its picture or, without one, its first gallery's cover (marked 🖼), its gallery and
+      image counts, and your reading of them. Those without galleries are hidden unless you include them.</li>
+    <li>The ♡ marks a favorite in Stash.</li>
+    <li><b>Its page</b>: details, <b>Continue</b> for the gallery of theirs you read last, rating and favorite
+      (saved in Stash), its galleries, and the <b>image tags</b> on most of its tagged images (from a sample of
+      5,000 when there are more). A studio's page also lists the characters most often in its galleries.</li>
+  </ul>
+</section>
+
+<section id="library-gallery" data-group="Library" data-title="A gallery's page" data-paths="/library/gallery/">
+  <h2>Library: a gallery's page</h2>
+  <ul>
+    <li><b>Read</b>, or <b>Continue</b> where you stopped, and <b>Start over</b>.</li>
+    <li><b>Read incognito</b> opens the reader without saving anything: not your place, the time read,
+      or reader choices.</li>
+    <li><b>Mark as read</b> counts it finished without reading it here; <b>Mark unread</b> forgets your
+      place and read count.</li>
+    <li>Rating, favorite and <i>Organized</i> are saved in Stash. <b>Tag these images</b> lists them on the
+      Tagging page.</li>
+  </ul>
+  <p>Reading a finished gallery again keeps it finished and offers Continue from where the reread got to;
+    each time you reach the end counts as another read.</p>
+</section>
+
+<section id="reader" data-group="Library" data-title="The reader" data-paths="/read/">
+  <h2>The reader</h2>
+  <p>One page or two side by side, left to right or right to left (manga), or <b>webtoon</b>: every page
+    in one vertical strip. Fitted to the screen's height or width, or at actual size. With two pages the
+    cover can be alone, so spreads pair up as in the book. Changes here are kept for that gallery only;
+    <b>Use my defaults</b> goes back to <i>Settings → Reader</i>.</p>
+  <ul>
+    <li><b>Turn pages</b>: <kbd>←</kbd> <kbd>→</kbd> (in manga order <kbd>←</kbd> goes forward),
+      <kbd>Space</kbd> / <kbd>PageDown</kbd>, the wheel, swiping, or clicking the sides of the screen.
+      <kbd>Home</kbd> / <kbd>End</kbd> jump to the ends.</li>
+    <li><b>Controls</b>: click the middle of the screen, or <kbd>C</kbd> / <kbd>Enter</kbd>, to show or
+      hide them. The slider jumps anywhere and previews the page under the mouse.</li>
+    <li><kbd>F</kbd>: full screen. <kbd>Esc</kbd>: back to the gallery's page.</li>
+    <li>Turning past the first or last page says so; turning again within five seconds goes back to the
+      gallery's page.</li>
+    <li><b>Clips</b> play muted and on a loop: <kbd>Space</kbd> plays or pauses, <kbd>M</kbd> turns the sound
+      on or off; the footer has the position and volume.</li>
+    <li><b>Webtoon</b>: scroll to read; <kbd>Space</kbd>, the arrow keys and the sides move a screen at a
+      time. The page at the top of the screen is where you are.</li>
+  </ul>
+</section>
+
+<section id="settings" data-group="Settings" data-title="Settings" data-paths="/settings">
+  <h2>Settings</h2>
+  <p>Each setting is explained on the page. <b>Save</b> applies the changes and checks the connection
+    to Stash again. Settings set by environment variables (in Docker, for example) are shown as fixed.</p>
+  <ul>
+    <li><b>Matching tags</b>: the model's tags (<code>long_hair</code>) are matched to your Stash tags by
+      name <i>and alias</i>, ignoring case, after the naming options (spaces, Title Case, prefix) are
+      applied. Alias a tag in Stash to make it match.</li>
+    <li><b>Characters</b> become performers. <code>rem_(re:zero)</code> matches a performer named
+      <i>Rem</i>, an alias, or "Rem (re:zero)"; the series picks between performers with the same name.
+      New ones are created as <i>Rem</i>, disambiguation <i>re:zero</i>, with the tag as an alias.</li>
+    <li><b>Series tags</b> come from Danbooru: the series on most of a character's posts
+      (<code>korra</code> → <i>The Legend of Korra</i>). A leading "The" or a "(series)" suffix is
+      ignored when matching. Answers are saved and refreshed now and then.</li>
+    <li><b>Danbooru wiki descriptions</b> go on tags the app creates, with a link to the page.</li>
+    <li><b>Ratings</b> apply everywhere: the Tagging page and the Library. Stash stores 0–100 (a star is
+      20 or 10; 7.5 is 75).</li>
+    <li><b>Blur all images</b> blurs every image and video, e.g. for screenshots.</li>
+  </ul>
+</section>
