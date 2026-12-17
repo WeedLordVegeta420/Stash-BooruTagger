@@ -22,9 +22,6 @@ CHARACTERS = 12          # the most frequent performers shown on a studio's page
 OWNERS_SECONDS = 600     # which studio and performers a read gallery has: reused this long
 STAND_IN_SECONDS = 3600  # a stand-in picture (its first gallery's cover): reused this long
 CHARACTERS_SECONDS = 600
-TOP_TAGS = 20            # the most used tags shown on a studio's or performer's page
-TAG_SAMPLE = 5000        # tagged images counted for them (a random sample when there are more)
-TAGS_SECONDS = 600
 
 FIELDS = {
     "studio": "id name aliases image_path gallery_count image_count rating100 favorite",
@@ -41,7 +38,6 @@ _lock = threading.Lock()
 _owners: dict[str, tuple[float, str | None, list[str]]] = {}  # gallery id -> (at, studio id, performer ids)
 _stand_ins: dict[tuple[str, str], tuple[float, str | None]] = {}  # (kind, id) -> (at, cover image id)
 _characters: dict[str, tuple[float, list[tuple[str, int]]]] = {}  # studio id -> (at, [(performer id, galleries)])
-_top_tags: dict[tuple[str, str], tuple[float, dict]] = {}  # (kind, id) -> (at, top_tags() result)
 
 
 def _galleries_of(kind: str, entity_id: str) -> dict:
@@ -228,39 +224,6 @@ def characters(client: StashClient, studio_id: str) -> list[dict]:
     covers = stand_ins(client, "performer", [e["id"] for e in found if not has_picture(e) and e.get("gallery_count")])
     n = dict(top)
     return [{**card(e, "performer", None, covers.get(e["id"])), "here": n[e["id"]]} for e in found]
-
-
-def top_tags(client: StashClient, kind: str, entity_id: str) -> dict:
-    """The tags on most of its tagged images (the tags the tagger adds), each with the share of
-    those images it's on. Counted over all of them, or a random sample of TAG_SAMPLE when there are
-    more. The marker tag (on every image the app tagged) is left out."""
-    now = time.time()
-    with _lock:
-        hit = _top_tags.get((kind, entity_id))
-    if hit and now - hit[0] < TAGS_SECONDS:
-        return hit[1]
-    owner = {"studios": {"value": [entity_id], "modifier": "INCLUDES", "depth": 0}} if kind == "studio" \
-        else {"performers": {"value": [entity_id], "modifier": "INCLUDES"}}
-    data = client.gql(
-        """query($i: ImageFilterType, $t: ImageFilterType, $n: Int) {
-             all: findImages(filter: {per_page: 0}, image_filter: $i) { count }
-             tagged: findImages(filter: {per_page: $n, sort: "random_1"}, image_filter: $t) { count images { tags { id name } } } }""",
-        {"i": owner, "t": {**owner, "tag_count": {"value": 0, "modifier": "GREATER_THAN"}}, "n": TAG_SAMPLE})
-    marker = (get_settings().marker_tag or "").strip().casefold()
-    images = data["tagged"]["images"]
-    counts: Counter = Counter()
-    names: dict[str, str] = {}
-    for img in images:
-        for t in img.get("tags") or []:
-            if t["name"].casefold() != marker:
-                counts[t["id"]] += 1
-                names[t["id"]] = t["name"]
-    out = {"images": data["all"]["count"], "tagged": data["tagged"]["count"], "counted": len(images),
-           "tags": [{"id": i, "name": names[i], "count": n, "share": n / len(images)}
-                    for i, n in counts.most_common(TOP_TAGS)]}
-    with _lock:
-        _top_tags[(kind, entity_id)] = (now, out)
-    return out
 
 
 def entity(client: StashClient, kind: str, entity_id: str) -> dict | None:

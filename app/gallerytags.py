@@ -234,15 +234,72 @@ class _Paused(Exception):
     pass
 
 
+class Target:
+    """What a copy-tags job copies to. Galleries here; studios and performers in app/ownertags.py.
+    The job's loop, its records and undo are shared (run_copy, undo_copy)."""
+    noun = "galleries"
+    title = "copy image tags to galleries"
+
+    def work(self, client: StashClient, item_id: str, frozen: dict, dry: bool) -> dict:
+        """One item's result: {id, status (applied|skipped|failed), plan, added_tags, added_performers, error}."""
+        rules = GalleryRules.from_dict(frozen["rules"], GalleryRules())
+        marker, never = frozen["settings"]["marker_tag"], {key(n) for n in frozen["settings"]["never"]}
+        g, images = read_gallery(client, item_id)
+        if g is None:
+            return {"id": item_id, "status": "skipped", "error": "No longer in Stash", "plan": None}
+        p = plan(g, images, rules, marker, never)
+        p["name"], p["cover"] = library.display_name(g)["name"], (g.get("cover") or {}).get("id")
+        res = {"id": item_id, "status": "applied" if p["added"] else "skipped", "plan": p}
+        if p["added"] and not dry:
+            tags, perfs = [x["id"] for x in p["tags"]], [x["id"] for x in p["performers"]]
+            change(client, item_id, tags, perfs, add=True)
+            res["added_tags"], res["added_performers"] = tags, perfs
+        return res
+
+    def targets(self, runner, client: StashClient, job_id: int, filt: dict, cursor: int) -> list[str] | None:
+        """Every item to do, worked out up front (None: listed a page at a time with page())."""
+        from . import batch
+        if filt["scope"] != "job":
+            return None
+        runner._set_phase("finding the images' galleries")
+        every = galleries_of_images(client, _source_images(filt["job"]))
+        batch._update(job_id, total_estimate=len(every))
+        runner._say(f"Job #{filt['job']}'s images are in {len(every)} galleries")
+        return [x for x in every if int(x) > cursor]
+
+    def page(self, client: StashClient, filt: dict, cursor: int, room: int) -> list[str]:
+        data = client.gql(LIST_Q, {"f": _find(filt, room), "g": _stash_filter(filt, cursor)})
+        return [g["id"] for g in data["findGalleries"]["galleries"]]
+
+    def record(self, results: list[dict]) -> None:
+        """What each gallery still lacks (the Library's "waiting tags" filter): a dry run's additions,
+        nothing once written."""
+        pending.record_tags([(r["id"], None if r.get("error") == "No longer in Stash" else
+                              0 if r.get("added_tags") or r.get("added_performers") else r["plan"]["added"])
+                             for r in results if r["status"] != "failed"])
+
+    def record_undone(self, item_id: str, tags: list[str], perfs: list[str]) -> None:
+        pending.record_tags([(item_id, len(tags) + len(perfs))])  # taken off again, so waiting again
+
+    def change(self, client: StashClient, item_id: str, tags: list[str], perfs: list[str], add: bool) -> None:
+        change(client, item_id, tags, perfs, add)
+
+
+GALLERIES = Target()
+
+
 def run(runner, job_id: int) -> None:
-    """Run a gallery job (called by the batch runner's thread): page through the galleries in id
-    order, work out each one's additions and, unless it's a dry run, write them."""
+    run_copy(runner, job_id, GALLERIES)
+
+
+def run_copy(runner, job_id: int, target: Target) -> None:
+    """Run a copy-tags job (called by the batch runner's thread): go through the items in id order,
+    work out each one's additions and, unless it's a dry run, write them."""
     from . import batch
+    noun = target.noun
     row = db.conn().execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     filt = json.loads(row["filter_json"])
     frozen = json.loads(row["rules_json"])
-    rules = GalleryRules.from_dict(frozen["rules"], GalleryRules())
-    marker, never = frozen["settings"]["marker_tag"], {key(n) for n in frozen["settings"]["never"]}
     dry = row["mode"] == "dry_run"
     retry = bool(row["retry_failed"])
     stats = json.loads(row["stats_json"] or "{}")
@@ -252,29 +309,19 @@ def run(runner, job_id: int) -> None:
     client = StashClient(get_settings())
     runner._begin(job_id, counts["processed"])
     batch._update(job_id, status="running", error=None)
-    runner._say(("Retrying failed galleries" if retry else "Started")
-                + f": job #{job_id} (copy image tags to galleries{', dry run' if dry else ''})")
+    runner._say((f"Retrying failed {noun}" if retry else "Started")
+                + f": job #{job_id} ({target.title}{', dry run' if dry else ''})")
     last = time.time()
 
     def stopped() -> str | None:
         with runner._lock:
             return runner._request
 
-    def one(gallery_id: str) -> dict:
+    def one(item_id: str) -> dict:
         try:
-            g, images = read_gallery(client, gallery_id)
-            if g is None:
-                return {"id": gallery_id, "status": "skipped", "error": "No longer in Stash", "plan": None}
-            p = plan(g, images, rules, marker, never)
-            p["name"], p["cover"] = library.display_name(g)["name"], (g.get("cover") or {}).get("id")
-            res = {"id": gallery_id, "status": "applied" if p["added"] else "skipped", "plan": p}
-            if p["added"] and not dry:
-                tags, perfs = [t["id"] for t in p["tags"]], [x["id"] for x in p["performers"]]
-                change(client, gallery_id, tags, perfs, add=True)
-                res["added_tags"], res["added_performers"] = tags, perfs
-            return res
+            return target.work(client, item_id, frozen, dry)
         except StashError as e:
-            return {"id": gallery_id, "status": "failed", "error": str(e), "plan": None}
+            return {"id": item_id, "status": "failed", "error": str(e), "plan": None}
 
     def commit(results: list[dict], page_last: int | None) -> None:
         nonlocal cursor, run_seconds, last
@@ -286,10 +333,7 @@ def run(runner, job_id: int) -> None:
                 (job_id, *[r["id"] for r in results]))}
         c.execute("BEGIN")
         try:
-            # What each gallery still lacks: a dry run's additions, nothing once written.
-            pending.record_tags([(r["id"], None if r.get("error") == "No longer in Stash" else
-                                  0 if r.get("added_tags") or r.get("added_performers") else r["plan"]["added"])
-                                 for r in results if r["status"] != "failed"])
+            target.record(results)
             c.executemany(
                 """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, added_tag_ids,
                    added_performer_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -306,7 +350,7 @@ def run(runner, job_id: int) -> None:
                 p = r["plan"] or {}
                 if r["status"] == "applied":
                     top.update(t["name"] for t in p["tags"])
-                    top_perf.update(x["name"] for x in p["performers"])
+                    top_perf.update(x["name"] for x in p.get("performers") or [])
                 if p.get("few"):
                     stats["few"] = stats.get("few", 0) + 1
             if page_last is not None:
@@ -327,23 +371,17 @@ def run(runner, job_id: int) -> None:
         with runner._lock:
             runner._window.append((time.time(), counts["processed"]))
         tally = Counter(r["status"] for r in results)
-        runner._say(f"{len(results)} galleries {'retried' if retry else 'to #' + results[-1]['id']}: "
+        runner._say(f"{len(results)} {noun} {'retried' if retry else 'to #' + results[-1]['id']}: "
                     + ", ".join(f"{tally[k]} {w}" for k, w in (
                         ("applied", "would get tags" if dry else "got tags"), ("skipped", "with nothing to add"),
                         ("failed", "failed")) if tally[k]))
 
-    # The galleries to do, a page at a time.
+    # The items to do: worked out up front, or a page at a time.
     targets: list[str] | None = None
     if retry:
         targets = [r[0] for r in db.conn().execute(
             "SELECT image_id FROM job_items WHERE job_id = ? AND status = 'failed' ORDER BY CAST(image_id AS INTEGER)",
             (job_id,))]
-    elif filt["scope"] == "job":
-        runner._set_phase("finding the images' galleries")
-        every = galleries_of_images(client, _source_images(filt["job"]))
-        batch._update(job_id, total_estimate=len(every))
-        targets = [x for x in every if int(x) > cursor]
-        runner._say(f"Job #{filt['job']}'s images are in {len(every)} galleries")
     limit = None if retry or not row["max_images"] else row["max_images"]
 
     def next_page() -> list[str]:
@@ -353,12 +391,16 @@ def run(runner, job_id: int) -> None:
         if targets is not None:
             page, targets[:] = targets[:room], targets[room:]
             return page
-        data = client.gql(LIST_Q, {"f": _find(filt, room), "g": _stash_filter(filt, cursor)})
-        return [g["id"] for g in data["findGalleries"]["galleries"]]
+        return target.page(client, filt, cursor, room)
 
     failing = 0
     try:
-        with ThreadPoolExecutor(WORKERS, thread_name_prefix="gallery-tags") as pool:
+        if targets is None:
+            try:
+                targets = target.targets(runner, client, job_id, filt, cursor)
+            except StashError as e:
+                raise _Paused(f"Couldn't list {noun} in Stash: {e}. Resume to carry on.")
+        with ThreadPoolExecutor(WORKERS, thread_name_prefix="copy-tags") as pool:
             while True:
                 req = stopped()
                 if req:
@@ -366,19 +408,19 @@ def run(runner, job_id: int) -> None:
                                   **({"retry_failed": 0} if retry and req == "cancel" else {}))
                     runner._say("Paused" if req == "pause" else "Cancelled")
                     return
-                runner._set_phase("listing galleries")
+                runner._set_phase(f"listing {noun}")
                 try:
                     ids = next_page()
                 except StashError as e:
-                    raise _Paused(f"Couldn't list galleries in Stash: {e}. Resume to carry on.")
+                    raise _Paused(f"Couldn't list {noun} in Stash: {e}. Resume to carry on.")
                 if not ids:
                     break
-                runner._set_phase(f"reading {len(ids)} galleries" + ("" if dry else " and adding tags"))
+                runner._set_phase(f"reading {len(ids)} {noun}" + ("" if dry else " and adding tags"))
                 results = list(pool.map(one, ids))
                 commit(results, None if retry else max(int(x) for x in ids))
                 failing = failing + 1 if all(r["status"] == "failed" for r in results) else 0
                 if failing >= MAX_PAGE_FAILURES:
-                    raise _Paused(f"Every gallery failed on {failing} pages in a row (last error: "
+                    raise _Paused(f"Every one failed on {failing} pages in a row (last error: "
                                   f"{results[-1]['error']}). Once Stash is working again, use Retry failed, then Resume.")
         if retry:
             batch._update(job_id, status="done" if stats.get("finished") else "paused", retry_failed=0)
@@ -386,7 +428,7 @@ def run(runner, job_id: int) -> None:
         else:
             stats["finished"] = True
             batch._update(job_id, status="done", stats_json=json.dumps(stats))
-            runner._say(f"Finished: {counts['processed']} galleries, {counts['applied']} "
+            runner._say(f"Finished: {counts['processed']} {noun}, {counts['applied']} "
                         f"{'would get' if dry else 'got'} tags")
     except _Paused as e:
         batch._update(job_id, status="paused", error=str(e))
@@ -402,8 +444,13 @@ def reasons(p: dict | None) -> list[str]:
 
 
 def undo(runner, job_id: int) -> None:
-    """Take off exactly what the job added, gallery by gallery (tags you added since are kept)."""
+    undo_copy(runner, job_id, GALLERIES)
+
+
+def undo_copy(runner, job_id: int, target: Target) -> None:
+    """Take off exactly what the job added, item by item (tags you added since are kept)."""
     from . import batch
+    noun = target.noun
     row = db.conn().execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     stats = json.loads(row["stats_json"] or "{}")
     runner._begin(job_id, 0)
@@ -419,24 +466,22 @@ def undo(runner, job_id: int) -> None:
 
         def remove(r) -> None:
             nonlocal done
+            tags, perfs = json.loads(r["added_tag_ids"] or "[]"), json.loads(r["added_performer_ids"] or "[]")
             try:
-                change(client, r["image_id"], json.loads(r["added_tag_ids"] or "[]"),
-                       json.loads(r["added_performer_ids"] or "[]"), add=False)
+                target.change(client, r["image_id"], tags, perfs, add=False)
             except StashError as e:
-                if "not found" not in str(e).lower():  # a gallery deleted from Stash: nothing to take off
+                if "not found" not in str(e).lower():  # deleted from Stash since: nothing to take off
                     raise
             db.conn().execute("UPDATE job_items SET status = 'undone' WHERE job_id = ? AND image_id = ?",
                               (job_id, r["image_id"]))
-            # Taken off again, so waiting again (until the next check says otherwise).
-            pending.record_tags([(r["image_id"], len(json.loads(r["added_tag_ids"] or "[]"))
-                                  + len(json.loads(r["added_performer_ids"] or "[]")))])
+            target.record_undone(r["image_id"], tags, perfs)
             with lock:
                 done += 1
-                runner._set_phase(f"removing tags ({done}/{len(rows)} galleries)")
+                runner._set_phase(f"removing tags ({done}/{len(rows)} {noun})")
 
         with ThreadPoolExecutor(WORKERS, thread_name_prefix="gallery-undo") as pool:
             list(pool.map(remove, rows))  # re-raises the first failure
-        runner._say(f"Removed this job's tags and performers from {done} galleries")
+        runner._say(f"Removed this job's tags{' and performers' if noun == 'galleries' else ''} from {done} {noun}")
         stats["undo"] = {"images": done, "galleries": done, "deleted": {"tags": [], "performers": []}, "at": time.time()}
         batch._update(job_id, status="undone", stats_json=json.dumps(stats))
     except Exception as e:  # noqa: BLE001 - give the job back as it was, with the reason

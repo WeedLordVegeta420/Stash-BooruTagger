@@ -28,6 +28,18 @@ breaking changes; they'll be called out here.
   unfinished. The Dashboard shows how it's going, with **Pause** (resuming catches up on what was
   added meanwhile).
 
+- **Copy tags to studios / performers** (*Batch jobs* page): like *Copy tags to galleries*, a job
+  gives each studio (or performer) the tags on at least 50% of its tagged images, once it has 50
+  tagged images, or 50% of its images tagged when that's fewer (a random 2,000 are counted when
+  there are more). Dry run, Undo, and the studios or performers of one image job's images. Only
+  adds; the never-copy list is the galleries' one. Defaults under *Settings → Copying tags up*.
+  A studio's or performer's page shows **From its images** with **Add these**.
+
+### Changed
+
+- The *Image tags · most used* list on studio and performer pages is gone: **From its images**
+  replaces it. Settings' *Gallery tags* section is now *Copying tags up*.
+
 ### Fixed
 
 - A gallery's **Tag these images** opened Tagging with an unquoted path, so Stash's search matched

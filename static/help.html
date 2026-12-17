@@ -63,10 +63,21 @@
     <li>It checks every gallery holding tagged images (optionally only a studio's, a performer's, or
       matching a search), or the galleries of one image job's images. A finished image job offers
       <b>Update galleries…</b> for that.</li>
-    <li>Never copied: the marker tag, <i>Favorite</i>, and the tags under <i>Settings → Gallery tags</i>
+    <li>Never copied: the marker tag, <i>Favorite</i>, and the tags under <i>Settings → Copying tags up</i>
       (where the defaults are too).</li>
     <li>It only adds. <b>Dry run</b> shows what each gallery would get; <b>Undo job</b> takes off exactly
       what the job added.</li>
+  </ul>
+  <h3>Copy tags to studios or performers</h3>
+  <p>The same for studios and performers: a tag goes on one when it's on at least <b>50%</b> of its
+    tagged images. Since a studio can have hundreds of thousands of images, it qualifies once it has
+    <b>50</b> tagged images, or 50% of its images tagged when that's fewer (at least 5). With more than
+    2,000 tagged images, a random 2,000 are counted. A studio counts only images with that studio
+    itself, not its sub-studios'.</p>
+  <ul>
+    <li>It checks every studio (or performer) with enough tagged images, or those of one image job's
+      images. Only tags are copied; the never-copy list is the galleries' one.</li>
+    <li>It only adds, and <b>Undo job</b> takes off exactly what it added.</li>
   </ul>
 
   <h3>Keeping new images tagged</h3>
@@ -231,8 +242,10 @@
       image counts, and your reading of them. Those without galleries are hidden unless you include them.</li>
     <li>The ♡ marks a favorite in Stash.</li>
     <li><b>Its page</b>: details, <b>Continue</b> for the gallery of theirs you read last, rating and favorite
-      (saved in Stash), its galleries, and the <b>image tags</b> on most of its tagged images (from a sample of
-      5,000 when there are more). A studio's page also lists the characters most often in its galleries.</li>
+      (saved in Stash) and its galleries. A studio's page also lists the characters most often in its galleries.</li>
+    <li><b>From its images</b>: the tags most of its tagged images share, by the rule under
+      <i>Settings → Copying tags up</i>, to add with <b>Add these</b> (Undo in the message). A
+      <i>Copy tags to studios</i> or <i>performers</i> job on the Batch jobs page does many at once.</li>
     <li><b>💦</b> on its page is Stash's O total for its images (images with that studio or performer set
       on them, so it can differ from the galleries listed).</li>
   </ul>
@@ -255,7 +268,7 @@
     <li><b>Studio</b>: with none, the one <i>Gallery studios</i> suggests and why, to <b>Set</b> (also on its
       images without a studio, with Undo) or turn down with <b>Not this</b>.</li>
     <li><b>From its images</b>: the tags and performers most of its tagged images share (by the rule
-      under <i>Settings → Gallery tags</i>), with each one's share. <b>Add these</b> puts them on the
+      under <i>Settings → Copying tags up</i>), with each one's share. <b>Add these</b> puts them on the
       gallery; the message that follows has Undo.</li>
   </ul>
   <p>Reading a finished gallery again keeps it finished and offers Continue from where the reread got to;
@@ -334,8 +347,8 @@
       20 or 10; 7.5 is 75).</li>
     <li><b>O counter</b>: Stash's "O" count on images, shown and added in the reader. Off, the app
       never shows or changes it.</li>
-    <li><b>Gallery tags</b>: the rule for copying image tags to galleries (see <i>Batch jobs</i>), and the
-      tags never copied.</li>
+    <li><b>Copying tags up</b>: the rules for copying image tags to galleries, studios and performers
+      (see <i>Batch jobs</i>), and the tags never copied.</li>
     <li><b>Blur all images</b> blurs every image and video, e.g. for screenshots.</li>
   </ul>
 </section>

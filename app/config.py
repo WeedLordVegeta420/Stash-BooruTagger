@@ -86,7 +86,13 @@ class Settings:
     gallery_tag_pct: int = 50
     gallery_tagged_pct: int = 50
     gallery_min_tagged: int = 5
-    # Tags never copied to galleries (on almost every gallery, so no use for finding one).
+    # Copying image tags to studios and performers (app/ownertags.py): a tag goes on one when it's on
+    # at least owner_tag_pct % of its tagged images, once it has owner_min_tagged tagged images (or
+    # owner_small_pct % of its images tagged, when that's fewer).
+    owner_tag_pct: int = 50
+    owner_min_tagged: int = 50
+    owner_small_pct: int = 50
+    # Tags never copied to galleries, studios or performers (on almost all, so no use for finding one).
     gallery_never_copy: list[str] = field(default_factory=lambda: list(GALLERY_NEVER_COPY))
     # Keeping new images tagged (app/keeptagged.py): every keep_tagged_every minutes, look for images
     # added to Stash since the last automatic job; once none have arrived for keep_tagged_quiet minutes,

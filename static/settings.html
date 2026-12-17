@@ -73,15 +73,23 @@
     </section>
 
     <section class="settings-section" id="gallery-tags">
-      <h2>Gallery tags</h2>
-      <p class="hint">Copying image tags up to galleries: the defaults for gallery jobs (Batch jobs page), and the rule a gallery's page uses for <i>From its images</i>.</p>
+      <h2>Copying tags up</h2>
+      <p class="hint">Copying image tags up to galleries, studios and performers: the defaults for those jobs (Batch jobs page), and the rule their pages use for <i>From its images</i>.</p>
+      <h3 class="settings-h3">Galleries</h3>
       <label class="inline">Copy a tag (or performer) on at least
         <input name="gallery_tag_pct" type="number" min="1" max="100" step="1" class="days-input"> % of a gallery's tagged images</label>
       <label class="inline">Only galleries with at least
         <input name="gallery_tagged_pct" type="number" min="1" max="100" step="1" class="days-input"> % of their images tagged</label>
       <label class="inline">…and at least
         <input name="gallery_min_tagged" type="number" min="1" step="1" class="days-input"> tagged images</label>
-      <label>Never copy to galleries <span class="hint">(comma or newline separated; on almost every gallery, so no help finding one)</span>
+      <h3 class="settings-h3">Studios and performers</h3>
+      <label class="inline">Copy a tag on at least
+        <input name="owner_tag_pct" type="number" min="1" max="100" step="1" class="days-input"> % of a studio's or performer's tagged images</label>
+      <label class="inline">Only with at least
+        <input name="owner_min_tagged" type="number" min="1" step="1" class="days-input"> tagged images</label>
+      <label class="inline">…or
+        <input name="owner_small_pct" type="number" min="1" max="100" step="1" class="days-input"> % of its images tagged, when that's fewer</label>
+      <label>Never copy <span class="hint">(to galleries, studios or performers; comma or newline separated; on almost all of them, so no help finding one)</span>
         <textarea name="gallery_never_copy" rows="4" placeholder="e.g. 1girl, solo, looking at viewer"></textarea></label>
     </section>
 

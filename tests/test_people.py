@@ -10,7 +10,7 @@ from app.stash import StashError
 
 @pytest.fixture(autouse=True)
 def fresh_caches():
-    for cache in (people._owners, people._stand_ins, people._characters, people._top_tags):
+    for cache in (people._owners, people._stand_ins, people._characters):
         cache.clear()
     yield
 
@@ -150,25 +150,3 @@ def test_pages_and_api_checks(stash):
         assert api.get(path).status_code == 200, path
     assert api.get("/api/library/studios?sort=nonsense").status_code == 400
     assert api.get("/api/library/tags").status_code == 404
-
-
-def test_most_used_tags_count_its_tagged_images_without_the_marker_tag(stash):
-    from app import config
-    config.save_settings({**config.get_settings().__dict__, "marker_tag": "BooruTagged"})
-    tag = lambda i, n: {"id": i, "name": n}
-    tagged = [{"tags": [tag("1", "Long Hair"), tag("9", "BooruTagged")]},
-              {"tags": [tag("1", "Long Hair"), tag("2", "Smile"), tag("9", "BooruTagged")]},
-              {"tags": [tag("2", "Smile")]},
-              {"tags": [tag("1", "Long Hair")]}]
-    asked = {}
-
-    class Images:
-        def gql(self, query, variables):
-            asked.update(variables)
-            return {"all": {"count": 10}, "tagged": {"count": 4, "images": tagged}}
-
-    d = people.top_tags(Images(), "studio", "s1")
-    assert (d["images"], d["tagged"], d["counted"]) == (10, 4, 4)
-    assert [(t["name"], t["count"], t["share"]) for t in d["tags"]] == [("Long Hair", 3, 0.75), ("Smile", 2, 0.5)]
-    assert asked["t"]["tag_count"] == {"value": 0, "modifier": "GREATER_THAN"}  # only tagged images are sampled
-    assert asked["i"]["studios"]["value"] == ["s1"]

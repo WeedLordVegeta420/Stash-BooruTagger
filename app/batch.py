@@ -14,7 +14,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields
 
-from . import danbooru, db, feedback, gallerytags, media, taggers, taggroups
+from . import danbooru, db, feedback, gallerytags, media, ownertags, taggers, taggroups
 from .config import Settings, get_settings
 from .matching import find_tag, fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
@@ -555,6 +555,8 @@ class Runner:
             try:
                 if row["kind"] == gallerytags.KIND:  # copying image tags to galleries
                     (gallerytags.undo if row["status"] == "undo_pending" else gallerytags.run)(self, row["id"])
+                elif row["kind"] in ownertags.KINDS:  # ...to studios or performers
+                    (ownertags.undo if row["status"] == "undo_pending" else ownertags.run)(self, row["id"], row["kind"])
                 elif row["status"] == "undo_pending":
                     self._undo(row["id"])
                 else:

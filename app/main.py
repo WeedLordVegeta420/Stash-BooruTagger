@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -329,9 +329,24 @@ def _person_or_404(kind: str, entity_id: str) -> dict:
     return e
 
 
-@app.get("/api/library/{kind}/{entity_id}/tags")
-def library_person_tags(kind: str, entity_id: str):
-    return people.top_tags(stash(), _kind(kind), entity_id)
+@app.get("/api/library/{kind}/{entity_id}/image-tags")
+def library_person_image_tags(kind: str, entity_id: str):
+    """The tags its tagged images have in common, by the studio/performer tag rule."""
+    got = ownertags.preview(stash(), _kind(kind) + "s", entity_id)
+    if got is None:
+        raise HTTPException(404, f"No such {kind}")
+    return got
+
+
+class OwnerTagsChange(BaseModel):
+    tag_ids: list[str]
+    remove: bool = False  # take them off again (Undo)
+
+
+@app.post("/api/library/{kind}/{entity_id}/image-tags")
+def library_person_image_tags_add(kind: str, entity_id: str, body: OwnerTagsChange):
+    ownertags.change(stash(), _kind(kind) + "s", entity_id, body.tag_ids, add=not body.remove)
+    return _person_or_404(kind, entity_id)
 
 
 @app.get("/api/library/{kind}/{entity_id}")
@@ -424,7 +439,8 @@ def write_settings(data: dict):
                 raise ValueError
         except (TypeError, ValueError):
             raise HTTPException(400, "continue_days must be a whole number of days, 0 to 3650 (0: never)")
-    for name, low, high in (("gallery_tag_pct", 1, 100), ("gallery_tagged_pct", 1, 100), ("gallery_min_tagged", 1, 100000)):
+    for name, low, high in (("gallery_tag_pct", 1, 100), ("gallery_tagged_pct", 1, 100), ("gallery_min_tagged", 1, 100000),
+                            ("owner_tag_pct", 1, 100), ("owner_small_pct", 1, 100), ("owner_min_tagged", 1, 1000000)):
         if name in data:
             try:
                 if not low <= int(data[name]) <= high:
@@ -859,6 +875,7 @@ class JobRequest(BaseModel):
 def batch_defaults():
     from dataclasses import asdict as _asdict
     return {"rules": _asdict(batch.Rules()), "gallery_rules": _asdict(gallerytags.GalleryRules.defaults()),
+            "owner_rules": _asdict(ownertags.OwnerRules.defaults()),
             "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
             "device": taggers.loaded_device(), "db": db.stats()}
 
@@ -1348,6 +1365,35 @@ def gallery_job_estimate(scope: str = "tagged", job: int | None = None, q: str =
     if scope == "job":
         return {"images": len(gallerytags._source_images(job or 0))}
     return {"galleries": gallerytags.count_tagged(stash(), {"q": q.strip(), "studio": studio, "performer": performer})}
+
+
+class OwnerJobRequest(BaseModel):
+    kind: str               # studios | performers
+    mode: str = "dry_run"
+    scope: str = "tagged"   # tagged (every one with tagged images) | job (those of one job's images)
+    job: int | None = None  # with scope job
+    rules: dict = {}
+    limit: int | None = None
+
+
+@app.get("/api/owner-jobs/estimate")
+def owner_job_estimate(kind: str, min_tagged: int | None = None):
+    """How many studios (or performers) have enough tagged images for a job to check."""
+    if kind not in ownertags.KINDS:
+        raise HTTPException(400, "kind must be studios or performers")
+    rules = ownertags.OwnerRules.defaults()
+    if min_tagged:
+        rules.min_tagged = min_tagged
+    return {"count": len(ownertags.candidates(stash(), kind, rules))}
+
+
+@app.post("/api/owner-jobs")
+def create_owner_job(body: OwnerJobRequest):
+    try:
+        job_id = ownertags.create_job(body.kind, body.mode, body.scope, {"job": body.job}, body.rules, body.limit)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return batch.job_row(job_id)
 
 
 @app.get("/api/jobs/{job_id}")

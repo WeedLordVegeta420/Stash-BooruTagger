@@ -618,9 +618,6 @@ a.button[hidden] { display: none; }
 .person-picture img { display: block; width: 100%; height: auto; }
 .person-characters { --thumb: 110px; margin-bottom: 18px; }
 .person-characters .lib-card-name { font-size: 12px; }
-.person-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
-.person-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--panel-2); font-size: 13px; }
 .person-galleries-h { margin: 0 0 -4px; }
 .gal-page { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); }
 .gal-page img { width: 100%; height: 100%; object-fit: cover; }
@@ -818,3 +815,4 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .gs-more { align-self: center; }
 .gal-studio-tip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .gal-studio-tip button { padding: 1px 8px; }
+.settings-h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }

@@ -79,24 +79,39 @@
     }
     render();
     $("ent-favorite").onchange = () => edit({ favorite: $("ent-favorite").checked });
-    loadTags();
+    loadFromImages();
   }
 
-  // The tags on most of its tagged images (loaded after the rest: a big studio's take a moment).
-  async function loadTags() {
-    let d;
+  // "From its images": the tags the studio/performer tag rule would add (Settings → Copying tags
+  // up), with Add these (Undo in the toast). Loaded after the rest: a big studio's take a moment.
+  async function loadFromImages() {
+    let p;
     try {
-      d = await api(`/api/library/${kind}/${id}/tags`);
+      p = await api(`/api/library/${kind}/${id}/image-tags`);
     } catch { return; }
-    if (!d.tags.length) return;
-    const pct = (s) => (s >= 0.995 ? "100%" : s >= 0.01 ? `${Math.round(s * 100)}%` : "< 1%");
-    $("tags-note").textContent = d.counted < d.tagged
-      ? `most used · a sample of ${fmt(d.counted)} of ${fmt(d.tagged)} tagged images (of ${fmt(d.images)})`
-      : `most used · ${fmt(d.tagged)} tagged ${d.tagged === 1 ? "image" : "images"}${d.tagged < d.images ? ` of ${fmt(d.images)}` : ""}`;
-    $("top-tags").replaceChildren(...d.tags.map((t) => el("span", { class: "person-tag",
-      title: `On ${fmt(t.count)} of ${fmt(d.counted)} ${d.counted < d.tagged ? "sampled " : ""}tagged images` },
-      t.name, el("span", { class: "muted small" }, pct(t.share)))));
-    $("tags-section").hidden = false;
+    $("from-images").hidden = !p.tagged; // nothing tagged yet: nothing to say
+    if (!p.tagged) return;
+    const share = (x) => `${Math.round(x.share * 100)}%`;
+    const of = p.sampled ? `a sample of ${fmt(p.counted)} of its ${fmt(p.tagged)} tagged images` : `its ${fmt(p.tagged)} tagged images`;
+    $("from-note").textContent = p.few
+      ? `Too few of its images are tagged yet: ${fmt(p.tagged)} of ${fmt(p.images)} (needs ${fmt(p.needed)}).`
+      : p.tags.length ? `On at least ${p.rules.tag_pct}% of ${of}:`
+      : "Its images' common tags are on it already.";
+    $("from-chips").replaceChildren(...p.tags.map((x) => el("span", {
+      class: "chip added", title: `On ${share(x)} of ${of}`,
+    }, `${x.name} ${share(x)}`)));
+    $("from-chips").hidden = !p.tags.length;
+    $("from-add").hidden = !p.tags.length;
+    $("from-add").onclick = async () => {
+      const ids = p.tags.map((t) => t.id);
+      const send = async (remove) => {
+        person = await api(`/api/library/${kind}/${id}/image-tags`, { method: "POST", body: { tag_ids: ids, remove } });
+        render();
+        loadFromImages();
+      };
+      try { await send(false); } catch (e) { toast(e.message, true); return; }
+      toast(`Added ${ids.length} tag${ids.length === 1 ? "" : "s"}`, false, { label: "Undo", run: () => send(true).catch((e) => toast(e.message, true)) });
+    };
   }
 
   init().catch((e) => toast(e.message, true));
