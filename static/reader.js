@@ -95,7 +95,7 @@ function arrived({ save = true } = {}) {
 // ---------------------------------------------------------------- the page's rating and O
 // Saved in Stash. With two pages on screen, buttons with their numbers pick which one.
 let settings = {};
-const marks = new Map(); // image id -> {rating100, o_counter (left out when the O counter is off)}
+const marks = new Map(); // image id -> {rating100, favorite, o_counter (left out when the O counter is off)}
 let marksSide = 0;       // index into the view: 0 = the first page in reading order
 let marksTimer;
 const marksPage = () => { const v = views[cur]; return v[Math.min(marksSide, v.length - 1)]; };
@@ -130,6 +130,19 @@ async function renderMarks() {
     } catch (e) { toast(e.message, true); }
     renderMarks();
   } });
+  const fav = $("fav-button");
+  fav.textContent = m.favorite ? "♥" : "♡";
+  fav.classList.toggle("on", !!m.favorite);
+  fav.title = m.favorite ? `Page ${page + 1} is a favorite (click to unmark; its Favorite tag in Stash)` : `Mark page ${page + 1} as a favorite (its Favorite tag in Stash)`;
+  fav.setAttribute("aria-label", fav.title);
+  fav.setAttribute("aria-pressed", String(!!m.favorite));
+  fav.onclick = async () => {
+    $("stage").focus();
+    try {
+      marks.set(id, await api(`/api/library/image/${id}/favorite`, { method: "POST", body: { favorite: !m.favorite } }));
+    } catch (e) { toast(e.message, true); return; }
+    renderMarks();
+  };
   $("o-button").hidden = !("o_counter" in m);
   $("o-count").textContent = fmt(m.o_counter);
   $("o-button").title = `Add an O to page ${page + 1} in Stash (O counter: ${fmt(m.o_counter)})`;
@@ -138,7 +151,7 @@ async function renderMarks() {
 
 async function changeO(id, up) {
   try {
-    marks.set(id, await api(`/api/library/image/${id}/o`, { method: "POST", body: { up } }));
+    marks.set(id, await api(`/api/library/image/${id}/o`, { method: "POST", body: { up, gallery_id: galleryId } }));
   } catch (e) { toast(e.message, true); return null; }
   renderMarks();
   return marks.get(id);

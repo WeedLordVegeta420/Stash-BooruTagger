@@ -47,7 +47,7 @@ def test_rating_and_o_count_are_read_and_saved_in_stash(monkeypatch):
     client = Client()
     monkeypatch.setattr(main, "stash", lambda: client)
     api = TestClient(main.app)
-    assert api.get("/api/library/image/1/marks").json() == {"id": "1", "rating100": None, "o_counter": 2}
+    assert api.get("/api/library/image/1/marks").json() == {"id": "1", "rating100": None, "favorite": False, "o_counter": 2}
     assert api.post("/api/library/image/1/rating", json={"rating100": 80}).json()["rating100"] == 80
     assert api.post("/api/library/image/1/rating", json={"rating100": None}).json()["rating100"] is None
     assert api.post("/api/library/image/1/rating", json={"rating100": 120}).status_code == 400
@@ -61,7 +61,7 @@ def test_with_the_o_counter_off_it_is_neither_shown_nor_changed(monkeypatch, set
     monkeypatch.setattr(main, "stash", lambda: client)
     settings(o_counter=False)
     api = TestClient(main.app)
-    assert api.get("/api/library/image/1/marks").json() == {"id": "1", "rating100": None}
+    assert api.get("/api/library/image/1/marks").json() == {"id": "1", "rating100": None, "favorite": False}
     assert api.post("/api/library/image/1/o", json={}).status_code == 403
     assert client.images["1"]["o_counter"] == 2
     assert "o_counter" not in api.post("/api/library/image/1/rating", json={"rating100": 40}).json()

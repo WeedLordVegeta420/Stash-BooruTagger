@@ -82,6 +82,36 @@ async function loadOCounts() {
   }
 }
 
+// The ♥ on each page: the image's Favorite tag in Stash, toggled in one click.
+let favImages = null; // Set of image ids, once loaded
+function pageHeart(id) {
+  const item = { kind: "image", id, favorite: !!favImages?.has(id) };
+  const b = el("button", { type: "button", class: "lib-fav gal-page-fav",
+    onclick: async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const next = !item.favorite;
+      try {
+        await api(`/api/library/image/${id}/favorite`, { method: "POST", body: { favorite: next } });
+      } catch (err) { toast(err.message, true); return; }
+      item.favorite = next;
+      favImages?.[next ? "add" : "delete"](id);
+      showFavorite(b, next);
+      b.title = next ? "Favorite page (click to unmark)" : "Mark this page as a favorite";
+    } });
+  showFavorite(b, item.favorite);
+  b.title = item.favorite ? "Favorite page (click to unmark)" : "Mark this page as a favorite";
+  return b;
+}
+
+async function loadFavImages() {
+  try {
+    favImages = new Set((await api(`/api/library/gallery/${galleryId}/favorite-images`)).images);
+  } catch { return; }
+  for (const a of $("pages").querySelectorAll(".gal-page")) {
+    a.querySelector(".gal-page-fav")?.replaceWith(pageHeart(a.dataset.id));
+  }
+}
+
 function renderPages(more = false) {
   if (!more) { $("pages").replaceChildren(); shown = 0; }
   const list = g.page_list;
@@ -92,7 +122,7 @@ function renderPages(more = false) {
                      href: readUrl(n), "data-id": pg.id, title: `Page ${n + 1}` + (pg.clip ? " (clip)" : "") },
       el("img", { src: imageUrl(pg.id, "thumbnail"), alt: "", loading: "lazy" }),
       el("span", { class: "gal-page-n" }, pg.clip ? `▶ ${n + 1}` : String(n + 1)),
-      oBadge(pg.id));
+      oBadge(pg.id), pageHeart(pg.id));
   }));
   shown += next.length;
   $("more").hidden = shown >= list.length;
@@ -211,6 +241,7 @@ async function init() {
   renderPages();
   loadFromImages();
   loadOCounts();
+  loadFavImages();
   loadStudioTip();
   $("more").onclick = () => renderPages(true);
   $("organized").onchange = () => edit({ organized: $("organized").checked });

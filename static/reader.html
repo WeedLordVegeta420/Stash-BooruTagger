@@ -50,11 +50,12 @@
     <button id="clip-mute" type="button" title="Sound on / off (M)">🔇</button>
     <input id="clip-volume" class="reader-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume">
   </div>
-  <!-- The page's rating and O count, saved in Stash (with two pages, the buttons pick which page). -->
+  <!-- The page's rating, favorite and O count, saved in Stash (with two pages, the buttons pick which page). -->
   <div id="marks-bar" class="reader-row reader-marks">
     <span id="marks-label" class="muted small"></span>
     <span id="marks-pick" class="seg" role="group" aria-label="Which page" hidden></span>
     <span id="page-rating" class="lib-rating-box"></span>
+    <button id="fav-button" type="button" class="reader-fav"></button>
     <button id="o-button" type="button" class="reader-o" hidden><span aria-hidden="true">💦</span> <span id="o-count"></span></button>
   </div>
   <div id="bottom-bar" class="reader-row">

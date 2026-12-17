@@ -284,7 +284,7 @@ class StashClient:
 
     def image_marks(self, image_id: str) -> dict | None:
         """An image's rating and O count."""
-        return self.gql("query($id: ID!) { findImage(id: $id) { id rating100 o_counter } }", {"id": image_id})["findImage"]
+        return self.gql("query($id: ID!) { findImage(id: $id) { id rating100 o_counter tags { id name } } }", {"id": image_id})["findImage"]
 
     def gallery_o_counts(self, gallery_id: str) -> dict[str, int]:
         """{image id: O count} for a gallery's images with any."""

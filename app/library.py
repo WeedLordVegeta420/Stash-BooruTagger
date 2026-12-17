@@ -129,6 +129,26 @@ def set_favorite(client: StashClient, gallery_id: str, on: bool) -> None:
                {"i": {"ids": [gallery_id], "tag_ids": {"ids": [tag_id], "mode": "ADD" if on else "REMOVE"}}})
 
 
+def set_image_favorite(client: StashClient, image_id: str, on: bool) -> None:
+    """An image's favorite is the same Favorite tag (added or removed; its other tags stay)."""
+    tag_id = favorite_tag_id(client, create=on)
+    if tag_id is None:
+        return
+    client.gql("mutation($i: BulkImageUpdateInput!) { bulkImageUpdate(input: $i) { id } }",
+               {"i": {"ids": [image_id], "tag_ids": {"ids": [tag_id], "mode": "ADD" if on else "REMOVE"}}})
+
+
+def favorite_images(client: StashClient, gallery_id: str) -> list[str]:
+    """The ids of a gallery's images that have the Favorite tag."""
+    tag_id = favorite_tag_id(client)
+    if tag_id is None:
+        return []
+    data = client.gql("""query($g: [ID!], $t: [ID!]) { findImages(filter: {per_page: -1}, image_filter: {
+        galleries: {value: $g, modifier: INCLUDES}, tags: {value: $t, modifier: INCLUDES}}) { images { id } } }""",
+                      {"g": [gallery_id], "t": [tag_id]})
+    return [i["id"] for i in data["findImages"]["images"]]
+
+
 # ---- listing ----------------------------------------------------------------------------------
 def _gallery_filter(q: dict) -> dict:
     f: dict = {}

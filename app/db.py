@@ -108,6 +108,22 @@ CREATE TABLE IF NOT EXISTS studio_copied (   -- Gallery studios: images a copyin
 );
 CREATE INDEX IF NOT EXISTS studio_copied_run ON studio_copied (run_id);
 
+CREATE TABLE IF NOT EXISTS o_events (        -- O counts added (or taken off) over time: Stash only dates scenes' O
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         REAL NOT NULL,
+    image_id   TEXT NOT NULL,
+    gallery_id TEXT,                         -- the gallery it was read in (or the image's first gallery)
+    delta      INTEGER NOT NULL,             -- +1 for a 💦; a change found in Stash can be more, or negative
+    source     TEXT NOT NULL                 -- reader (pressed in the app) | stash (found by the periodic check)
+);
+CREATE INDEX IF NOT EXISTS o_events_at ON o_events(at);
+
+CREATE TABLE IF NOT EXISTS o_seen (          -- each image's O count when last checked (only those with any)
+    image_id   TEXT PRIMARY KEY,
+    count      INTEGER NOT NULL,
+    gallery_id TEXT
+);
+
 CREATE TABLE IF NOT EXISTS app_state (  -- small values the app keeps between runs (keeping images tagged)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

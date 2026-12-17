@@ -10,6 +10,7 @@ from app.stash import StashClient
 class Galleries:
     """Answers the gallery queries the library makes (a stand-in for Stash)."""
     galleries_o_totals = StashClient.galleries_o_totals  # (no image has an O count here)
+    all_galleries_o_totals = StashClient.all_galleries_o_totals
 
     def __init__(self, galleries, pages=None):
         self.galleries = galleries          # in Stash's sort order
@@ -29,6 +30,9 @@ class Galleries:
             return {"galleryUpdate": {"id": v["i"]["id"]}}
         if "findImages" in query and "o_counter" in query:
             return {"findImages": {"images": []}}
+        for kind, key in (("findStudios", "studios"), ("findPerformers", "performers")):
+            if kind in query and 'sort: "o_counter"' in query:  # the most 💦: none here
+                return {kind: {key: []}}
         if "findImages" in query:
             rows = self.pages.get(v["g"][0], [])
             return {"findImages": {"images": [

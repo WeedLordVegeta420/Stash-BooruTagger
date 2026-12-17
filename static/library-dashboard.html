@@ -63,9 +63,33 @@
       <div class="dash-panel"><div class="dash-panel-h">Most read studios</div><div id="top-studios" class="dash-top"></div></div>
       <div class="dash-panel"><div class="dash-panel-h">Most read performers</div><div id="top-performers" class="dash-top"></div></div>
     </div>
+    <div class="dash-panel"><div class="dash-panel-h">Most read tags</div><div id="top-tags" class="dash-top"></div></div>
+    <div class="dash-head"><h3 class="gal-h">Starting and finishing</h3></div>
+    <div id="comp-tiles" class="dash-tiles"></div>
     <div class="dash-head"><h3 class="gal-h">Most reread <span class="muted small">all time</span></h3></div>
     <div id="reread-row" class="dash-row"></div>
     <p id="reread-empty" class="muted small" hidden>Galleries you read more than once will show up here.</p>
+
+    <div id="o-box" hidden>
+      <div class="dash-head"><h3 class="gal-h">💦 <span id="o-note" class="muted small"></span></h3></div>
+      <div id="o-tiles" class="dash-tiles"></div>
+      <div class="dash-panel">
+        <div class="dash-panel-h"><span id="o-chart-title">💦 per day</span></div>
+        <div id="o-chart" class="dash-chart"></div>
+        <p id="o-chart-empty" class="muted small" hidden>No 💦 in this range yet. Those added from now on (in the reader, or in Stash) appear here.</p>
+        <details id="o-chart-table-box" class="dash-table-box"><summary class="small muted">As a table</summary><div id="o-chart-table"></div></details>
+      </div>
+      <div class="dash-two">
+        <div class="dash-panel"><div class="dash-panel-h">Most 💦 studios <span class="muted small">all time</span></div><div id="o-studios" class="dash-top"></div></div>
+        <div class="dash-panel"><div class="dash-panel-h">Most 💦 performers <span class="muted small">all time</span></div><div id="o-performers" class="dash-top"></div></div>
+      </div>
+      <div class="dash-head"><h3 class="gal-h">Most 💦 galleries <span class="muted small">all time</span></h3></div>
+      <div id="o-top-row" class="dash-row"></div>
+      <p id="o-top-empty" class="muted small" hidden>Galleries whose pages have O counts show up here.</p>
+      <div class="dash-head"><h3 class="gal-h">Most 💦 per page <span class="muted small">all time · galleries of 10 pages or more</span></h3></div>
+      <div id="o-dense-row" class="dash-row"></div>
+      <p id="o-dense-empty" class="muted small" hidden>Galleries of 10 pages or more with O counts show up here.</p>
+    </div>
   </section>
 
   <p id="all-hidden" class="muted lib-empty" hidden>Every section of the Dashboard is hidden. Choose what to show in <a href="/settings#library-dashboard">Settings → Library</a>.</p>

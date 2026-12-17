@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -24,6 +24,7 @@ async def lifespan(_: FastAPI):
     keeptagged.note_interrupted()  # (before the runner pauses what a server stop interrupted)
     batch.runner.start()
     keeptagged.checker.start()
+    ostats.watcher.start()
     yield
 
 
@@ -180,7 +181,7 @@ def library_gallery_image_tags_add(gallery_id: str, body: GalleryTagsChange):
 
 # ---- an image's rating and O count (the reader) ------------------------------------------------
 def _marks(m: dict) -> dict:
-    out = {"id": m["id"], "rating100": m.get("rating100")}
+    out = {"id": m["id"], "rating100": m.get("rating100"), "favorite": library.is_favorite(m)}
     if get_settings().o_counter:  # off: the app doesn't show it at all
         out["o_counter"] = m.get("o_counter") or 0
     return out
@@ -217,15 +218,33 @@ def image_rating(image_id: str, body: ImageRating):
 
 class OChange(BaseModel):
     up: bool = True  # False takes one off (Undo)
+    gallery_id: str | None = None  # the gallery being read (for the Dashboard's 💦 statistics)
 
 
 @app.post("/api/library/image/{image_id}/o")
 def image_o(image_id: str, body: OChange):
     if not get_settings().o_counter:
         raise HTTPException(403, "The O counter is turned off in Settings")
-    stash().change_o(image_id, body.up)
+    count = stash().change_o(image_id, body.up)
+    ostats.pressed(image_id, body.gallery_id, 1 if body.up else -1, count)
     library.forget_o_totals()
     return image_marks(image_id)
+
+
+class ImageFavorite(BaseModel):
+    favorite: bool
+
+
+@app.post("/api/library/image/{image_id}/favorite")
+def image_favorite(image_id: str, body: ImageFavorite):
+    """Adds or removes the image's Favorite tag."""
+    library.set_image_favorite(stash(), image_id, body.favorite)
+    return image_marks(image_id)
+
+
+@app.get("/api/library/gallery/{gallery_id}/favorite-images")
+def gallery_favorite_images(gallery_id: str):
+    return {"images": library.favorite_images(stash(), gallery_id)}
 
 
 class ReadingPosition(BaseModel):

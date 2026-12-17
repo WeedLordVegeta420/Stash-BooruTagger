@@ -34,6 +34,17 @@ breaking changes; they'll be called out here.
   there are more). Dry run, Undo, and the studios or performers of one image job's images. Only
   adds; the never-copy list is the galleries' one. Defaults under *Settings → Copying tags up*.
   A studio's or performer's page shows **From its images** with **Add these**.
+- **Library Dashboard**:
+  - **💦**: O counts added in the range (compared with the period before) and per hour read, a
+    💦 per day chart, your library's total, and the galleries, studios and performers with the
+    most, plus the galleries with the most per page. Stash doesn't date O counts for images, so the
+    app logs them from now on: presses in the reader as they happen, and changes made in Stash
+    every 15 minutes. Shown when the O counter is on.
+  - **Most read tags**, with each tag's picture (or a gallery cover).
+  - **Starting and finishing**: galleries started and finished, how many in one sitting, and the
+    typical time from first opening to the last page.
+- **Favorite pages**: a ♡ on each page of a gallery's page, and next to the rating in the reader,
+  adds or removes the image's *Favorite* tag in Stash.
 
 ### Changed
 

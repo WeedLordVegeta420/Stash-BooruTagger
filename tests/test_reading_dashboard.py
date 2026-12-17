@@ -20,7 +20,12 @@ class Owned(Galleries):
 
     def gql(self, query, variables=None):
         v = variables or {}
+        if "findTags(ids" in query:  # tag pictures: t1 has its own, the rest Stash's placeholder
+            return {"findTags": {"tags": [{"id": i, "image_path": f"http://stash/tag/{i}/image?t=5" + ("" if i == "t1" else "&default=true")}
+                                          for i in v["i"]]}}
         for kind, key in (("findStudios", "studios"), ("findPerformers", "performers")):
+            if kind in query and 'sort: "o_counter"' in query:  # the most 💦: none here
+                return {kind: {key: []}}
             if kind in query:
                 return {kind: {key: [{"id": i, "name": f"{key[:-1].title()} {i}", "image_path": f"http://stash/{i}/image?t=1",
                                       "aliases": [], "alias_list": []} for i in v["i"]]}}
