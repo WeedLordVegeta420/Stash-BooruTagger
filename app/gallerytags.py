@@ -20,7 +20,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, fields
 
-from . import db, library
+from . import db, library, pending
 from .config import Settings, get_settings
 from .matching import perf_label
 from .stash import StashClient, StashError
@@ -136,7 +136,9 @@ def preview(client: StashClient, gallery_id: str) -> dict | None:
         return None
     s = get_settings()
     rules = GalleryRules.defaults(s)
-    return {**plan(g, images, rules, s.marker_tag, never_keys(s)), "rules": asdict(rules)}
+    p = plan(g, images, rules, s.marker_tag, never_keys(s))
+    pending.record_tags([(gallery_id, p["added"])])
+    return {**p, "rules": asdict(rules)}
 
 
 def change(client: StashClient, gallery_id: str, tag_ids: list[str], performer_ids: list[str], add: bool) -> None:
@@ -284,6 +286,10 @@ def run(runner, job_id: int) -> None:
                 (job_id, *[r["id"] for r in results]))}
         c.execute("BEGIN")
         try:
+            # What each gallery still lacks: a dry run's additions, nothing once written.
+            pending.record_tags([(r["id"], None if r.get("error") == "No longer in Stash" else
+                                  0 if r.get("added_tags") or r.get("added_performers") else r["plan"]["added"])
+                                 for r in results if r["status"] != "failed"])
             c.executemany(
                 """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, added_tag_ids,
                    added_performer_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -421,6 +427,9 @@ def undo(runner, job_id: int) -> None:
                     raise
             db.conn().execute("UPDATE job_items SET status = 'undone' WHERE job_id = ? AND image_id = ?",
                               (job_id, r["image_id"]))
+            # Taken off again, so waiting again (until the next check says otherwise).
+            pending.record_tags([(r["image_id"], len(json.loads(r["added_tag_ids"] or "[]"))
+                                  + len(json.loads(r["added_performer_ids"] or "[]")))])
             with lock:
                 done += 1
                 runner._set_phase(f"removing tags ({done}/{len(rows)} galleries)")

@@ -219,8 +219,12 @@ def _queue_where(job_id: int | None) -> tuple[str, list]:
     return where + " AND j.mode != 'dry_run' AND j.status != 'undone'", []
 
 
-def review_page(job_id: int | None, page: int, per_page: int) -> tuple[int, list[str]]:
+def review_page(job_id: int | None, page: int, per_page: int, only: list[str] | None = None) -> tuple[int, list[str]]:
+    """A page of the review queue (one job's, or every writing job's); only: just these images."""
     where, args = _queue_where(job_id)
+    if only is not None:
+        where += " AND i.image_id IN (SELECT value FROM json_each(?))"
+        args = [*args, json.dumps(only)]
     base = f"FROM {db.QUEUE_ITEMS} JOIN jobs j ON j.id = i.job_id WHERE {where}"
     count = db.conn().execute(f"SELECT COUNT(DISTINCT i.image_id) {base}", args).fetchone()[0]
     rows = db.conn().execute(

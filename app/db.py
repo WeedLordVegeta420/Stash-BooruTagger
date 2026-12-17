@@ -66,6 +66,21 @@ CREATE TABLE IF NOT EXISTS job_items (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS job_items_status ON job_items(job_id, status);
 
+-- Which galleries an image is in, looked up in Stash for the review queue's images (app/pending.py).
+CREATE TABLE IF NOT EXISTS image_galleries (
+    image_id    TEXT PRIMARY KEY,
+    gallery_ids TEXT NOT NULL,          -- JSON list
+    at          REAL NOT NULL
+) WITHOUT ROWID;
+
+-- How many tags and performers the gallery tag rule would still add to a gallery, as of its last
+-- check by a gallery job or its page (app/gallerytags.py, app/pending.py).
+CREATE TABLE IF NOT EXISTS gallery_pending (
+    gallery_id TEXT PRIMARY KEY,
+    pending    INTEGER NOT NULL,
+    checked    REAL NOT NULL
+) WITHOUT ROWID;
+
 -- Reading galleries in the library (app/library.py). Kept here, not in Stash, so it can be queried.
 CREATE TABLE IF NOT EXISTS reading_progress (
     gallery_id TEXT PRIMARY KEY,         -- Stash's gallery id

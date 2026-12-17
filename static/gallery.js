@@ -51,6 +51,10 @@ function render() {
   $("favorite").checked = !!g.favorite;
   $("tagging").href = `/tagging?${new URLSearchParams({ mode: "all", q: g.path })}`;
   $("stash").href = `${settings.stash_public_url || settings.stash_url}/galleries/${galleryId}`;
+  const waiting = g.waiting_review || 0;
+  $("review-line").hidden = !waiting;
+  $("review-count").textContent = `${fmt(waiting)} of its images waiting`;
+  $("review-link").href = `/tagging?${new URLSearchParams({ mode: "review", gallery: galleryId, gallery_name: g.name })}`;
   $("top").hidden = false;
 }
 

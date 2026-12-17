@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, library, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, library, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -119,12 +119,13 @@ def reader_page(gallery_id: str):
 
 @app.get("/api/library/galleries")
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
-                      status: str = "", favorites: bool = False, sort: str = "added", direction: str = "desc",
-                      seed: int = 1, page: int = 1, per_page: int = 60):
+                      status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
+                      direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60):
     if sort not in (*library.SORTS, "read"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
-                                       "rating": rating, "status": status, "favorites": favorites,
+                                       "rating": rating, "status": status, "pending": pending,
+                                       "favorites": favorites,
                                        "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})
 
@@ -133,7 +134,7 @@ def _gallery_or_404(gallery_id: str) -> dict:
     g = library.gallery(stash(), gallery_id)
     if g is None:
         raise HTTPException(404, "No such gallery")
-    return g
+    return {**g, "waiting_review": pending.review_by_gallery(stash()).get(gallery_id, 0)}
 
 
 @app.get("/api/library/gallery/{gallery_id}")
@@ -420,21 +421,26 @@ def _marker_exclude(mode: str) -> str | None:
 @app.get("/api/images")
 def list_images(page: int = 1, per_page: int = 40, mode: str = "untagged", q: str = "",
                 sort: str = "created_at", direction: str = "DESC", job: int | None = None,
-                with_count: bool = True):
+                with_count: bool = True, gallery: str = ""):
     """A page of images. with_count=false leaves out the total (count: null), which roughly halves
     the time Stash takes; the page then asks /api/images/count for it separately."""
     if mode == "review":  # images batch jobs queued for review (kept in the app, not in Stash)
-        count, ids = batch.review_page(job, page, per_page)
+        count, ids = batch.review_page(job, page, per_page, _gallery_images(gallery))
         return {"count": count, "images": [image_summary(i) for i in stash().get_images(ids, IMAGE_FIELDS_UI)]}
     res = stash().find_images(page, per_page, mode, q, sort, direction, _marker_exclude(mode), with_count,
                               IMAGE_FIELDS_UI)
     return {"count": res["count"], "images": [image_summary(i) for i in res["images"]]}
 
 
+def _gallery_images(gallery: str) -> list[str] | None:
+    """The review queue limited to one gallery's images (from its page in the Library)."""
+    return pending.review_images_in(stash(), gallery) if gallery else None
+
+
 @app.get("/api/images/count")
-def count_images(mode: str = "untagged", q: str = "", job: int | None = None):
+def count_images(mode: str = "untagged", q: str = "", job: int | None = None, gallery: str = ""):
     if mode == "review":
-        return {"count": batch.review_page(job, 1, 0)[0]}
+        return {"count": batch.review_page(job, 1, 0, _gallery_images(gallery))[0]}
     return {"count": stash().count_images(mode, q, _marker_exclude(mode))}
 
 

@@ -18,7 +18,7 @@ function toParams() {
   for (const k of ["studio", "performer", "tag"]) {
     if (state[k] && k !== FIXED) { p.set(k, state[k].id); p.set(`${k}_name`, state[k].name); }
   }
-  for (const id of ["status", "rating"]) if ($(id).value) p.set(id, $(id).value);
+  for (const id of ["status", "pending", "rating"]) if ($(id).value) p.set(id, $(id).value);
   if ($("favorites").checked) p.set("favorites", "true");
   p.set("sort", $("sort").value);
   p.set("direction", $("direction").dataset.value);
@@ -34,7 +34,7 @@ function fromParams(p) {
     state[k] = p.get(k) && k !== FIXED ? { id: p.get(k), name: p.get(`${k}_name`) || p.get(k) } : null;
   }
   $("favorites").checked = p.get("favorites") === "true";
-  for (const id of ["status", "rating", "sort", "per-page"]) {
+  for (const id of ["status", "pending", "rating", "sort", "per-page"]) {
     const v = p.get(id === "per-page" ? "per_page" : id);
     if (v && [...$(id).options].some((o) => o.value === v)) $(id).value = v;
   }
@@ -44,7 +44,7 @@ function fromParams(p) {
 }
 
 // Any search or filter set (on a studio's or performer's page, its own one doesn't count).
-const filtered = () => !!($("q").value.trim() || $("status").value || $("rating").value || $("favorites").checked ||
+const filtered = () => !!($("q").value.trim() || $("status").value || $("pending").value || $("rating").value || $("favorites").checked ||
   ["studio", "performer", "tag"].some((k) => k !== FIXED && state[k]));
 
 function setDirection(d) {
@@ -66,7 +66,7 @@ async function load({ push = false } = {}) {
   if (FIXED) params.set(FIXED, FIXED_ID);
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
-  if ($("status").value || $("sort").value === "read") $("summary").textContent = "Listing galleries…";
+  if ($("status").value || $("pending").value || $("sort").value === "read") $("summary").textContent = "Listing galleries…";
   let data;
   try {
     data = await api("/api/library/galleries?" + params);
@@ -191,7 +191,7 @@ async function init() {
   }
   let typing;
   $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(restart, 350); };
-  for (const id of ["status", "rating", "favorites", "per-page"]) $(id).onchange = restart;
+  for (const id of ["status", "pending", "rating", "favorites", "per-page"]) $(id).onchange = restart;
   $("sort").onchange = () => {
     // Names read A-Z; the rest newest/biggest/best first.
     setDirection($("sort").value === "name" ? "asc" : "desc");
@@ -203,6 +203,7 @@ async function init() {
   $("clear-filters").onclick = () => {
     $("q").value = "";
     $("status").value = "";
+    $("pending").value = "";
     $("rating").value = "";
     $("favorites").checked = false;
     for (const k of Object.keys(pickers)) { state[k] = null; pickers[k].set(null); }

@@ -20,6 +20,10 @@ breaking changes; they'll be called out here.
     **Update galleries…**.
   - **A gallery's page**: **From its images** shows what the rule would add, with each tag's share,
     and **Add these** (with Undo).
+- **Library: tagging work waiting**: a filter on the Galleries tab (and on studio and performer
+  pages) for galleries with **Images to review** (in a writing job's review queue) or **Gallery tags
+  to add** (as of each gallery's last check by a gallery job or its page). A gallery's page shows
+  how many of its images wait for review, and **Review them** opens the review queue with just those.
 
 ## [0.5.0] - 2026-12-16
 

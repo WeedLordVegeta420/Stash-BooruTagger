@@ -235,3 +235,17 @@ def test_settings_check_the_gallery_rule(fake):
     s = api.get("/api/settings").json()
     assert s["gallery_tag_pct"] == 60 and s["gallery_never_copy"] == ["solo", "1girl"]
     assert api.get("/api/batch/defaults").json()["gallery_rules"]["tag_pct"] == 60
+
+
+def test_galleries_with_tags_to_add_are_remembered_from_each_check(fake):
+    from app import pending
+    run(start("dry_run"))
+    assert pending.tags_waiting() == {"1": 4}            # 3 tags and a performer; 2 and 4 have nothing
+    job = run(start("apply"))
+    assert pending.tags_waiting() == {}                  # written
+    batch.set_status(job["id"], "undo")
+    gallerytags.undo(batch.runner, job["id"])
+    assert pending.tags_waiting() == {"1": 4}            # taken off again
+    gallerytags.change(fake, "1", ["g1", "s", "b"], ["p1"], add=True)
+    TestClient(main.app).get("/api/library/gallery/1/image-tags")  # its page checks it again
+    assert pending.tags_waiting() == {}

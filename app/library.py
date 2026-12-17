@@ -11,7 +11,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from . import db
+from . import db, pending
 from .config import get_settings
 from .stash import StashClient
 
@@ -156,7 +156,7 @@ def _find_filter(q: dict, page: int, per_page: int) -> dict:
 
 def _all_ids(client: StashClient, q: dict) -> list[str]:
     """Every matching gallery's id in the chosen order (seconds on a big library: kept a while)."""
-    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "page", "per_page")))
+    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page")))
     with _lock:
         hit = _ids_cache.get(key)
         if hit and time.time() - hit[0] < IDS_SECONDS:
@@ -193,7 +193,10 @@ def galleries(client: StashClient, q: dict) -> dict:
         q = {**q, "favorite_tag": favorite_tag_id(client)}
         if not q["favorite_tag"]:  # no Favorite tag yet: no favorites
             return {"count": 0, "page": 1, "pages": 1, "per_page": per_page, "items": []}
-    if status or q.get("sort") == "read":
+    waiting = q.get("pending") if q.get("pending") in pending.KINDS else ""
+    if status or waiting or q.get("sort") == "read":
+        # Only galleries with images waiting for review, or gallery tags to add (both kept in the app).
+        keep = pending.gallery_ids(client, waiting) if waiting else None
         if q.get("sort") == "read":
             read = _read_ids("finished" if status == "finished" else "reading" if status == "reading" else "read")
             if status == "unread":
@@ -205,9 +208,13 @@ def galleries(client: StashClient, q: dict) -> dict:
             if status == "unread":
                 read = set(_read_ids("read"))
                 ids = [i for i in all_ids if i not in read]
-            else:
+            elif status:
                 wanted = set(_read_ids(status))
                 ids = [i for i in all_ids if i in wanted]
+            else:
+                ids = all_ids
+        if keep is not None:
+            ids = [i for i in ids if i in keep]
         count = len(ids)
         pages = max(1, -(-count // per_page))
         page = min(page, pages)

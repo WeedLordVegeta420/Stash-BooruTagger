@@ -160,9 +160,26 @@ async function recheckQueue() {
   }
 }
 
+// /tagging?mode=review&gallery=12 (a gallery's page in the Library): only that gallery's waiting
+// images, shown as a chip that × removes.
+function showReviewGallery() {
+  const g = state.reviewGallery;
+  $("review-gallery").hidden = !g || !isReview();
+  if (!g) return $("review-gallery").replaceChildren();
+  $("review-gallery").replaceChildren(el("span", { class: "pick-chip", title: "Only this gallery's images" },
+    el("span", { class: "muted small" }, "Gallery: "), g.name,
+    el("button", { type: "button", class: "pick-x", title: "Every gallery", onclick: () => {
+      state.reviewGallery = null;
+      showReviewGallery();
+      state.list.page = 1;
+      loadList();
+    } }, "×")));
+}
+
 function updateListControls() {
   const review = isReview();
   $("review-row").hidden = !review;
+  $("review-gallery").hidden = !review || !state.reviewGallery;
   // The queue is listed in image-id order from the app's database: no search or sort.
   const why = "Not available for the review queue: it is listed in image-id order from the app's database";
   for (const id of ["search", "sort", "direction"]) {
@@ -180,6 +197,7 @@ function filterParams() {
     mode: $("mode").value,
     q: $("search").value.trim(),
     ...(isReview() && $("review-job").value ? { job: $("review-job").value } : {}),
+    ...(isReview() && state.reviewGallery ? { gallery: state.reviewGallery.id } : {}),
   };
 }
 
@@ -1324,6 +1342,8 @@ function wire() {
   if (params.get("mode") === "review") {
     $("mode").value = "review";
     state.wantedReviewJob = params.get("job") || "";
+    if (params.get("gallery")) state.reviewGallery = { id: params.get("gallery"), name: params.get("gallery_name") || `#${params.get("gallery")}` };
+    showReviewGallery();
     state.list.page = 1;
   } else if (["untagged", "unorganized", "unmarked", "all"].includes(params.get("mode"))) {
     // /tagging?mode=untagged (from the dashboard) starts that list from its first page;
