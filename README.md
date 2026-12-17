@@ -21,9 +21,10 @@ It has mostly been tested with anime-style content, but works with photorealisti
 - **Tag details, Tag hierarchy, Duplicates**: fill in descriptions and images from the Danbooru wiki
   and your own library, organize tags under parents from Danbooru's implications and tag groups,
   and merge duplicate tags and performers.
-- **Library**: browse galleries by studio, performer, tag, rating and reading status, and read them
-  in the app (one or two pages, manga order, or webtoon). Your place is kept, and a Dashboard shows
-  what to continue and how much you read.
+- **Library** (the home page): browse galleries by studio, performer, tag, rating and reading
+  status, and read them in the app (one or two pages, manga order, or webtoon). Your place is kept,
+  and a Dashboard shows what to continue and how much you read. Browse images on their own too, each
+  with a page of its own, and find similar images and galleries by their characters and content.
 
 ## Screenshots
 
@@ -133,7 +134,7 @@ To move an existing install in, stop the container and `docker cp` your `config.
 `data/boorutagger.db` into `boorutagger:/data/`.
 
 **Updating:** `docker compose pull`, then `docker compose up -d` (with the `-f` files for the GPU
-image). To stay on one version, use a tag such as `:0.6.0` (or `:0.6.0-gpu`) instead of `:latest`.
+image). To stay on one version, use a tag such as `:0.7.0` (or `:0.7.0-gpu`) instead of `:latest`.
 To build the image yourself, swap the `image:` line for the `build:` line and use `docker compose up -d --build`.
 
 ## Configuration

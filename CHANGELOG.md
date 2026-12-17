@@ -7,6 +7,8 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 ### Added
 
 - **Gallery studios** (new top-bar page, after *Duplicates*): galleries without a studio, grouped by
@@ -356,7 +358,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.3.0...v0.4.0
