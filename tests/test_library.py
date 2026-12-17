@@ -116,6 +116,26 @@ def test_reading_status_filters_and_recently_read(stash):
     assert page["progress"]["finished"] and page["cover_id"] == "c2"
 
 
+def test_read_time_order(stash):
+    client = Galleries([gallery(str(i), f"{i}.zip") for i in range(1, 6)])
+    def read(gid, at, secs, finished=False):  # one sitting of secs seconds
+        library.save_position(client, gid, "s" + gid + str(at), 0, 10, 1, False, now=at)
+        library.save_position(client, gid, "s" + gid + str(at), 9 if finished else 3, 10, 1, finished, now=at + secs)
+    read("1", 100, 60)
+    read("1", 1000, 120)                  # two sittings: 3 minutes in all
+    read("3", 200, 240, finished=True)    # 4 minutes
+    read("5", 300, 180)                   # 3 minutes too, but 1 was read more recently: 1 first
+    ids = lambda **q: [g["id"] for g in library.galleries(client, q)["items"]]  # noqa: E731
+    assert ids(sort="time") == ["3", "1", "5"]
+    assert ids(sort="time", direction="asc") == ["1", "5", "3"]
+    assert ids(sort="time", status="finished") == ["3"]
+    assert ids(sort="time", status="unread") == []
+    library.mark_unread("5")
+    assert ids(sort="time") == ["3", "1"]  # marked unread: not listed, as in Recently read
+    cards = library.galleries(client, {"sort": "time"})["items"]
+    assert cards[0]["progress"]["seconds"] == 240
+
+
 def test_reader_api_and_settings(stash):
     api = TestClient(app)
     assert api.post("/api/settings", json={"reader_direction": "sideways"}).status_code == 400
@@ -133,8 +153,10 @@ def test_mark_read_finishes_without_a_sitting_and_keeps_the_place(stash):
     library.mark_read(client, "1", now=200)
     library.mark_read(client, "2", now=300)  # never opened
     marks = library.progress(["1", "2"])
-    assert marks["1"] == {"page": 4, "pages": 12, "finished": True, "rereading": False, "reads": 1, "last_read": 200}
-    assert marks["2"] == {"page": 0, "pages": 7, "finished": True, "rereading": False, "reads": 1, "last_read": 300}
+    assert marks["1"] == {"page": 4, "pages": 12, "finished": True, "rereading": False, "reads": 1, "last_read": 200,
+                         "seconds": 0}
+    assert marks["2"] == {"page": 0, "pages": 7, "finished": True, "rereading": False, "reads": 1, "last_read": 300,
+                         "seconds": 0}
     library.mark_read(client, "2", now=400)  # already finished: not another read
     assert library.progress(["2"])["2"]["reads"] == 1
     assert db.conn().execute("SELECT COUNT(*) FROM reading_sessions").fetchone()[0] == 1
@@ -245,3 +267,12 @@ def test_the_galleries_route_accepts_the_o_order(monkeypatch):
     monkeypatch.setattr("app.main.stash", lambda: client)
     r = TestClient(app).get("/api/library/galleries?sort=o")
     assert r.status_code == 200 and [g["id"] for g in r.json()["items"]] == ["2", "1"]
+
+
+def test_the_list_routes_accept_the_read_time_order(stash, monkeypatch):
+    client = Galleries([gallery("1", "a.zip"), gallery("2", "b.zip")])
+    monkeypatch.setattr("app.main.stash", lambda: client)
+    library.save_position(client, "2", "s", 0, 10, 1, False, now=100)
+    library.save_position(client, "2", "s", 3, 10, 1, False, now=160)
+    r = TestClient(app).get("/api/library/galleries?sort=time")
+    assert r.status_code == 200 and [g["id"] for g in r.json()["items"]] == ["2"]

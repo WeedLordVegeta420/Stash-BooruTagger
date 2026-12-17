@@ -80,6 +80,19 @@ def display_name(g: dict) -> dict:
 
 
 # ---- reading progress -------------------------------------------------------------------------
+def read_seconds(gallery_ids: list[str] | None = None) -> dict[str, float]:
+    """Time spent reading each gallery (all its sittings), for those read at all."""
+    c = db.conn()
+    if gallery_ids is None:
+        rows = c.execute("SELECT gallery_id, SUM(seconds) FROM reading_sessions GROUP BY gallery_id")
+    else:
+        if not gallery_ids:
+            return {}
+        rows = c.execute(f"""SELECT gallery_id, SUM(seconds) FROM reading_sessions
+                             WHERE gallery_id IN ({",".join("?" * len(gallery_ids))}) GROUP BY gallery_id""", gallery_ids)
+    return {r[0]: r[1] for r in rows if r[1]}
+
+
 def progress(gallery_ids: list[str]) -> dict[str, dict]:
     if not gallery_ids:
         return {}
@@ -87,10 +100,11 @@ def progress(gallery_ids: list[str]) -> dict[str, dict]:
     rows = db.conn().execute(
         f"""SELECT gallery_id, page, pages, finished, reads, in_progress, last_read FROM reading_progress
             WHERE gallery_id IN ({marks})""", gallery_ids).fetchall()
+    seconds = read_seconds(gallery_ids)
     # rereading: finished before and partway through it again (it stays finished meanwhile).
     return {r["gallery_id"]: {"page": r["page"], "pages": r["pages"], "finished": bool(r["finished"]),
                               "rereading": bool(r["finished"] and r["in_progress"]), "reads": r["reads"],
-                              "last_read": r["last_read"]}
+                              "last_read": r["last_read"], "seconds": seconds.get(r["gallery_id"], 0)}
             for r in rows if r["last_read"] is not None or r["finished"]}
 
 
@@ -225,7 +239,7 @@ def _by_ids(client: StashClient, ids: list[str]) -> list[dict]:
 
 def galleries(client: StashClient, q: dict) -> dict:
     """One page of galleries. Plain browsing pages through Stash; a reading-status filter or the
-    "recently read" or O count order lists every match's id first (kept a few minutes) and pages here."""
+    "recently read", read time or O count order lists every match's id first (kept a few minutes) and pages here."""
     per_page = int(q.get("per_page") or 60)
     per_page = per_page if per_page in PER_PAGE else 60
     page = max(1, int(q.get("page") or 1))
@@ -239,7 +253,7 @@ def galleries(client: StashClient, q: dict) -> dict:
     waiting = q.get("pending") if q.get("pending") in pending.KINDS else ""
     if q.get("sort") == "o" and not get_settings().o_counter:
         q = {**q, "sort": "added"}
-    if status or waiting or q.get("sort") in ("read", "o"):
+    if status or waiting or q.get("sort") in ("read", "time", "o"):
         # Only galleries with images waiting for review, or gallery tags to add (both kept in the app).
         keep = pending.gallery_ids(client, waiting) if waiting else None
         if q.get("sort") == "read":
@@ -248,6 +262,16 @@ def galleries(client: StashClient, q: dict) -> dict:
                 read = []
             matching = set(_all_ids(client, {**q, "sort": "added"}))
             ids = [i for i in read if i in matching]
+        elif q.get("sort") == "time":
+            # By time spent reading (only those read, as Recently read lists them: one marked unread
+            # isn't; ties most recently read first).
+            secs = read_seconds()
+            order = {i: n for n, i in enumerate(_read_ids("read"))}
+            sign = 1 if q.get("direction") == "asc" else -1
+            ids = sorted((i for i in secs if i in order), key=lambda i: (sign * secs[i], order[i]))
+            matching = set(_all_ids(client, {**q, "sort": "added"}))
+            wanted = set(_read_ids(status)) if status and status != "unread" else None
+            ids = [i for i in ids if i in matching and (wanted is None or i in wanted)] if status != "unread" else []
         else:
             if q.get("sort") == "o":
                 # By O total (the app adds them up: Stash has none for galleries); ties, and those

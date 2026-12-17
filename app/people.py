@@ -66,18 +66,21 @@ def _owners_of(client: StashClient, gallery_ids: list[str]) -> dict[str, tuple[s
 
 def reading(client: StashClient, kind: str) -> dict[str, dict]:
     """For each studio (or performer) with a gallery you've read: how many read at all, finished and
-    in progress (a first read or a reread under way), when last read, and the gallery to continue."""
+    in progress (a first read or a reread under way), when last read, the time spent reading its
+    galleries, and the gallery to continue."""
     rows = db.conn().execute(
         """SELECT gallery_id, finished, in_progress, last_read FROM reading_progress
            WHERE last_read IS NOT NULL OR finished = 1""").fetchall()
     owners = _owners_of(client, [r["gallery_id"] for r in rows])
+    seconds = library.read_seconds()
     out: dict[str, dict] = {}
     for r in rows:
         studio, performers = owners.get(r["gallery_id"], (None, []))
         for eid in ([studio] if studio else []) if kind == "studio" else performers:
-            s = out.setdefault(eid, {"read": 0, "finished": 0, "reading": 0, "last_read": 0.0, "continue": None,
-                                     "_continue_at": -1.0})
+            s = out.setdefault(eid, {"read": 0, "finished": 0, "reading": 0, "last_read": 0.0, "seconds": 0.0,
+                                     "continue": None, "_continue_at": -1.0})
             s["read"] += 1
+            s["seconds"] += seconds.get(r["gallery_id"], 0)
             s["finished"] += bool(r["finished"])
             under_way = r["last_read"] is not None and (not r["finished"] or r["in_progress"])
             s["reading"] += under_way
@@ -169,7 +172,7 @@ def _by_ids(client: StashClient, kind: str, ids: list[str], fields: str) -> list
 
 
 def entities(client: StashClient, kind: str, q: dict) -> dict:
-    """One page of studios or performers. A reading filter or the "recently read" order lists every
+    """One page of studios or performers. A reading filter or the "recently read" or read time order lists every
     match's id first (a few thousand at most) and pages here; otherwise Stash pages."""
     per_page = int(q.get("per_page") or 60)
     per_page = per_page if per_page in PER_PAGE else 60
@@ -177,9 +180,9 @@ def entities(client: StashClient, kind: str, q: dict) -> dict:
     status = q.get("reading") if q.get("reading") in READING else ""
     gql, key, ftype, fname = _GQL[kind]
     stats = reading(client, kind)
-    if status or q.get("sort") == "read":
+    if status or q.get("sort") in ("read", "time"):
         data = client.gql(f"query($f: FindFilterType, $e: {ftype}) {{ {gql}(filter: $f, {fname}: $e) {{ {key} {{ id }} }} }}",
-                          {"f": _find({**q, "sort": "name" if q.get("sort") == "read" else q.get("sort")}, 1, -1),
+                          {"f": _find({**q, "sort": "name" if q.get("sort") in ("read", "time") else q.get("sort")}, 1, -1),
                            "e": _filter(kind, q)})
         ids = [e["id"] for e in data[gql][key]]
         keep = {"read": lambda s: s, "reading": lambda s: s and s["reading"], "finished": lambda s: s and s["finished"],
@@ -188,6 +191,10 @@ def entities(client: StashClient, kind: str, q: dict) -> dict:
         if q.get("sort") == "read":  # those read most recently first; the rest (unread) aren't listed
             ids = sorted((i for i in ids if i in stats), key=lambda i: stats[i]["last_read"],
                          reverse=q.get("direction") != "asc")
+        elif q.get("sort") == "time":  # by time spent reading their galleries; ties most recently read first
+            sign = 1 if q.get("direction") == "asc" else -1
+            ids = sorted((i for i in ids if i in stats and stats[i]["seconds"]),
+                         key=lambda i: (sign * stats[i]["seconds"], -stats[i]["last_read"]))
         count = len(ids)
         pages = max(1, -(-count // per_page))
         page = min(page, pages)

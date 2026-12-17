@@ -104,13 +104,13 @@ def test_cards_use_their_own_picture_or_the_first_gallerys_cover(stash):
     assert people.entities(client, "studio", {"empty": True})["count"] == 3
 
 
-def test_reading_is_counted_per_studio_and_performer(stash):
+def test_reading_is_counted_per_studio_and_performer(stash, monkeypatch):
     client = library_of()
     library.save_position(client, "g1", "a", 4, 5, 1, True, now=100)    # finished
     library.save_position(client, "g2", "b", 1, 5, 1, False, now=200)   # in progress
     library.save_position(client, "g4", "c", 1, 5, 1, False, now=300)   # in progress, read last
     studios = people.reading(client, "studio")
-    assert studios["s2"] == {"read": 2, "finished": 1, "reading": 1, "last_read": 200, "continue": "g2"}
+    assert studios["s2"] == {"read": 2, "finished": 1, "reading": 1, "last_read": 200, "seconds": 0, "continue": "g2"}
     assert studios["s1"]["continue"] == "g4"
     tifa = people.reading(client, "performer")["p1"]
     assert (tifa["read"], tifa["finished"], tifa["reading"]) == (2, 1, 1)
@@ -124,7 +124,17 @@ def test_reading_is_counted_per_studio_and_performer(stash):
 
     beta = people.entity(client, "studio", "s2")
     assert beta["continue"]["id"] == "g2" and beta["continue"]["position"] == 1
-    assert beta["reading"] == {"read": 2, "finished": 1, "reading": 1, "last_read": 200}
+    assert beta["reading"] == {"read": 2, "finished": 1, "reading": 1, "last_read": 200, "seconds": 0}
+
+    # Read time: the time spent on their galleries; only those read from are listed.
+    library.save_position(client, "g1", "a", 4, 5, 1, True, now=250)    # 150 s more on g1 (Tifa, Beta)
+    library.save_position(client, "g4", "c", 2, 5, 1, False, now=360)   # 60 s more on g4 (Aerith, Alpha)
+    assert names({"sort": "time", "direction": "desc"}) == ["Tifa", "Aerith"]
+    assert names({"sort": "time", "direction": "asc"}) == ["Aerith", "Tifa"]
+    assert people.reading(client, "studio")["s2"]["seconds"] == 150
+    monkeypatch.setattr("app.main.stash", lambda: client)
+    r = TestClient(app).get("/api/library/performers?sort=time&direction=desc")
+    assert r.status_code == 200 and [e["name"] for e in r.json()["items"]] == ["Tifa", "Aerith"]
 
 
 def test_a_studios_characters_are_its_most_frequent_performers(stash):

@@ -66,7 +66,7 @@ async function load({ push = false } = {}) {
   if (FIXED) params.set(FIXED, FIXED_ID);
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
-  if ($("status").value || $("pending").value || ["read", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
+  if ($("status").value || $("pending").value || ["read", "time", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
   let data;
   try {
     data = await api("/api/library/galleries?" + params);
@@ -91,7 +91,11 @@ function restart() {
 
 // ---------------------------------------------------------------- rendering
 function card(g) {
-  const c = galleryCard(g, { ratingSystem: state.settings?.rating_system });
+  // Ordered by read time: that time leads the line under the name.
+  const meta = $("sort").value === "time" && g.progress?.seconds
+    ? [`⏱ ${readTime(g.progress.seconds)}`, g.circle || g.studio?.name, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].filter(Boolean).join(" · ")
+    : undefined;
+  const c = galleryCard(g, { ratingSystem: state.settings?.rating_system, meta });
   c.dataset.id = g.id;
   c.classList.toggle("selected", selection.ids.has(g.id));
   return c;

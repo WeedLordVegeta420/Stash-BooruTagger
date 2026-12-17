@@ -187,6 +187,15 @@ function pagerPair(boxes, go) {
 }
 
 // "Read 5 of 120 · 2 In Progress" for a studio's or performer's galleries.
+// Time spent reading, short: "< 1m", "21m", "3h 5m".
+function readTime(sec) {
+  const m = Math.round(sec / 60);
+  if (sec > 0 && m === 0) return "< 1m";
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+}
+
 function peopleReadingText(r, galleries) {
   if (!r) return "";
   return [`Read ${fmt(r.read)} of ${fmt(galleries)}`, r.reading ? `${fmt(r.reading)} In Progress` : "",

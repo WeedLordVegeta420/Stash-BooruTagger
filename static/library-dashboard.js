@@ -20,13 +20,7 @@ function ago(ts) {
   if (mo < 18) return `${mo} months ago`;
   return `${Math.round(d / 365)} years ago`;
 }
-function duration(sec) {
-  const m = Math.round(sec / 60);
-  if (sec > 0 && m === 0) return "< 1m";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
-}
+const duration = readTime; // (library-common.js)
 const times = (n) => `${fmt(n)} ${n === 1 ? "time" : "times"}`;
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 const dateLabel = (iso, opts) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, opts);

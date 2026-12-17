@@ -80,10 +80,12 @@ function restart() { state.page = 1; load(); }
 function render() {
   const d = state.data;
   $("grid").classList.remove("loading");
-  $("grid").replaceChildren(...d.items.map((p) => personCard(p, { onFavorite: toggleFavorite })));
+  const byTime = $("sort").value === "time";
+  $("grid").replaceChildren(...d.items.map((p) => personCard(p, { onFavorite: toggleFavorite,
+    extra: byTime && p.reading?.seconds ? `⏱ ${readTime(p.reading.seconds)} · ${fmt(p.galleries)} ${p.galleries === 1 ? "gallery" : "galleries"}` : undefined })));
   $("summary").textContent = `${fmt(d.count)} ${d.count === 1 ? KIND : PLURAL}`;
   $("empty-list").hidden = d.items.length > 0;
-  $("empty-list").textContent = $("sort").value === "read" && !$("reading").value
+  $("empty-list").textContent = ["read", "time"].includes($("sort").value) && !$("reading").value
     ? `You haven't read a gallery of any ${KIND} matching these filters yet.`
     : `No ${KIND} matches these filters.`;
   pagers.render(d);

@@ -124,7 +124,7 @@ def reader_page(gallery_id: str):
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
                       direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60):
-    if sort not in (*library.SORTS, "read", "o"):
+    if sort not in (*library.SORTS, "read", "time", "o"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
                                        "rating": rating, "status": status, "pending": pending,
@@ -334,7 +334,7 @@ def library_people(kinds: str, q: str = "", favorites: bool = False, rating: str
                    empty: bool = False, sort: str = "name", direction: str = "asc", seed: int = 1,
                    page: int = 1, per_page: int = 60):
     kind = _kind(kinds)
-    if sort not in (*people.SORTS, "read"):
+    if sort not in (*people.SORTS, "read", "time"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return people.entities(stash(), kind, {"q": q.strip(), "favorites": favorites, "rating": rating, "reading": reading,
                                            "empty": empty, "sort": sort, "direction": direction, "seed": seed,
