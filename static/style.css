@@ -635,7 +635,9 @@ body.reader-page { background: #000; overflow: hidden; }
 .reader-stage .spread { margin: auto; display: flex; }
 .reader-stage .page { display: block; }
 .reader-stage.fit-height .page { max-height: 100vh; max-width: calc(100vw / var(--count, 1)); object-fit: contain; }
-.reader-stage.fit-width .spread { width: 100%; margin: 0 auto; }
+/* (Not stretched to the screen's height, as flex items are by default: a page keeps its shape, taller
+   than the screen scrolls, shorter is centred.) */
+.reader-stage.fit-width .spread { width: 100%; margin: auto; align-items: flex-start; }
 .reader-stage.fit-width .page { width: calc(100% / var(--count, 1)); height: auto; }
 .reader-stage.fit-original .page { max-width: none; max-height: none; }
 /* A playing clip can't be scrolled around like a page: at actual size it still stays on screen. */
