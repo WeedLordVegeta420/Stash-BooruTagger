@@ -163,7 +163,11 @@ function updateBulk() {
     $("sel-count").classList.remove("working");
   }
   $("clear-sel").hidden = !n || !!state.working;
-  $("bulk-create").disabled = $("bulk-hide").disabled = !n || !!state.working;
+  $("bulk-create").disabled = $("bulk-hide").disabled = !n || !!state.working || !!state.all?.running;
+  // "Create all missing": everything still missing under the scope, kind and name filter.
+  const all = state.meta?.missing_matching || 0;
+  $("create-all").disabled = !all || !!state.working || !!state.all?.running;
+  $("create-all").textContent = all ? `Create all ${fmt(all)} missing` : "Create all missing";
   // While working, nothing else can be changed; afterwards load() re-renders the pager as it should be.
   if (state.working) {
     for (const id of LOCKED_WHILE_WORKING) $(id).disabled = true;
@@ -341,6 +345,49 @@ async function create(items) {
   }, label(0));
 }
 
+// ---------------------------------------------------------------- create all (a job on the server)
+// It goes on if the page is closed; the page shows its progress while it runs.
+async function createAll() {
+  const n = state.meta.missing_matching;
+  const kind = $("kind").value, q = $("filter").value.trim();
+  const what = [kind ? `${kind === "series" ? "series" : kind + "s"} only` : null, q ? `matching “${q}”` : null].filter(Boolean).join(", ");
+  if (!confirm(`Create all ${fmt(n)} missing ${what ? `(${what}) ` : ""}in Stash?\n\n` +
+    "Tags get their Danbooru description, as with Create. It runs in the background (one at a time, so a long " +
+    "list takes a while) and goes on if you leave this page; Stop ends it after the one being created.")) return;
+  try {
+    state.all = await api("/api/missing/create-all", { method: "POST",
+      body: { job: scopeJob() ? parseInt(scopeJob(), 10) : null, kind, q } });
+  } catch (e) { toast(e.message, true); return; }
+  state.selected.clear();
+  watchAll();
+}
+
+let allTimer;
+async function watchAll() {
+  clearTimeout(allTimer);
+  let s;
+  try { s = await api("/api/missing/create-all"); } catch { allTimer = setTimeout(watchAll, 3000); return; }
+  const was = state.all?.running;
+  state.all = s;
+  $("all-progress").hidden = !s.running;
+  $("all-stop").hidden = !s.running;
+  if (s.running) {
+    $("all-progress").replaceChildren(el("span", { class: "spinner" }), ` Creating ${fmt(s.done)} of ${fmt(s.total)}` +
+      (s.stopping ? " · stopping…" : s.last ? ` · ${s.last}` : ""));
+    updateBulk();
+    if (s.done && s.done % 10 === 0) load({ inPlace: true }); // (the list catches up now and then)
+    allTimer = setTimeout(watchAll, 1000);
+    return;
+  }
+  updateBulk();
+  if (!was) return; // (nothing was running when the page opened)
+  const before = state.meta?.missing ?? 0;
+  toast(`Created ${fmt(s.created)}` + (s.done < s.total ? ` (stopped at ${fmt(s.done)} of ${fmt(s.total)})` : "") +
+    (s.failed ? `; ${fmt(s.failed)} failed: ${s.error}` : ""), s.failed > 0);
+  await load({ inPlace: true });
+  if (before > 0 && state.meta?.missing === 0 && state.meta.waiting > 0) await offerRecheck();
+}
+
 async function hide(items) {
   await run(items, async () => {
     const res = await api("/api/missing/hide", { method: "POST", body: { items: items.map(payload) } });
@@ -420,11 +467,16 @@ async function init() {
   };
   $("clear-sel").onclick = () => { state.selected.clear(); render(); };
   $("bulk-create").onclick = () => create(selectedItems());
+  $("create-all").onclick = createAll;
+  $("all-stop").onclick = async () => { state.all = await api("/api/missing/create-all/stop", { method: "POST" }).catch(() => state.all); watchAll(); };
   $("bulk-hide").onclick = () => {
     const items = selectedItems();
     if (confirm(`Add ${items.length} to Never suggest? They will stop being suggested anywhere.`)) hide(items);
   };
   await load();
+  // A "create all" started earlier (or elsewhere) and still going: show it.
+  state.all = await api("/api/missing/create-all").catch(() => null);
+  if (state.all?.running) watchAll(); // (its summary shows when it ends)
 }
 
 init().catch((e) => toast(e.message, true));

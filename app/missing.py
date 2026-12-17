@@ -23,6 +23,10 @@ PER_PAGE = (25, 50, 100)
 
 _cache: dict = {}  # job id (None = all jobs) -> (built at, queue version, data)
 _cache_lock = threading.Lock()
+# "Create all missing", in the background: one at a time, with progress and Stop.
+_job: dict = {"running": False, "done": 0, "total": 0, "created": 0, "failed": 0, "error": None, "last": None,
+              "stopping": False, "finished": None, "scope": None}
+_job_lock = threading.Lock()
 
 
 def booru_for(entry: dict) -> str:
@@ -60,12 +64,8 @@ def page(job_id: int | None, client: StashClient, show: str = "missing", kind: s
     items = [dict(it) for it in data["items"]]  # the cached list itself stays state-free
     with_state(items, client)  # cheap: in-memory Stash indexes, and states change with every action
     open_ = sum(it["state"] == "missing" for it in items)
-    q = q.strip().lower()
-    q_booru = q.replace(" ", "_")
-    matching = [it for it in items
-                if (show == "all" or (show == "missing") == (it["state"] == "missing"))
-                and (not kind or it["kind"] == kind)
-                and (not q or q in it["name"].lower() or q_booru in it["booru"])]
+    filtered = _filtered(items, kind, q)
+    matching = [it for it in filtered if show == "all" or (show == "missing") == (it["state"] == "missing")]
     per_page = per_page if per_page in PER_PAGE else 50
     pages = max(1, -(-len(matching) // per_page))
     page_no = min(max(1, page_no), pages)
@@ -73,9 +73,17 @@ def page(job_id: int | None, client: StashClient, show: str = "missing", kind: s
     return {
         "waiting": data["waiting"], "total": len(items), "missing": open_, "handled": len(items) - open_,
         "matching": len(matching), "page": page_no, "pages": pages, "per_page": per_page,
+        "missing_matching": sum(it["state"] == "missing" for it in filtered),  # (what "Create all" would create)
         "peak": max((it["images"] for it in matching), default=1),
         "items": matching[start:start + per_page],
     }
+
+
+def _filtered(items: list[dict], kind: str = "", q: str = "") -> list[dict]:
+    q = q.strip().lower()
+    q_booru = q.replace(" ", "_")
+    return [it for it in items if (not kind or it["kind"] == kind)
+            and (not q or q in it["name"].lower() or q_booru in it["booru"])]
 
 
 def collect(job_id: int | None = None) -> dict:
@@ -203,3 +211,58 @@ def unhide(items: list[dict]) -> int:
     if len(keep) != len(s.blacklist):
         save_settings({"blacklist": keep})
     return len(s.blacklist) - len(keep)
+
+
+# ---------------------------------------------------------------- create all missing
+def create_all_status() -> dict:
+    with _job_lock:
+        return dict(_job)
+
+
+def start_create_all(client: StashClient, job_id: int | None = None, kind: str = "", q: str = "") -> dict:
+    """Create every entry still missing (in this scope, kind and name filter), in the background.
+    What's hidden or aliased by then is left alone: each one is looked up again just before."""
+    with _job_lock:
+        if _job["running"]:
+            raise ValueError("Already creating")
+    items = [dict(it) for it in collect_cached(job_id)["items"]]
+    todo = [it for it in with_state(_filtered(items, kind, q), client) if it["state"] == "missing"]
+    if not todo:
+        raise ValueError("Nothing is missing here")
+    with _job_lock:
+        _job.update(running=True, done=0, total=len(todo), created=0, failed=0, error=None, last=None, stopping=False,
+                    finished=None, scope={"job": job_id, "kind": kind, "q": q})
+    threading.Thread(target=_create_all, args=(client, todo), name="missing-create-all", daemon=True).start()
+    return create_all_status()
+
+
+def _create_all(client: StashClient, todo: list[dict]) -> None:
+    hidden = lambda: {b.strip().lower().replace(" ", "_") for b in get_settings().blacklist}  # noqa: E731
+    try:
+        for it in todo:
+            if _job["stopping"]:
+                break
+            if it["booru"].lower() not in hidden():  # (hidden meanwhile: left alone)
+                r = create(client, [it])[0]
+                with _job_lock:
+                    if r["ok"] and r["result"] != "already exists":
+                        _job["created"] += 1
+                    elif not r["ok"]:
+                        _job["failed"] += 1
+                        _job["error"] = f'{it["name"]}: {r["result"]}'
+                    _job["last"] = it["name"]
+            with _job_lock:
+                _job["done"] += 1
+    except Exception as e:  # noqa: BLE001 - shown on the page
+        with _job_lock:
+            _job["error"] = str(e)
+    finally:
+        with _job_lock:
+            _job.update(running=False, stopping=False, finished=time.time())
+
+
+def stop_create_all() -> dict:
+    with _job_lock:
+        if _job["running"]:
+            _job["stopping"] = True
+    return create_all_status()

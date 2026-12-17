@@ -1101,6 +1101,32 @@ def missing_list(job: int | None = None, show: str = "missing", kind: str = "", 
     return missing.page(job, stash(), show, kind, q, page, per_page)
 
 
+class CreateAll(BaseModel):
+    job: int | None = None
+    kind: str = ""
+    q: str = ""
+
+
+@app.get("/api/missing/create-all")
+def missing_create_all_status():
+    return missing.create_all_status()
+
+
+@app.post("/api/missing/create-all")
+def missing_create_all(body: CreateAll):
+    if body.kind and body.kind not in missing.KINDS:
+        raise HTTPException(400, f"Unknown kind {body.kind}")
+    try:
+        return missing.start_create_all(stash(), body.job, body.kind, body.q)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/api/missing/create-all/stop")
+def missing_create_all_stop():
+    return missing.stop_create_all()
+
+
 @app.post("/api/missing/{action}")
 def missing_action(action: str, body: MissingAction):
     items = [i.model_dump() for i in body.items if i.kind in missing.KINDS]

@@ -23,7 +23,9 @@
       Tags, series and performers the model was confident about that aren't in Stash, so images
       using them were queued for review instead of tagged. Ranked by how many waiting images each
       holds up. <b>Create</b> adds it to Stash (tags get their Danbooru description), <b>Alias</b>
-      makes it match an existing tag or performer from now on, <b>Hide</b> adds it to Never suggest.
+      makes it match an existing tag or performer from now on, <b>Hide</b> adds it to Never suggest. Once
+      the ones that shouldn't be created are hidden or aliased, <b>Create all missing</b> creates the rest
+      (as filtered).
       Changes apply to later jobs and to suggestions in the tagger.
     </p>
     <div class="row toolbar">
@@ -56,8 +58,12 @@
         <div class="row">
           <button id="bulk-create" type="button" class="primary" disabled>Create selected</button>
           <button id="bulk-hide" type="button" disabled>Hide selected</button>
+          <button id="create-all" type="button" disabled
+            title="Create every entry still missing here (this scope, kind and name filter), in the background: hide or alias the ones that shouldn't be created first">Create all missing</button>
         </div>
         <div class="row sel-info">
+          <span id="all-progress" class="muted small" hidden></span>
+          <button id="all-stop" type="button" hidden title="Stop after the one being created">Stop</button>
           <span id="sel-count" class="muted small" hidden></span>
           <button id="clear-sel" type="button" class="link" hidden>clear selection</button>
         </div>

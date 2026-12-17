@@ -72,6 +72,10 @@ breaking changes; they'll be called out here.
   image" mode) and at the end of a gallery in the reader (**Read next**). An image's own gallery is
   left out of its similar images. The index is built in the background (a few minutes the first
   time) and rebuilt daily when something changed.
+- **Missing tags: Create all missing**: creates everything still missing in the list as it's
+  filtered (job, kind and name), so the ones that shouldn't be created can be hidden or aliased first
+  and the rest created in one go. It runs in the background, one at a time (tags with their Danbooru
+  description, as with **Create**), with progress and **Stop**, and goes on if you leave the page.
 
 ### Changed
 

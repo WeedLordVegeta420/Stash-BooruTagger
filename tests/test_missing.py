@@ -148,3 +148,67 @@ def test_an_older_database_fills_the_index_from_its_plans(queued, monkeypatch):
     monkeypatch.setattr(db._local, "conn", None)
     monkeypatch.setattr(db, "_initialised", False)
     assert missing.collect() == before
+
+
+# ---- create all missing (a background job) ----------------------------------------------------
+def wait_for_create_all():
+    import time
+    for _ in range(200):
+        if not missing.create_all_status()["running"]:
+            return missing.create_all_status()
+        time.sleep(0.02)
+    raise AssertionError("still running")
+
+
+@pytest.fixture
+def fresh_job(monkeypatch):
+    monkeypatch.setattr(missing, "_job", {"running": False, "done": 0, "total": 0, "created": 0, "failed": 0, "error": None,
+                                          "last": None, "stopping": False, "finished": None, "scope": None})
+
+
+def test_create_all_creates_whats_still_missing_and_leaves_the_handled(queued, stash, fresh_job):
+    run()
+    missing.hide([entries()[("series", "re:zero")]])  # handled first: hidden...
+    assert missing.page(None, stash)["missing_matching"] == 2
+    s = missing.start_create_all(stash)
+    assert s["running"] and s["total"] == 2
+    s = wait_for_create_all()
+    assert (s["done"], s["created"], s["failed"]) == (2, 2, 0)
+    assert stash.tag_id("cat ears") and any(p["name"] == "Emilia" for p in stash.performers.values())
+    assert stash.tag_id("re:zero") is None  # (hidden: not created)
+    assert missing.page(None, stash)["missing"] == 0
+    with pytest.raises(ValueError, match="Nothing is missing"):
+        missing.start_create_all(stash)
+
+
+def test_create_all_follows_the_filters_and_can_stop(queued, stash, fresh_job, monkeypatch):
+    run()
+    s = missing.start_create_all(stash, kind="tag")
+    assert s["total"] == 1
+    wait_for_create_all()
+    assert stash.tag_id("cat ears") and not any(p["name"] == "Emilia" for p in stash.performers.values())
+    # Stop: the one being created finishes, the rest are left.
+    import threading
+    gate = threading.Event()
+    real = missing.create
+    monkeypatch.setattr(missing, "create", lambda client, items: (gate.wait(5), real(client, items))[1])
+    s = missing.start_create_all(stash)
+    assert s["total"] == 2
+    missing.stop_create_all()
+    gate.set()
+    s = wait_for_create_all()
+    assert s["done"] == 1 and s["scope"] == {"job": None, "kind": "", "q": ""}
+
+
+def test_create_all_routes(queued, stash, fresh_job, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    run()
+    monkeypatch.setattr("app.main.stash", lambda: stash)
+    api = TestClient(app)
+    assert api.post("/api/missing/create-all", json={"kind": "nonsense"}).status_code == 400
+    assert api.post("/api/missing/create-all", json={"q": "cat"}).json()["total"] == 1
+    wait_for_create_all()
+    assert api.get("/api/missing/create-all").json()["created"] == 1
+    assert api.post("/api/missing/create-all", json={"q": "cat"}).status_code == 409  # nothing left there
+    assert api.post("/api/missing/create-all/stop").json()["running"] is False
