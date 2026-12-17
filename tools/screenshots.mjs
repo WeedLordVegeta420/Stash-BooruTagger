@@ -2,12 +2,15 @@
 // DevTools protocol (Node 22+, no packages needed).
 //
 //   node tools/screenshots.mjs --url http://127.0.0.1:7860 --job 10 [--out docs/screenshots] [--chrome <path>]
+//                              [--only library.png,tagging.png]
 //
 // Point it at a copy of the app whose settings have "Blur all images" on. The script also blurs
 // tag, performer and series names, image titles and file paths, so screenshots of a real library
 // can be shared. --job picks the batch job shown on the Batch and Missing tags pages, and whose
 // review queue the Tagging page opens. Tag details shows a performer without an image; Tag
-// hierarchy shows its first suggestion (its Danbooru answers should be fetched already).
+// hierarchy shows its first suggestion (its Danbooru answers should be fetched already). The
+// Library shows the Galleries tab, newest first. --only takes just the named shots (--job is then
+// needed only for tagging, batch-job and missing-tags).
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +21,8 @@ const args = Object.fromEntries(
 const BASE = (args.url || "http://127.0.0.1:7860").replace(/\/$/, "");
 const JOB = args.job;
 const OUT = resolve(args.out || "docs/screenshots");
+const ONLY = args.only ? args.only.split(",").map((s) => s.trim()) : null;
+const want = (name) => !ONLY || ONLY.includes(name);
 const WIDTH = 1440, HEIGHT = 900;
 const CHROME = args.chrome || [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -25,7 +30,7 @@ const CHROME = args.chrome || [
   "/usr/bin/google-chrome", "/usr/bin/chromium",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ].find(existsSync);
-if (!JOB) throw new Error("Pass --job <id>: the batch job to show.");
+if (!JOB && ["tagging.png", "batch-job.png", "missing-tags.png"].some(want)) throw new Error("Pass --job <id>: the batch job to show.");
 if (!CHROME) throw new Error("Chrome not found: pass --chrome <path>.");
 
 // Names and paths from the library, blurred for screenshots only (the app's own labels stay sharp).
@@ -43,6 +48,9 @@ const PRIVATE = [
   // Tag details and Tag hierarchy: the list, the entry's name and links, descriptions, tag names.
   ".details-list .dl-name", ".de-head h2", ".de-head a", ".de-existing", "#de-text", ".de-block p a",
   ".hi-name", ".hi-child > .muted", ".de-block p b", ".hi-above .chip", ".de-block input[type=text]",
+  // Library: the galleries' names and their studio / pages / rating line, and a chosen studio,
+  // performer or tag in the filters.
+  ".lib-card-name", ".lib-card-meta", ".pick-chip",
   // Search boxes holding a path or name (marked by the BLUR script below; empty ones stay sharp).
   "input.shot-has-text",
 ].join(", ");
@@ -86,7 +94,7 @@ const BLUR = `{
     document.head.appendChild(s);
   }
   document.documentElement.classList.add("blur-images");
-  for (const box of document.querySelectorAll("#search, #filter, input[name=q]")) box.classList.toggle("shot-has-text", !!box.value);
+  for (const box of document.querySelectorAll("#search, #filter, #q, input[name=q]")) box.classList.toggle("shot-has-text", !!box.value);
 }`;
 
 async function shot(name) {
@@ -128,46 +136,64 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `document.addEventListener("DOMContentLoaded", () => ${BLUR});` });
   mkdirSync(OUT, { recursive: true });
 
-  // Tagging page: the first image waiting in the job's review queue, with its suggestions.
-  await open(`/tagging?mode=review&job=${JOB}`);
-  await waitFor(`!!document.querySelector("#grid .thumb")`, "the review queue");
-  await evaluate(`document.querySelector("#grid .thumb").click()`);
-  await waitFor(`document.querySelectorAll("#suggestions .row").length > 0`, "suggestions", 120000);
-  // Bring the model's suggestions (with their scores) into view, under the image's own tags.
-  await evaluate(`document.getElementById("suggest-title").scrollIntoView({ block: "center" })`);
-  await shot("tagging.png");
+  if (want("tagging.png")) {
+    // Tagging page: the first image waiting in the job's review queue, with its suggestions.
+    await open(`/tagging?mode=review&job=${JOB}`);
+    await waitFor(`!!document.querySelector("#grid .thumb")`, "the review queue");
+    await evaluate(`document.querySelector("#grid .thumb").click()`);
+    await waitFor(`document.querySelectorAll("#suggestions .row").length > 0`, "suggestions", 120000);
+    // Bring the model's suggestions (with their scores) into view, under the image's own tags.
+    await evaluate(`document.getElementById("suggest-title").scrollIntoView({ block: "center" })`);
+    await shot("tagging.png");
+  }
 
-  // Batch page, on the job.
-  await open(`/batch?job=${JOB}`);
-  await waitFor(`!!document.querySelector(".barlist li, .barlist .bl-name")`, "the job's lists");
-  await shot("batch-job.png");
+  if (want("batch-job.png")) {
+    // Batch page, on the job.
+    await open(`/batch?job=${JOB}`);
+    await waitFor(`!!document.querySelector(".barlist li, .barlist .bl-name")`, "the job's lists");
+    await shot("batch-job.png");
+  }
 
-  // Missing tags, for the job.
-  await open(`/missing?job=${JOB}`);
-  await waitFor(`!!document.querySelector(".mname")`, "the missing tags");
-  await shot("missing-tags.png");
+  if (want("missing-tags.png")) {
+    // Missing tags, for the job.
+    await open(`/missing?job=${JOB}`);
+    await waitFor(`!!document.querySelector(".mname")`, "the missing tags");
+    await shot("missing-tags.png");
+  }
 
-  // Tag details: a performer without an image, with random pictures to choose from.
-  await evaluate(`localStorage.setItem("details-image-mode", "random")`);
-  // The first performer without an image that has pictures to pick (some have only clips).
-  const needsImage = await evaluate(`(async () => {
-    const list = await (await fetch("/api/details?kind=performer&missing=image")).json();
-    for (const it of list.items.slice(0, 20)) {
-      const pics = await (await fetch(\`/api/details/performer/\${it.id}/images?mode=random&seed=1\`)).json();
-      if (pics.items.length) return it.id;
-    }
-  })()`);
-  if (!needsImage) throw new Error("No performer without an image has pictures to choose from.");
-  await open(`/details?kind=performer&id=${needsImage}`);
-  await waitFor(`document.querySelectorAll(".de-choice").length > 0`, "picture choices", 120000);
-  await evaluate(`document.querySelector(".de-choice").click()`); // shows the crop preview
-  await waitFor(`!!document.querySelector(".de-preview img")?.complete`, "the crop preview");
-  await shot("tag-details.png");
+  if (want("tag-details.png")) {
+    // Tag details: a performer without an image, with random pictures to choose from.
+    await evaluate(`localStorage.setItem("details-image-mode", "random")`);
+    // The first performer without an image that has pictures to pick (some have only clips).
+    const needsImage = await evaluate(`(async () => {
+      const list = await (await fetch("/api/details?kind=performer&missing=image")).json();
+      for (const it of list.items.slice(0, 20)) {
+        const pics = await (await fetch(\`/api/details/performer/\${it.id}/images?mode=random&seed=1\`)).json();
+        if (pics.items.length) return it.id;
+      }
+    })()`);
+    if (!needsImage) throw new Error("No performer without an image has pictures to choose from.");
+    await open(`/details?kind=performer&id=${needsImage}`);
+    await waitFor(`document.querySelectorAll(".de-choice").length > 0`, "picture choices", 120000);
+    await evaluate(`document.querySelector(".de-choice").click()`); // shows the crop preview
+    await waitFor(`!!document.querySelector(".de-preview img")?.complete`, "the crop preview");
+    await shot("tag-details.png");
+  }
 
-  // Tag hierarchy: the first parent to review.
-  await open(`/hierarchy`);
-  await waitFor(`!!document.querySelector(".hi-child")`, "the parent suggestions", 300000);
-  await shot("tag-hierarchy.png");
+  if (want("tag-hierarchy.png")) {
+    // Tag hierarchy: the first parent to review.
+    await open(`/hierarchy`);
+    await waitFor(`!!document.querySelector(".hi-child")`, "the parent suggestions", 300000);
+    await shot("tag-hierarchy.png");
+  }
+
+  if (want("library.png")) {
+    // Library: the Galleries tab, newest first, with no filters.
+    await open(`/library?sort=added&direction=desc&per_page=60`);
+    await waitFor(`document.querySelectorAll("#grid .lib-card img").length > 10`, "the galleries");
+    await waitFor(`[...document.querySelectorAll("#grid .lib-card img")].slice(0, 14).every((i) => i.complete)`, "the covers");
+    await shot("library.png");
+  }
 } finally {
   ws?.close();
   chrome.kill();

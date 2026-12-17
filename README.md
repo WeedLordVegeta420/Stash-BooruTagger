@@ -4,6 +4,8 @@
 
 A locally hosted web app that uses an AI tagger to suggest Danbooru-style tags for [Stash](https://stashapp.cc) images.
 Supports manual workflows and automated batch jobs with options for reviewing tags before they are applied.
+It also has a [Library](#library) for browsing and reading your Stash galleries, with a reader that
+remembers your place in each one and keeps your reading statistics.
 
 This app has primarily been tested with anime-style content, but it should also work well with photo realistic 
 content as well.
@@ -37,6 +39,12 @@ cropped.
 (e.g. Cat Ears under Animal Ears), reviewed one parent at a time.
 
 ![The tag hierarchy page](docs/screenshots/tag-hierarchy.png)
+
+**Library:** Browse your Stash galleries by studio, performer, tag, rating and reading status, and
+read them in the app: one or two pages at a time, left to right or manga order, or as a webtoon.
+Your place in each gallery is kept, and the Dashboard shows what to continue and how much you read.
+
+![The Library's Galleries tab](docs/screenshots/library.png)
 
 ## Requirements
 
@@ -335,9 +343,10 @@ The **Library** browses and reads your Stash galleries in the app, with tabs for
   - The defaults are under *Settings → Reader*. Changing them in the reader keeps them for that
     gallery only; **Use my defaults** forgets that gallery's own choices.
 
-Reading is kept in the app's database, not in Stash: where you are in each gallery and, for each
-sitting, the pages read and the time spent reading (pauses over five minutes left out), ready for
-reading statistics later.
+Reading is kept in the app's database, not in Stash: where you are in each gallery, when each was
+finished, and for each sitting the pages read and the time spent reading (pauses over five minutes
+left out), which the Dashboard's statistics are counted from. Ratings, favorites and *Organized*
+are saved in Stash.
 
 ## Batch jobs
 
@@ -633,6 +642,7 @@ file names too, and stops without saving if anything it should blur isn't:
 
 ```sh
 node tools/screenshots.mjs --url http://127.0.0.1:7860 --job 10   # --job: the batch job to show
+node tools/screenshots.mjs --url http://127.0.0.1:7860 --only library.png   # just some of them
 ```
 
 ## Changes
