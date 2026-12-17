@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS predictions (
 
 CREATE TABLE IF NOT EXISTS jobs (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind           TEXT NOT NULL DEFAULT 'images',  -- images (tagging) | galleries (copying tags to galleries;
+                                                    -- its job_items' image_id is then a gallery id)
     created        REAL NOT NULL,
     updated        REAL NOT NULL,
     status         TEXT NOT NULL,          -- pending|running|paused|done|cancelled|failed
@@ -225,7 +227,8 @@ def _migrate(c: sqlite3.Connection) -> None:
         "jobs": {"processed": "INTEGER NOT NULL DEFAULT 0", "applied": "INTEGER NOT NULL DEFAULT 0",
                  "queued": "INTEGER NOT NULL DEFAULT 0", "skipped": "INTEGER NOT NULL DEFAULT 0",
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
-                 "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT"},
+                 "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT",
+                 "kind": "TEXT NOT NULL DEFAULT 'images'"},
         "job_items": {"plan": "TEXT", "reviewed": "REAL"},
         "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0",
                              "shelf_hidden_at": "REAL"},

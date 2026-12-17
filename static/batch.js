@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { settings: null, defaults: null, jobs: [], selected: null, job: null, tab: "queued", items: [], offset: 0 };
+const state = { settings: null, defaults: null, jobs: [], selected: null, job: null, tab: "queued", items: [], offset: 0, pickers: null };
 const ACTIVE = new Set(["pending", "running", "undo_pending", "undoing"]);
 
 // ---------------------------------------------------------------- helpers
@@ -52,14 +52,27 @@ function duration(sec) {
   return `${sec}s`;
 }
 const FILTER_LABELS = { untagged: "no tags", unorganized: "not organized", unmarked: "without marker tag", all: "all images" };
-const filterLabel = (f) => FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}”` : "");
+const isGalleries = (job) => job.kind === "galleries";
+function filterLabel(f, job) {
+  if (job && isGalleries(job)) {
+    if (f.scope === "job") return `galleries of job #${f.job}'s images`;
+    const by = [f.studio_name && `studio ${f.studio_name}`, f.performer_name && `performer ${f.performer_name}`].filter(Boolean);
+    return "galleries with tagged images" + (by.length ? `, ${by.join(", ")}` : "") + (f.q ? ` matching “${f.q}”` : "");
+  }
+  return FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}”` : "");
+}
 const isDry = (job) => job.mode === "dry_run";
 const MODE_LABELS = { dry_run: "dry run", auto_review: "auto-apply + review", auto_only: "auto-apply only" };
+const modeLabel = (j) => isGalleries(j) ? (isDry(j) ? "gallery tags · dry run" : "gallery tags") : MODE_LABELS[j.mode];
+const unit = (j) => isGalleries(j) ? "galleries" : "images";
 const STATUS_TEXT = { undo_pending: "undo queued", undoing: "undoing" };
 const RECHECK_TEXT = { pending: "re-check queued", running: "re-checking", paused: "re-check paused" };
 const statusText = (j) => (j.recheck && RECHECK_TEXT[j.status]) || STATUS_TEXT[j.status] || j.status;
 const RECHECKABLE = new Set(["done", "cancelled", "paused"]);
-const STATUS_LABELS = (job) => isDry(job)
+const STATUS_LABELS = (job) => isGalleries(job)
+  ? (isDry(job) ? { applied: "Would get tags", skipped: "Nothing to add", failed: "Failed" }
+    : { applied: "Got tags", skipped: "Nothing to add", failed: "Failed", undone: "Undone" })
+  : isDry(job)
   ? { applied: "Would auto-apply", queued: "Would queue for review", skipped: "Nothing to add", failed: "Failed" }
   : { applied: "Auto-applied", queued: "Queued for review", skipped: "Nothing to add", failed: "Failed", undone: "Undone" };
 
@@ -75,6 +88,71 @@ function fillForm() {
   $("opt-unmarked").disabled = !marker;
   $("opt-unmarked").textContent = marker ? `Without the "${marker}" tag` : "Without the marker tag (set one in Settings)";
   if (!marker && f.filter_mode.value === "unmarked") f.filter_mode.value = "untagged";
+  setGalleryRules(state.defaults.gallery_rules);
+  f.g_q.value = "";
+  f.max_galleries.value = "";
+  f.g_mode.value = "dry_run";
+  state.pickers.studio.set(null);
+  state.pickers.performer.set(null);
+  f.kind.value = params.get("kind") === "galleries" ? "galleries" : "images";
+  showKind();
+}
+
+const kind = () => $("new-job").kind.value;
+
+function showKind() {
+  const galleries = kind() === "galleries";
+  $("image-fields").hidden = galleries;
+  $("gallery-fields").hidden = !galleries;
+  $("gallery-filters").hidden = !galleries || $("new-job").scope.value !== "tagged";
+  updateEstimate();
+}
+
+function setGalleryRules(rules) {
+  const f = $("new-job");
+  for (const k of ["tag_pct", "tagged_pct", "min_tagged"]) f.elements[k].value = rules[k] ?? "";
+  f.elements.performers.checked = rules.performers !== false;
+}
+
+// The galleries a gallery job can cover: every gallery with tagged images, or those of one image
+// job's images (writing jobs that tagged some).
+function fillScopes() {
+  const select = $("new-job").scope;
+  const was = select.value;
+  const sources = state.jobs.filter((j) => !isGalleries(j) && !isDry(j) && j.status !== "undone" && j.applied);
+  select.replaceChildren(el("option", { value: "tagged" }, "Galleries with tagged images"),
+    ...sources.map((j) => el("option", { value: `job:${j.id}` },
+      `Galleries of job #${j.id}'s ${fmt(j.applied)} tagged images`)));
+  if ([...select.options].some((o) => o.value === was)) select.value = was;
+}
+
+// Pick a studio or performer by typing (as in the Library's filters).
+function picker(box, label, search) {
+  let current = null, matches = [], timer;
+  const render = () => {
+    if (current) {
+      box.replaceChildren(el("span", { class: "pick-chip" }, el("span", { class: "muted small" }, label + ": "), current.name,
+        el("button", { type: "button", class: "pick-x", title: `Any ${label.toLowerCase()}`,
+          onclick: () => { current = null; render(); updateEstimate(); } }, "×")));
+      return;
+    }
+    const input = el("input", { type: "search", list: "pick-options", placeholder: `${label}…`, class: "picker-input" });
+    const pick = () => matches.find((m) => m.name.toLowerCase() === input.value.trim().toLowerCase());
+    input.addEventListener("input", () => {
+      if (pick()) { current = pick(); render(); updateEstimate(); return; }
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value.trim();
+        if (!q) return;
+        matches = await api(`${search}?` + new URLSearchParams({ q, limit: 20 })).catch(() => []);
+        if (document.activeElement === input) $("pick-options").replaceChildren(...matches.map((m) => el("option", { value: m.name })));
+      }, 200);
+    });
+    input.addEventListener("focus", () => $("pick-options").replaceChildren());
+    box.replaceChildren(input);
+  };
+  render();
+  return { get: () => current, set(v) { current = v; render(); } };
 }
 
 function setRules(rules) {
@@ -90,6 +168,20 @@ function setRules(rules) {
 // "Run again…": copy a job's settings into the form to adjust (e.g. a dry run -> auto-apply).
 function runAgain(j) {
   const f = $("new-job");
+  if (isGalleries(j)) {
+    f.kind.value = "galleries";
+    fillScopes();
+    const scope = j.filter.scope === "job" ? `job:${j.filter.job}` : "tagged";
+    f.scope.value = [...f.scope.options].some((o) => o.value === scope) ? scope : "tagged";
+    f.g_q.value = j.filter.q || "";
+    state.pickers.studio.set(j.filter.studio ? { id: j.filter.studio, name: j.filter.studio_name || j.filter.studio } : null);
+    state.pickers.performer.set(j.filter.performer ? { id: j.filter.performer, name: j.filter.performer_name || j.filter.performer } : null);
+    f.g_mode.value = j.mode;
+    f.max_galleries.value = j.max_images ?? "";
+    setGalleryRules(j.rules);
+    return showForm(`Settings copied from job #${j.id} (${modeLabel(j)}). Change anything, then start.`);
+  }
+  f.kind.value = "images";
   if (j.filter.mode === "unmarked" && !state.settings.marker_tag) {
     toast("That job used the marker-tag filter, but no marker tag is set in Settings now.", true);
   }
@@ -99,8 +191,14 @@ function runAgain(j) {
   f.mode.value = j.mode;
   f.max_images.value = j.max_images ?? "";
   setRules({ ...state.defaults.rules, ...j.rules });
-  setChildren($("based-on"),
-    el("span", {}, `Settings copied from job #${j.id} (${MODE_LABELS[j.mode]}). Change anything, then start.`),
+  showForm(`Settings copied from job #${j.id} (${MODE_LABELS[j.mode]}). Change anything, then start.`);
+}
+
+// Open the New job form with a note on where its settings came from.
+function showForm(note) {
+  const f = $("new-job");
+  showKind();
+  setChildren($("based-on"), el("span", {}, note),
     el("button", { type: "button", class: "link", onclick: resetForm }, "Reset to defaults"));
   $("based-on").hidden = false;
   $("sec-new").open = true;
@@ -108,11 +206,25 @@ function runAgain(j) {
   f.classList.remove("flash");
   void f.offsetWidth; // restart the highlight animation
   f.classList.add("flash");
-  updateEstimate();
+}
+
+// The offer on a finished image job: a gallery job over its images' galleries.
+function galleriesFor(j) {
+  const f = $("new-job");
+  f.kind.value = "galleries";
+  fillScopes();
+  f.scope.value = `job:${j.id}`;
+  f.g_mode.value = "dry_run";
+  f.max_galleries.value = "";
+  setGalleryRules(state.defaults.gallery_rules);
+  showForm(`The galleries of job #${j.id}'s images. Start with a dry run to see what they'd get, or pick the second mode to add the tags now.`);
 }
 
 function resetForm() {
+  const was = kind();
   fillForm();
+  $("new-job").kind.value = was;
+  showKind();
   $("new-job").mode.value = "dry_run";
   $("new-job").max_images.value = 200;
   $("based-on").hidden = true;
@@ -124,6 +236,7 @@ function updateEstimate() {
   clearTimeout(estimateTimer);
   estimateTimer = setTimeout(async () => {
     const f = $("new-job");
+    if (kind() === "galleries") return galleryEstimate();
     const params = new URLSearchParams({ mode: f.filter_mode.value, q: f.q.value.trim(), per_page: 1 });
     try {
       const res = await api("/api/images?" + params);
@@ -140,9 +253,50 @@ function updateEstimate() {
   }, 300);
 }
 
+async function galleryEstimate() {
+  const f = $("new-job");
+  const [scope, job] = f.scope.value.split(":");
+  const limit = parseInt(f.max_galleries.value, 10);
+  try {
+    if (scope === "job") {
+      const res = await api("/api/gallery-jobs/estimate?" + new URLSearchParams({ scope, job }));
+      $("estimate").textContent = `Job #${job} tagged ${fmt(res.images)} images; the job looks up their galleries first.`;
+      return;
+    }
+    const res = await api("/api/gallery-jobs/estimate?" + new URLSearchParams({
+      scope, q: f.g_q.value.trim(), studio: state.pickers.studio.get()?.id || "", performer: state.pickers.performer.get()?.id || "" }));
+    const n = limit > 0 ? Math.min(limit, res.galleries) : res.galleries;
+    $("estimate").textContent = `${fmt(res.galleries)} galleries hold tagged images; this job will check ${fmt(n)}.`;
+  } catch (e) {
+    $("estimate").textContent = e.message;
+  }
+}
+
+function galleryBody() {
+  const f = $("new-job");
+  const [scope, job] = f.scope.value.split(":");
+  const rules = { performers: f.elements.performers.checked };
+  for (const k of ["tag_pct", "tagged_pct", "min_tagged"]) rules[k] = f.elements[k].value;
+  const limit = parseInt(f.max_galleries.value, 10);
+  const studio = state.pickers.studio.get(), performer = state.pickers.performer.get();
+  return {
+    mode: f.g_mode.value, scope, job: job ? parseInt(job, 10) : null, rules, max_galleries: limit > 0 ? limit : null,
+    ...(scope === "tagged" ? { q: f.g_q.value.trim(), studio: studio?.id, studio_name: studio?.name,
+                               performer: performer?.id, performer_name: performer?.name } : {}),
+  };
+}
+
 async function submitJob(e) {
   e.preventDefault();
   const f = $("new-job");
+  if (kind() === "galleries") {
+    const body = galleryBody();
+    if (body.mode !== "dry_run") {
+      const which = body.scope === "job" ? `the galleries of job #${body.job}'s images` : "galleries with tagged images";
+      if (!confirm(`This job writes to Stash: it adds tags${body.rules.performers ? " and performers" : ""} to ${which}, where at least ${body.rules.tag_pct}% of a gallery's tagged images have them.\n\nNothing is removed, and the job can be undone afterwards. Start it?`)) return;
+    }
+    return startJob("/api/gallery-jobs", body, "Counting galleries in Stash…");
+  }
   const rules = {};
   for (const k of Object.keys(state.defaults.rules)) {
     const input = f.elements[k];
@@ -160,17 +314,22 @@ async function submitJob(e) {
     mode: f.mode.value, filter_mode: f.filter_mode.value, q: f.q.value, model: f.model.value,
     rules, max_images: limit > 0 ? limit : null,
   };
-  // Starting asks Stash how many images match, which can take a while on a big library:
-  // lock the form and show that it's working until the job exists.
+  return startJob("/api/jobs", body, "Counting matching images in Stash…");
+}
+
+// Starting asks Stash how many images (or galleries) match, which can take a while on a big library:
+// lock the form and show that it's working until the job exists.
+async function startJob(path, body, working) {
+  const f = $("new-job");
   const controls = [...f.elements];
   const wasDisabled = controls.map((c) => c.disabled);
   controls.forEach((c) => (c.disabled = true));
   f.setAttribute("aria-busy", "true");
   $("start-job").replaceChildren(el("span", { class: "spinner" }), "Starting…");
-  $("form-msg").textContent = "Counting matching images in Stash…";
+  $("form-msg").textContent = working;
   $("form-msg").classList.add("working");
   try {
-    const job = await api("/api/jobs", { method: "POST", body });
+    const job = await api(path, { method: "POST", body });
     $("form-msg").textContent = "";
     $("based-on").hidden = true;
     await loadJobs();
@@ -192,8 +351,9 @@ async function loadJobs() {
       class: "job-row" + (j.id === state.selected ? " active" : ""), onclick: () => selectJob(j.id),
     },
     el("div", { class: "row" }, el("strong", {}, `#${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
-      el("span", { class: "muted small" }, MODE_LABELS[j.mode])),
-    el("div", { class: "muted small" }, `${filterLabel(j.filter)} · ${fmt(j.processed)} / ${fmt(j.target)}`))));
+      el("span", { class: "muted small" }, modeLabel(j))),
+    el("div", { class: "muted small" }, `${filterLabel(j.filter, j)} · ${fmt(j.processed)} / ${j.target == null ? "…" : fmt(j.target)}`))));
+  fillScopes();
   if (!state.jobs.length) $("jobs").append(el("li", { class: "muted small" }, "No jobs yet."));
   const active = state.jobs.find((j) => ACTIVE.has(j.status));
   $("jobs-hint").textContent = `${state.jobs.length}` + (active ? ` · #${active.id} ${statusText(active)}` : "");
@@ -202,7 +362,7 @@ async function loadJobs() {
 // ---------------------------------------------------------------- job view
 async function selectJob(id) {
   state.selected = id;
-  state.tab = "queued";
+  state.tab = state.jobs.find((j) => j.id === id)?.kind === "galleries" ? "applied" : "queued";
   state.items = [];
   state.offset = 0;
   await refreshJob(true);
@@ -223,7 +383,9 @@ async function action(what) {
     const j = state.job;
     const created = j.stats?.created || {};
     const nCreated = Object.keys(created.tags || {}).length + Object.keys(created.performers || {}).length;
-    if (!confirm(`Remove every tag and performer job #${j.id} added, from ${fmt(j.applied + j.skipped)} images? Tags that were already on an image before the job are kept.`)) return;
+    if (isGalleries(j)) {
+      if (!confirm(`Remove every tag and performer job #${j.id} added, from ${fmt(j.applied)} galleries? Tags that were already on a gallery before the job are kept.`)) return;
+    } else if (!confirm(`Remove every tag and performer job #${j.id} added, from ${fmt(j.applied + j.skipped)} images? Tags that were already on an image before the job are kept.`)) return;
     if (nCreated && confirm(`The job created ${nCreated} tags/performers. Also delete the ones nothing else uses any more?\n\nOK = delete unused ones, Cancel = keep them.`)) query = "?delete_created=true";
   }
   if (what === "recheck") {
@@ -258,6 +420,7 @@ function barList(title, entries, total, fmtName = (k) => k, max = 12) {
 }
 
 function renderJob() {
+  if (isGalleries(state.job)) return renderGalleryJob();
   const j = state.job;
   const labels = STATUS_LABELS(j);
   const target = j.target || 0;
@@ -317,6 +480,7 @@ function renderJob() {
         (k) => { const [kind, ...rest] = k.split(":"); return `${rest.join(":")} (${kind})`; }, 15),
       barList(isDry(j) ? "Tags that would be auto-applied most" : "Most auto-applied tags", top, j.processed)),
     createdCard(j),
+    galleryOffer(j),
     missing.length ? el("p", { class: "muted small" },
       "Missing tags are queued instead of created. ",
       j.waiting ? el("a", { href: `/missing?job=${j.id}` }, "Manage this job's missing tags") : "Manage them on the Missing tags page",
@@ -326,17 +490,87 @@ function renderJob() {
     renderResults(j));
 }
 
+// After an image job has tagged images: offer to copy the tags up to their galleries.
+function galleryOffer(j) {
+  if (isDry(j) || !j.applied || !["done", "cancelled"].includes(j.status)) return null;
+  const after = state.jobs.filter((x) => isGalleries(x) && x.filter.scope === "job" && x.filter.job === j.id);
+  const last = after[0];
+  return el("div", { class: "card gallery-offer row" },
+    el("span", {}, last
+      ? [`Job #${last.id} ${isDry(last) ? "checked (dry run)" : "copied tags to"} the galleries of these images. `,
+         el("a", { href: "#", onclick: (e) => { e.preventDefault(); selectJob(last.id); } }, "Open it")]
+      : "Copy the tags this job added up to the galleries of its images?"),
+    el("div", { class: "spacer" }),
+    el("button", { type: "button", onclick: () => galleriesFor(j) }, last ? "Again…" : "Update galleries…"));
+}
+
+function renderGalleryJob() {
+  const j = state.job;
+  const labels = STATUS_LABELS(j);
+  const target = j.target || 0;
+  const progress = target ? Math.min(1, j.processed / target) : 0;
+  const buttons = [];
+  if (j.status === "running" || j.status === "pending") buttons.push(el("button", { type: "button", onclick: () => action("pause") }, "Pause"));
+  if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
+  if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
+  if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
+  if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", title: "Copy this job's settings into the New job form to adjust and start", onclick: () => runAgain(j) }, "Run again…"));
+  if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", class: "danger", title: "Remove this job and its results from the app (nothing in Stash changes)", onclick: () => deleteJob(j) }, "Delete"));
+  if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
+  const r = j.rules;
+  const ruleText = `tags on ≥ ${r.tag_pct}% of a gallery's tagged images · galleries with ≥ ${r.tagged_pct}% of their images tagged (at least ${r.min_tagged})` +
+    (r.performers ? " · performers too" : " · tags only");
+  const stats = j.stats || {};
+  const sorted = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]);
+  setChildren($("job-view"),
+    el("div", { class: "card job-head" },
+      el("div", { class: "row" },
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
+        j.phase ? el("span", { class: "muted small" }, j.phase) : null,
+        el("div", { class: "spacer" }), ...buttons),
+      el("div", { class: "muted small" },
+        `Copy image tags to galleries · ${isDry(j) ? "dry run (nothing is written to Stash)" : "writes to Stash"} · ${filterLabel(j.filter, j)} · started ${new Date(j.created * 1000).toLocaleString()}`),
+      el("div", { class: "muted small" }, "Rules: " + ruleText),
+      j.error ? el("div", { class: "err-text" }, j.error) : null,
+      stats.undo ? el("div", { class: "muted" }, `Undone ${new Date(stats.undo.at * 1000).toLocaleString()}: removed this job's tags and performers from ${fmt(stats.undo.galleries ?? stats.undo.images)} galleries.`) : null,
+      el("div", { class: "progress" }, el("span", { style: `width:${progress * 100}%` })),
+      el("div", { class: "row small" },
+        el("span", {}, `${fmt(j.processed)} of ${j.target == null ? "…" : fmt(target)} galleries` + (target ? ` (${pct(j.processed, target)})` : "")),
+        el("span", { class: "muted" }, j.rate ? `${j.rate.toFixed(1)} galleries/s` : ""),
+        el("span", { class: "muted" }, ACTIVE.has(j.status) && j.eta_seconds != null ? `about ${duration(j.eta_seconds)} left` : ""),
+        el("span", { class: "muted" }, `running time ${duration(j.run_seconds)}`))),
+    el("div", { class: "stats" },
+      statBlock(labels.applied, fmt(j.applied), pct(j.applied, j.processed), "ok"),
+      statBlock(labels.skipped, fmt(j.skipped), stats.few ? `${fmt(stats.few)} with too few tagged images` : pct(j.skipped, j.processed)),
+      statBlock(labels.failed, fmt(j.failed), pct(j.failed, j.processed), j.failed ? "bad" : "")),
+    el("div", { class: "batch-columns" },
+      barList(isDry(j) ? "Tags galleries would get most" : "Tags added most", sorted(stats.top), j.applied),
+      barList(isDry(j) ? "Performers galleries would get most" : "Performers added most", sorted(stats.top_performers), j.applied)),
+    j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
+      el("pre", { class: "log" }, j.log.join("\n"))) : null,
+    renderResults(j));
+}
+
 async function deleteJob(j) {
-  const lines = [`Delete job #${j.id} (${MODE_LABELS[j.mode]}, ${fmt(j.processed)} images) and its results?`, ""];
-  const wrote = !isDry(j) && j.status !== "undone" && (j.applied || j.skipped);
+  const lines = [`Delete job #${j.id} (${modeLabel(j)}, ${fmt(j.processed)} ${unit(j)}) and its results?`, ""];
+  const wrote = !isDry(j) && j.status !== "undone" && (j.applied || (!isGalleries(j) && j.skipped));
   if (wrote) {
     lines.push(`It wrote to Stash. Those tags and performers stay, but the job can no longer be undone: the record of what it added is deleted with it.`);
+  }
+  if (isGalleries(j)) {
+    if (!wrote) lines.push("Nothing in Stash changes.");
+    if (!confirm(lines.join("\n"))) return;
+    return removeJob(j);
   }
   if (j.waiting) {
     lines.push(`${fmt(j.waiting)} image${j.waiting === 1 ? "" : "s"} still waiting for review will leave the review queue.`);
   }
   if (!wrote && !j.waiting) lines.push("Nothing in Stash changes.");
   if (!confirm(lines.join("\n"))) return;
+  return removeJob(j);
+}
+
+async function removeJob(j) {
   try {
     await api(`/api/jobs/${j.id}`, { method: "DELETE" });
   } catch (e) {
@@ -385,7 +619,7 @@ function createdCard(j) {
 function renderResults(j) {
   const labels = STATUS_LABELS(j);
   const counts = { ...j, undone: j.stats?.undo?.images };
-  const tabs = ["queued", "applied", "skipped", "failed", ...(j.stats?.undo ? ["undone"] : [])].map((st) => el("button", {
+  const tabs = [...(isGalleries(j) ? [] : ["queued"]), "applied", "skipped", "failed", ...(j.stats?.undo ? ["undone"] : [])].map((st) => el("button", {
     type: "button", class: "tab" + (state.tab === st ? " active" : ""),
     onclick: () => { state.tab = st; loadItems(true); },
   }, `${labels[st]} (${fmt(counts[st])})`));
@@ -393,7 +627,7 @@ function renderResults(j) {
     el("div", { class: "row" }, el("h2", {}, "Results"), el("div", { class: "spacer" }),
       el("button", { type: "button", onclick: () => loadItems(true) }, "Refresh")),
     el("div", { class: "tabs" }, tabs),
-    el("div", { class: "results", id: "result-grid" }, state.items.map(resultCard)),
+    el("div", { class: "results", id: "result-grid" }, state.items.map(isGalleries(j) ? galleryResult : resultCard)),
     state.items.length && state.items.length % 40 === 0
       ? el("button", { type: "button", onclick: () => loadItems(false) }, "Load more") : null);
   if (!state.items.length) box.querySelector("#result-grid").append(el("p", { class: "muted small" }, "Nothing here (yet)."));
@@ -438,6 +672,28 @@ function resultCard(it) {
       chips.length ? el("div", { class: "chips" }, chips) : (it.error ? null : el("span", { class: "muted small" }, "No tags to apply"))));
 }
 
+function galleryResult(it) {
+  const p = it.plan || {};
+  const href = `/library/gallery/${it.image_id}`;
+  const share = (x) => `${Math.round(x.share * 100)}%`;
+  const chips = [
+    ...(p.performers || []).map((x) => chip(`${x.name} ${share(x)}`, "perf added", "Performer, on this share of its tagged images")),
+    ...(p.tags || []).map((x) => chip(`${x.name} ${share(x)}`, "added", "On this share of its tagged images")),
+  ];
+  const note = (label, list) => list?.length ? el("div", { class: "muted small" }, `${label}: ${list.map((x) => x.name).join(", ")}`) : null;
+  return el("div", { class: "result" },
+    el("a", { href, title: "Open the gallery's page" },
+      p.cover ? el("img", { src: `/api/image/${p.cover}/file?kind=thumbnail`, loading: "lazy", alt: "" }) : el("span", { class: "result-nocover" })),
+    el("div", { class: "result-body" },
+      el("div", { class: "row small" }, el("a", { href, class: "result-name" }, p.name || `Gallery #${it.image_id}`),
+        el("a", { class: "muted", href: `${state.settings.stash_public_url || state.settings.stash_url}/galleries/${it.image_id}`, target: "_blank", rel: "noopener" }, "Stash ↗")),
+      p.images != null ? el("div", { class: "muted small" }, `${fmt(p.tagged)} of ${fmt(p.images)} images tagged`) : null,
+      it.error ? el("div", { class: "err-text small" }, it.error) : null,
+      it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null,
+      chips.length ? el("div", { class: "chips" }, chips) : (it.error || p.few ? null : el("span", { class: "muted small" }, "Nothing new to add")),
+      note("Already on it", p.already), note("Left out (never copied)", p.left_out)));
+}
+
 // ---------------------------------------------------------------- collapsible sections
 // The sidebar's sections fold away (click the heading); open/closed is remembered.
 const SECTIONS_KEY = "boorutagger.batchSections";
@@ -462,17 +718,21 @@ async function init() {
   ]);
   state.settings = settings;
   state.defaults = defaults;
+  state.pickers = { studio: picker($("g-studio"), "Studio", "/api/studios/search"),
+                    performer: picker($("g-performer"), "Performer", "/api/performers/search") };
   $("new-job").model.replaceChildren(...models.map((m) => el("option", { value: m.key }, m.label)));
   const dev = status.device || defaults.device;
   $("device").textContent = dev ? `Model on ${dev}` : "Model not loaded yet";
   $("device").className = "status " + (dev && dev.startsWith("GPU") ? "ok" : "");
   if (defaults.db) $("dbinfo").textContent = `${fmt(defaults.db.predictions)} saved predictions · ${(defaults.db.bytes / 1e6).toFixed(1)} MB`;
-  fillForm();
   const f = $("new-job");
-  f.addEventListener("submit", submitJob);
-  for (const name of ["filter_mode", "q", "max_images"]) f.elements[name].addEventListener("input", updateEstimate);
-  addFolderButton(f.elements.q);
   await loadJobs();
+  fillForm();
+  f.addEventListener("submit", submitJob);
+  for (const name of ["filter_mode", "q", "max_images", "g_q", "max_galleries"]) f.elements[name].addEventListener("input", updateEstimate);
+  for (const input of f.querySelectorAll("input[name=kind]")) input.addEventListener("change", showKind);
+  f.scope.addEventListener("change", showKind);
+  addFolderButton(f.elements.q);
   updateEstimate();
   const wanted = parseInt(new URLSearchParams(location.search).get("job"), 10);
   const running = state.jobs.find((j) => j.id === wanted) || state.jobs.find((j) => ACTIVE.has(j.status)) || state.jobs[0];

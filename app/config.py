@@ -12,6 +12,12 @@ CONFIG_PATH = Path(os.environ.get("BOORUTAGGER_CONFIG", ROOT / "config.json"))
 MODELS_DIR = Path(os.environ.get("BOORUTAGGER_MODELS", ROOT / "models"))
 
 
+# Tags on nearly every gallery: who's in it and how it's framed, not what it's about.
+GALLERY_NEVER_COPY = ("1girl", "2girls", "3girls", "multiple girls", "1boy", "2boys", "multiple boys", "solo",
+                      "solo focus", "hetero", "looking at viewer", "blush", "smile", "open mouth",
+                      "simple background", "white background")
+
+
 @dataclass
 class Settings:
     stash_url: str = "http://localhost:9999"
@@ -71,6 +77,14 @@ class Settings:
     dashboard_stats: bool = True       # Reading statistics
     # A gallery left partway this many days drops off Continue reading (0: never); reading it brings it back.
     continue_days: int = 60
+    # Copying image tags up to galleries (app/gallerytags.py): a tag (or performer) goes on a gallery
+    # when it's on at least gallery_tag_pct % of the gallery's tagged images, and only once at least
+    # gallery_tagged_pct % of its images, and gallery_min_tagged of them, are tagged.
+    gallery_tag_pct: int = 50
+    gallery_tagged_pct: int = 50
+    gallery_min_tagged: int = 5
+    # Tags never copied to galleries (on almost every gallery, so no use for finding one).
+    gallery_never_copy: list[str] = field(default_factory=lambda: list(GALLERY_NEVER_COPY))
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
     # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
     tag_rules: dict = field(default_factory=dict)

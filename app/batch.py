@@ -14,7 +14,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields
 
-from . import danbooru, db, feedback, media, taggers, taggroups
+from . import danbooru, db, feedback, gallerytags, media, taggers, taggroups
 from .config import Settings, get_settings
 from .matching import find_tag, fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
@@ -537,13 +537,15 @@ class Runner:
     def _loop(self):
         while True:
             row = db.conn().execute(
-                "SELECT id, status FROM jobs WHERE status IN ('pending', 'undo_pending') ORDER BY id LIMIT 1").fetchone()
+                "SELECT id, kind, status FROM jobs WHERE status IN ('pending', 'undo_pending') ORDER BY id LIMIT 1").fetchone()
             if row is None:
                 self._wake.wait(5)
                 self._wake.clear()
                 continue
             try:
-                if row["status"] == "undo_pending":
+                if row["kind"] == gallerytags.KIND:  # copying image tags to galleries
+                    (gallerytags.undo if row["status"] == "undo_pending" else gallerytags.run)(self, row["id"])
+                elif row["status"] == "undo_pending":
                     self._undo(row["id"])
                 else:
                     self._run(row["id"])

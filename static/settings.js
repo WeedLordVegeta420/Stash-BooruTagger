@@ -49,7 +49,7 @@ function fill(s) {
   for (const input of form.elements) {
     if (!input.name || !(input.name in s)) continue;
     if (input.type === "checkbox") input.checked = !!s[input.name];
-    else if (input.name === "blacklist") input.value = s.blacklist.join(", ");
+    else if (Array.isArray(s[input.name])) input.value = s[input.name].join(", ");
     else input.value = s[input.name];
   }
   form.stash_api_key.value = "";

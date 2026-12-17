@@ -211,16 +211,20 @@ function jobRow(j) {
   const running = ACTIVE.has(j.status);
   const status = STATUS_TEXT[j.status] || j.status;
   const target = j.target ? ` / ${fmt(j.target)}` : "";
+  const galleries = j.kind === "galleries";
+  const what = galleries ? "galleries" : "images";
   const parts = running
-    ? [`${fmt(j.processed)}${target} images`, j.rate ? `${j.rate.toFixed(1)} images/s` : null,
+    ? [`${fmt(j.processed)}${target} ${what}`, j.rate ? `${j.rate.toFixed(1)} ${what}/s` : null,
       j.eta_seconds != null && j.target ? `about ${duration(j.eta_seconds)} left` : null]
-    : [`${fmt(j.processed)} images`, `${fmt(j.applied)} auto-applied`, `${fmt(j.queued)} queued`,
+    : [`${fmt(j.processed)} ${what}`, galleries ? `${fmt(j.applied)} ${j.mode === "dry_run" ? "would get" : "got"} tags`
+      : `${fmt(j.applied)} auto-applied`, galleries ? null : `${fmt(j.queued)} queued`,
       j.failed ? `${fmt(j.failed)} failed` : null, `updated ${ago(j.updated)}`];
   const share = running && j.target ? Math.min(1, j.processed / j.target) : null;
   return el("li", { class: "dash-job" + (running ? " running" : "") },
     el("a", { class: "dash-job-id", href: `/batch?job=${j.id}` }, `#${j.id}`),
     el("span", { class: `jstatus ${j.status}` }, status),
-    el("span", { class: "muted small" }, MODE_LABELS[j.mode] || j.mode),
+    el("span", { class: "muted small" }, galleries ? (j.mode === "dry_run" ? "gallery tags · dry run" : "gallery tags")
+      : MODE_LABELS[j.mode] || j.mode),
     el("span", { class: "dash-job-text" }, parts.filter(Boolean).join(" · ")),
     share != null ? el("div", { class: "meter small", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100",
       "aria-valuenow": (share * 100).toFixed(0), title: `${(share * 100).toFixed(0)}%` },

@@ -13,7 +13,8 @@ It has mostly been tested with anime-style content, but works with photorealisti
 - **Tagging**: approve suggested tags one image at a time, or for several images at once. Tags the
   model is confident about can be ticked for you.
 - **Batch jobs**: tag a whole list of images in the background. Confident tags are applied, and
-  the rest wait in a review queue. Every job can be undone.
+  the rest wait in a review queue. A gallery job copies the tags and performers most of a gallery's
+  images share up to the gallery. Every job can be undone.
 - **Missing tags**: create, alias or hide the tags, series and performers the model wanted that
   aren't in Stash yet, ranked by how many waiting images each holds up.
 - **Accuracy**: learns from what you keep and drop, and recommends per-tag thresholds.

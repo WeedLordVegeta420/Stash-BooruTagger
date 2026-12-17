@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, library, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
+from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, library, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -151,6 +151,27 @@ class GalleryEdit(BaseModel):
 @app.post("/api/library/gallery/{gallery_id}")
 def library_gallery_edit(gallery_id: str, body: GalleryEdit):
     library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized, body.favorite)
+    return _gallery_or_404(gallery_id)
+
+
+@app.get("/api/library/gallery/{gallery_id}/image-tags")
+def library_gallery_image_tags(gallery_id: str):
+    """The tags (and performers) the gallery's images have in common, by the gallery tag rule."""
+    got = gallerytags.preview(stash(), gallery_id)
+    if got is None:
+        raise HTTPException(404, "No such gallery")
+    return got
+
+
+class GalleryTagsChange(BaseModel):
+    tag_ids: list[str] = []
+    performer_ids: list[str] = []
+    remove: bool = False  # take them off again (Undo)
+
+
+@app.post("/api/library/gallery/{gallery_id}/image-tags")
+def library_gallery_image_tags_add(gallery_id: str, body: GalleryTagsChange):
+    gallerytags.change(stash(), gallery_id, body.tag_ids, body.performer_ids, add=not body.remove)
     return _gallery_or_404(gallery_id)
 
 
@@ -350,6 +371,13 @@ def write_settings(data: dict):
                 raise ValueError
         except (TypeError, ValueError):
             raise HTTPException(400, "continue_days must be a whole number of days, 0 to 3650 (0: never)")
+    for name, low, high in (("gallery_tag_pct", 1, 100), ("gallery_tagged_pct", 1, 100), ("gallery_min_tagged", 1, 100000)):
+        if name in data:
+            try:
+                if not low <= int(data[name]) <= high:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
     save_settings(data)
     reset_stash()
     return read_settings()
@@ -738,7 +766,8 @@ class JobRequest(BaseModel):
 @app.get("/api/batch/defaults")
 def batch_defaults():
     from dataclasses import asdict as _asdict
-    return {"rules": _asdict(batch.Rules()), "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
+    return {"rules": _asdict(batch.Rules()), "gallery_rules": _asdict(gallerytags.GalleryRules.defaults()),
+            "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
             "device": taggers.loaded_device(), "db": db.stats()}
 
 
@@ -1122,6 +1151,38 @@ def create_job(body: JobRequest):
     except ValueError as e:
         raise HTTPException(400, str(e))
     return batch.job_row(job_id)
+
+
+class GalleryJobRequest(BaseModel):
+    mode: str = "dry_run"
+    scope: str = "tagged"   # tagged (galleries holding tagged images) | job (the galleries of one job's images)
+    job: int | None = None  # with scope job
+    q: str = ""
+    studio: str | None = None
+    studio_name: str | None = None
+    performer: str | None = None
+    performer_name: str | None = None
+    rules: dict = {}
+    max_galleries: int | None = None
+
+
+@app.post("/api/gallery-jobs")
+def create_gallery_job(body: GalleryJobRequest):
+    try:
+        job_id = gallerytags.create_job(body.mode, body.scope, body.model_dump(include={
+            "job", "q", "studio", "studio_name", "performer", "performer_name"}), body.rules, body.max_galleries)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return batch.job_row(job_id)
+
+
+@app.get("/api/gallery-jobs/estimate")
+def gallery_job_estimate(scope: str = "tagged", job: int | None = None, q: str = "", studio: str = "",
+                         performer: str = ""):
+    """How many galleries a gallery job would look at (for a job's images: how many images it tagged)."""
+    if scope == "job":
+        return {"images": len(gallerytags._source_images(job or 0))}
+    return {"galleries": gallerytags.count_tagged(stash(), {"q": q.strip(), "studio": studio, "performer": performer})}
 
 
 @app.get("/api/jobs/{job_id}")

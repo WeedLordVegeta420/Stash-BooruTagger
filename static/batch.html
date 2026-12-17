@@ -23,6 +23,11 @@
     <summary><h2>New job</h2></summary>
     <form id="new-job">
       <div id="based-on" class="based-on" hidden></div>
+      <div class="seg job-kind" role="radiogroup" aria-label="Kind of job">
+        <label class="inline"><input type="radio" name="kind" value="images" checked> Tag images</label>
+        <label class="inline"><input type="radio" name="kind" value="galleries"> Copy tags to galleries</label>
+      </div>
+      <div id="image-fields">
       <label>Images
         <select name="filter_mode">
           <option value="untagged">Images with no tags</option>
@@ -51,6 +56,31 @@
           <label class="inline"><input name="review_uncertain_characters" type="checkbox"> Queue when a character is likely but below the auto threshold</label>
         </div>
       </details>
+      </div>
+      <div id="gallery-fields" hidden>
+      <p class="muted small">Gives each gallery the tags and performers most of its images share. Only adds; the job can be undone.</p>
+      <label>Galleries <select name="scope"></select></label>
+      <div id="gallery-filters">
+        <label>Search title / path (optional) <input name="g_q" type="search"></label>
+        <div class="row picker-row"><div id="g-studio"></div><div id="g-performer"></div></div>
+      </div>
+      <fieldset>
+        <legend>Mode</legend>
+        <label class="inline"><input type="radio" name="g_mode" value="dry_run" checked> Dry run: write nothing, show what would be added</label>
+        <label class="inline"><input type="radio" name="g_mode" value="apply"> Add the tags and performers to the galleries</label>
+      </fieldset>
+      <label>Limit (blank = every matching gallery) <input name="max_galleries" type="number" min="1"></label>
+      <details open>
+        <summary>Rules</summary>
+        <div class="rules">
+          <label class="inline rule-line">Copy a tag on at least <input name="tag_pct" type="number" min="1" max="100" step="1" class="pct-input"> % of a gallery's tagged images</label>
+          <label class="inline rule-line">Only galleries with at least <input name="tagged_pct" type="number" min="1" max="100" step="1" class="pct-input"> % of their images tagged</label>
+          <label class="inline rule-line">…and at least <input name="min_tagged" type="number" min="1" step="1" class="pct-input"> tagged images</label>
+          <label class="inline"><input name="performers" type="checkbox"> Copy performers too, by the same rule</label>
+          <p class="muted small">Never copied: the marker tag, <i>Favorite</i>, and the tags listed under <a href="/settings#gallery-tags">Settings → Gallery tags</a>. Defaults are there too.</p>
+        </div>
+      </details>
+      </div>
       <p id="estimate" class="muted small"></p>
       <div class="row">
         <button type="submit" class="primary" id="start-job">Start job</button>
@@ -70,6 +100,7 @@
   </main>
 </div>
 
+<datalist id="pick-options"></datalist>
 <div id="toast" class="toast" hidden></div>
 <script src="/static/folder-picker.js"></script>
 <script src="/static/batch.js"></script>

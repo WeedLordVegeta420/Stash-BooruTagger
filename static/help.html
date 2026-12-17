@@ -54,6 +54,20 @@
   <p><b>Re-check</b> runs a job's rules again on its waiting images, against Stash as it is now (the tags,
     aliases and performers you've added since, and your current <i>Never suggest</i> list and thresholds).
     Images that now pass are written. Pause a running job before re-checking it.</p>
+  <h3>Copy tags to galleries</h3>
+  <p>The second kind of job gives each gallery the tags its images share, so the Library's tag filter
+    finds galleries by what's in them. A tag goes on a gallery when it's on at least <b>50%</b> of the
+    gallery's tagged images (images with any tag besides the marker tag), and only once at least 50% of
+    its images, and 5 of them, are tagged. Performers follow the same rule.</p>
+  <ul>
+    <li>It checks every gallery holding tagged images (optionally only a studio's, a performer's, or
+      matching a search), or the galleries of one image job's images. A finished image job offers
+      <b>Update galleries…</b> for that.</li>
+    <li>Never copied: the marker tag, <i>Favorite</i>, and the tags under <i>Settings → Gallery tags</i>
+      (where the defaults are too).</li>
+    <li>It only adds. <b>Dry run</b> shows what each gallery would get; <b>Undo job</b> takes off exactly
+      what the job added.</li>
+  </ul>
 </section>
 
 <section id="missing" data-group="Tagging" data-title="Missing tags" data-paths="/missing">
@@ -179,6 +193,9 @@
       place and read count.</li>
     <li>Rating, favorite and <i>Organized</i> are saved in Stash. <b>Tag these images</b> lists them on the
       Tagging page.</li>
+    <li><b>From its images</b>: the tags and performers most of its tagged images share (by the rule
+      under <i>Settings → Gallery tags</i>), with each one's share. <b>Add these</b> puts them on the
+      gallery; the message that follows has Undo.</li>
   </ul>
   <p>Reading a finished gallery again keeps it finished and offers Continue from where the reread got to;
     each time you reach the end counts as another read.</p>
@@ -223,6 +240,8 @@
     <li><b>Danbooru wiki descriptions</b> go on tags the app creates, with a link to the page.</li>
     <li><b>Ratings</b> apply everywhere: the Tagging page and the Library. Stash stores 0–100 (a star is
       20 or 10; 7.5 is 75).</li>
+    <li><b>Gallery tags</b>: the rule for copying image tags to galleries (see <i>Batch jobs</i>), and the
+      tags never copied.</li>
     <li><b>Blur all images</b> blurs every image and video, e.g. for screenshots.</li>
   </ul>
 </section>

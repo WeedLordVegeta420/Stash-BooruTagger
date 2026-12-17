@@ -83,6 +83,45 @@ async function edit(body) {
   }
 }
 
+// "From its images": what the gallery tag rule would add, with an Add these button (Undo in the toast).
+async function loadFromImages() {
+  let p;
+  try {
+    p = await api(`/api/library/gallery/${galleryId}/image-tags`);
+  } catch { return; }
+  const box = $("from-images");
+  box.hidden = !p.tagged; // nothing tagged yet: nothing to say
+  if (!p.tagged) return;
+  const share = (x) => `${Math.round(x.share * 100)}%`;
+  const add = [...p.performers, ...p.tags];
+  $("from-note").textContent = p.few
+    ? `Too few of its images are tagged yet: ${fmt(p.tagged)} of ${fmt(p.images)} (needs ${fmt(p.needed)}).`
+    : add.length ? `On at least ${p.rules.tag_pct}% of its ${fmt(p.tagged)} tagged images:`
+    : "Its images' common tags are on it already.";
+  $("from-chips").replaceChildren(...add.map((x) => el("span", {
+    class: "chip added" + (x.performer ? " perf" : ""), title: `${x.performer ? "Performer · " : ""}on ${share(x)} of its tagged images`,
+  }, `${x.name} ${share(x)}`)));
+  $("from-chips").hidden = !add.length;
+  $("from-add").hidden = !add.length;
+  $("from-add").onclick = async () => {
+    const body = { tag_ids: p.tags.map((t) => t.id), performer_ids: p.performers.map((x) => x.id) };
+    try {
+      g = await api(`/api/library/gallery/${galleryId}/image-tags`, { method: "POST", body });
+    } catch (e) { toast(e.message, true); return; }
+    render();
+    loadFromImages();
+    const what = [p.tags.length && `${p.tags.length} tag${p.tags.length === 1 ? "" : "s"}`,
+      p.performers.length && `${p.performers.length} performer${p.performers.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+    toast(`Added ${what}`, false, { label: "Undo", run: async () => {
+      try {
+        g = await api(`/api/library/gallery/${galleryId}/image-tags`, { method: "POST", body: { ...body, remove: true } });
+      } catch (e) { toast(e.message, true); return; }
+      render();
+      loadFromImages();
+    } });
+  };
+}
+
 async function init() {
   // Back to the list it came from (its filters and page are in that page's URL).
   if (document.referrer.startsWith(location.origin + "/library?") || document.referrer === location.origin + "/library") {
@@ -92,6 +131,7 @@ async function init() {
   $("cover").src = g.cover_id ? imageUrl(g.cover_id, "thumbnail") : "";
   render();
   renderPages();
+  loadFromImages();
   $("more").onclick = () => renderPages(true);
   $("organized").onchange = () => edit({ organized: $("organized").checked });
   $("favorite").onchange = () => edit({ favorite: $("favorite").checked });

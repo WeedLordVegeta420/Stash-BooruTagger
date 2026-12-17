@@ -71,6 +71,19 @@
       <label class="inline"><input name="mark_organized" type="checkbox"> Tick "Mark organized" by default</label>
     </section>
 
+    <section class="settings-section" id="gallery-tags">
+      <h2>Gallery tags</h2>
+      <p class="hint">Copying image tags up to galleries: the defaults for gallery jobs (Batch jobs page), and the rule a gallery's page uses for <i>From its images</i>.</p>
+      <label class="inline">Copy a tag (or performer) on at least
+        <input name="gallery_tag_pct" type="number" min="1" max="100" step="1" class="days-input"> % of a gallery's tagged images</label>
+      <label class="inline">Only galleries with at least
+        <input name="gallery_tagged_pct" type="number" min="1" max="100" step="1" class="days-input"> % of their images tagged</label>
+      <label class="inline">…and at least
+        <input name="gallery_min_tagged" type="number" min="1" step="1" class="days-input"> tagged images</label>
+      <label>Never copy to galleries <span class="hint">(comma or newline separated; on almost every gallery, so no help finding one)</span>
+        <textarea name="gallery_never_copy" rows="4" placeholder="e.g. 1girl, solo, looking at viewer"></textarea></label>
+    </section>
+
     <section class="settings-section">
       <h2>Library</h2>
       <label>Ratings <span class="hint">(how every rating is shown and entered: images on the Tagging page, and galleries, studios and performers in the Library)</span>
