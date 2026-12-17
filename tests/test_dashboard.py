@@ -68,9 +68,13 @@ def test_details_card_leaves_out_skipped_entries(stash):
     assert d["entries"] == 1 and d["no_text"] == 1
 
 
-def test_the_dashboard_is_the_homepage_and_old_tagging_links_still_work(stash):
+def test_the_library_is_the_homepage_and_old_tagging_links_still_work(stash):
     api = TestClient(app)
-    assert "dashboard.js" in api.get("/").text
+    assert "dashboard.js" in api.get("/tools").text  # the tools' overview
+    assert api.get("/", follow_redirects=False).headers["location"] == "/library/dashboard"
+    config.save_settings({**config.get_settings().__dict__, "library_dashboard": False})
+    assert api.get("/", follow_redirects=False).headers["location"] == "/library"
+    assert api.get("/api/app").json()["library_dashboard"] is False
     assert "app.js" in api.get("/tagging").text
     r = api.get("/?mode=review&job=5", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/tagging?mode=review&job=5"

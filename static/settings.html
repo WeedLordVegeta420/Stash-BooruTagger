@@ -106,8 +106,8 @@
 
     <section class="settings-section" id="library-dashboard">
       <h2>Library dashboard</h2>
-      <p class="hint">The Library's Dashboard tab: what you're reading, what you've finished, and how much you read.</p>
-      <label class="inline"><input name="library_dashboard" type="checkbox"> Show the Dashboard (with it off, <i>Library</i> opens on Galleries)</label>
+      <p class="hint">The Library's Dashboard: what you're reading, what you've finished, and how much you read.</p>
+      <label class="inline"><input name="library_dashboard" type="checkbox"> Show the Dashboard (with it off, the app opens on Galleries)</label>
       <div class="settings-sub" id="dashboard-parts">
         <label class="inline"><input name="dashboard_continue" type="checkbox"> Continue reading</label>
         <label class="inline"><input name="dashboard_finished" type="checkbox"> Recently finished</label>
@@ -147,10 +147,49 @@
       <label class="inline" title="Blurs every image and video on all pages, e.g. for screenshots. Tagging is unaffected.">
         <input name="blur_images" type="checkbox"> Blur all images (NSFW filter, for screenshots)</label>
     </section>
+
+    <section class="settings-section" id="backup">
+      <h2>Backup</h2>
+      <p class="hint">The app's own data: these settings and its database (saved predictions, batch jobs and
+        their undo, reading history, the 💦 log). Your galleries, images and tags are in Stash, which keeps its own backups.</p>
+      <p class="backup-warn">⚠ A backup includes your Stash API key: keep backup files private.</p>
+      <div class="backup-row">
+        <button type="button" id="backup-now">Back up now</button>
+        <span id="backup-state" class="muted small" role="status"></span>
+      </div>
+      <div id="backup-list" class="backup-list"></div>
+      <h3 class="settings-h3">Automatic backups</h3>
+      <label class="inline">Back up
+        <select name="backup_every_hours">
+          <option value="0">never (off)</option>
+          <option value="6">every 6 hours</option>
+          <option value="24">every day</option>
+          <option value="168">every week</option>
+        </select>
+        , keeping the newest <input name="backup_keep" type="number" min="1" max="100" step="1" class="days-input"></label>
+      <p id="backup-next" class="hint"></p>
+      <label>Backup folder <span class="hint">(on the computer the app runs on; blank: a <i>backups</i> folder next to the database)</span>
+        <input name="backup_dir" type="text" spellcheck="false" placeholder="(next to the database)"></label>
+      <h3 class="settings-h3">Restore</h3>
+      <p class="hint">Restoring replaces these settings and the app's database with a backup's. What it replaces is
+        backed up first. Use <b>Restore</b> next to a backup above, or pick a backup file:</p>
+      <div class="backup-row">
+        <input type="file" id="backup-file" accept=".zip,application/zip">
+        <button type="button" id="backup-upload" disabled>Restore from this file</button>
+      </div>
+      <h3 class="settings-h3">Stash's database</h3>
+      <p class="hint">Before big batch jobs or merges, you can ask Stash to back up its own database. Stash saves it in its
+        backup folder (Stash's <i>Settings → System</i>).</p>
+      <div class="backup-row">
+        <button type="button" id="backup-stash">Back up Stash's database</button>
+        <span id="backup-stash-state" class="muted small" role="status"></span>
+      </div>
+    </section>
   </form>
 </main>
 
 <div id="toast" class="toast" hidden></div>
 <script src="/static/settings.js"></script>
+<script src="/static/settings-backup.js"></script>
 </body>
 </html>

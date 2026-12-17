@@ -328,7 +328,6 @@ async function loadStats(range) {
 
 // ---------------------------------------------------------------- start
 async function init() {
-  libraryTabs("dashboard");
   for (const row of ["continue-row", "finished-row", "reread-row", "o-top-row", "o-dense-row"]) {
     $(row).classList.add("lib-grid-row");
   }

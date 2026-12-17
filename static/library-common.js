@@ -133,19 +133,6 @@ function sizeSlider({ slider, smaller, larger, grid, storageKey, fallback }) {
   larger.onclick = () => set(+slider.value + 30);
 }
 
-// The Library's tabs (Galleries | Studios | Performers), into the page bar's #tabs.
-function libraryTabs(active) {
-  const box = $("tabs");
-  if (!box) return;
-  box.replaceChildren(...[["dashboard", "Dashboard", "/library/dashboard"], ["galleries", "Galleries", "/library"],
-    ["studios", "Studios", "/library/studios"], ["performers", "Performers", "/library/performers"]].map(([key, label, href]) =>
-    el("a", { href, id: `lib-tab-${key}`, class: "lib-tab" + (key === active ? " active" : ""), "aria-current": key === active ? "page" : null }, label)));
-  // The Dashboard tab goes when it's hidden in Settings.
-  if (active !== "dashboard") {
-    api("/api/settings").then((s) => { if (!s.library_dashboard) $("lib-tab-dashboard")?.remove(); }).catch(() => {});
-  }
-}
-
 // The same pager above and below a grid. The top one always shows (greyed out on a single page),
 // keeping the row above the grid the same; the bottom one only when there's more than one page.
 // go(n) is asked for page n; render(data) with {page, pages, count, per_page}.

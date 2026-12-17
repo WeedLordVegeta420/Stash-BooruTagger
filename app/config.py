@@ -75,6 +75,11 @@ class Settings:
     reader_cover_alone: bool = True    # in double mode, the first page on its own
     # The Library's Dashboard tab and its sections (with it off, the Library opens on Galleries).
     library_dashboard: bool = True
+    # Backups of the app's own data (Settings → Backup). Folder blank: a "backups" folder next to the
+    # database. Automatic ones every so many hours (0: off), keeping the newest few.
+    backup_dir: str = ""
+    backup_every_hours: int = 0
+    backup_keep: int = 3
     dashboard_continue: bool = True    # Continue reading
     dashboard_finished: bool = True    # Recently finished
     dashboard_stats: bool = True       # Reading statistics

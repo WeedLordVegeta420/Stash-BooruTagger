@@ -47,6 +47,20 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; }
 .nav-link.running::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-left: 6px; animation: nav-pulse 1.6s ease-in-out infinite; }
 @keyframes nav-pulse { 50% { opacity: .35; } }
 .nav-settings { align-self: center; white-space: nowrap; }
+/* The Tools menu: a button in the bar, its list under it. */
+.nav-tools-wrap { position: relative; display: flex; }
+.nav-tools { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font: inherit; cursor: pointer; gap: 5px; }
+.nav-tools.active { color: var(--text); border-bottom-color: var(--accent); }
+.nav-caret { font-size: 10px; opacity: 0.8; }
+.nav-menu { position: fixed; z-index: 50; min-width: 230px; padding: 6px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 10px 30px #0008; display: flex; flex-direction: column; gap: 2px; }
+.nav-menu[hidden] { display: none; }
+.nav-menu-group + .nav-menu-group { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+.nav-menu-h { padding: 4px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.nav-menu-item { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text); text-decoration: none; white-space: nowrap; }
+.nav-menu-item:hover, .nav-menu-item:focus-visible { background: var(--panel-2); outline: none; }
+.nav-menu-item.active { box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
+.nav-menu-item.running::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-left: 8px; }
 .nav-help { align-self: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; font-weight: 700; font-size: 15px; margin-right: -10px; }
 /* The help dialog (static/help.html, opened by ? in the top bar). */
 .help-dialog { width: min(920px, 94vw); height: min(680px, 88vh); padding: 0; border: 1px solid var(--border); border-radius: 10px;
@@ -602,11 +616,6 @@ a.button[hidden] { display: none; }
 .gal-zoom button { padding: 1px 9px; font-size: 15px; line-height: 1.2; }
 .gal-zoom input { width: 180px; accent-color: var(--accent); }
 .lib-filters .gal-zoom input { width: 80px; }
-/* The Library's tabs, in the page bar. */
-.lib-tabs { display: flex; gap: 2px; margin-left: 6px; }
-.lib-tab { padding: 4px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
-.lib-tab:hover { color: var(--text); background: var(--panel-2); }
-.lib-tab.active { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
 /* Studio and performer cards. */
 .lib-standin { position: absolute; bottom: 6px; left: 6px; font-size: 11px; padding: 0 5px; border-radius: 6px; background: #000b; }
 .lib-fav { position: absolute; top: 4px; right: 4px; padding: 0 6px; font-size: 17px; line-height: 1.3; border: 0; border-radius: 8px;
@@ -819,3 +828,12 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .gal-studio-tip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .gal-studio-tip button { padding: 1px 8px; }
 .settings-h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+
+/* Settings → Backup */
+.backup-warn { margin: 6px 0 10px; padding: 6px 10px; border-radius: 8px; background: #3a2a0c; color: #ffd58a; font-size: 13px; }
+.backup-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.backup-list { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 4px; }
+.backup-item { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 4px 8px; border-radius: 6px; }
+.backup-item:hover { background: var(--panel-2); }
+.backup-item .backup-acts { display: flex; gap: 6px; }
+.backup-item .backup-acts button, .backup-item .backup-acts a { padding: 2px 10px; font-size: 13px; }

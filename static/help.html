@@ -93,7 +93,7 @@
     <li>When it's done, a gallery job (also <b>Automatic</b>) copies tags up to those images' galleries.</li>
     <li>No new automatic job starts while one is unfinished. With <b>Hours</b> set, jobs only start
       between those times, and a running one is paused outside them and resumed when they come round again.</li>
-    <li>The section shows how it's going (as does the Dashboard): new images waiting, the running job,
+    <li>The section shows how it's going (as does <i>Tools → Overview</i>): new images waiting, the running job,
       what was tagged this week. <b>Pause</b> stops looking for new images; on <b>Resume</b> it catches up
       on those added meanwhile. Turning it off and on again starts from then.</li>
   </ul>
@@ -357,5 +357,11 @@
     <li><b>Copying tags up</b>: the rules for copying image tags to galleries, studios and performers
       (see <i>Batch jobs</i>), and the tags never copied.</li>
     <li><b>Blur all images</b> blurs every image and video, e.g. for screenshots.</li>
+    <li><b>Backup</b>: <b>Back up now</b> saves the settings and the app's database as one .zip in the backup
+      folder (in the background: the database can be gigabytes). Each backup can be downloaded, deleted or
+      restored; <i>Restore from this file</i> takes one from elsewhere. Restoring backs up what it replaces
+      first, and waits for running batch jobs. Automatic backups run every 6 hours, day or week, keeping the
+      newest few. A backup holds your Stash API key, so keep the files private. <b>Back up Stash's
+      database</b> asks Stash to save its own backup, in Stash's backup folder.</li>
   </ul>
 </section>

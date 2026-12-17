@@ -98,8 +98,8 @@ const pagers = pagerPair([$("pager-top"), $("pager-bottom")], (n) => {
 
 // ---------------------------------------------------------------- wiring
 async function init() {
-  libraryTabs(PLURAL);
-  document.title = `${KIND === "studio" ? "Studios" : "Performers"} · Library · Stash BooruTagger`;
+  $("page-title").textContent = KIND === "studio" ? "Studios" : "Performers";
+  document.title = `${$("page-title").textContent} · Stash BooruTagger`;
   $("q").placeholder = KIND === "studio" ? "Search studio names…" : "Search names and aliases…";
   $("empty-label").title = KIND === "studio"
     ? "Also list studios that have no galleries"

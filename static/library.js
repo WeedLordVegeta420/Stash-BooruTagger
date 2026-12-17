@@ -184,7 +184,6 @@ async function init() {
   $("rating").replaceChildren(el("option", { value: "" }, "Any rating"),
     ...ratingFilterChoices(state.settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
   if (!state.settings.o_counter) $("sort").querySelector('option[value="o"]').remove(); // (O counter off)
-  if (!FIXED) libraryTabs("galleries");
   const saved = new URLSearchParams(location.search.length > 1 ? location.search : localStorage.getItem(PREFS_KEY) || "");
   fromParams(saved);
   const pickers = {};

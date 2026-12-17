@@ -48,9 +48,17 @@ breaking changes; they'll be called out here.
 - **Read time** order on the Galleries, Studios and Performers lists (and a studio's or performer's
   galleries): by the time you've spent reading a gallery, or a studio's or performer's galleries
   together, with the time on each card. Only what you've read is listed.
+- **Backup** (*Settings → Backup*): back up the app's settings and database as one .zip in a backup
+  folder (in the background), then download, restore or delete it, or restore from a file. A restore
+  checks the file, waits for running batch jobs, and backs up what it replaces first. Optional
+  automatic backups every 6 hours, day or week, keeping the newest few. Backups include the Stash
+  API key. **Back up Stash's database** asks Stash to save its own backup.
 
 ### Changed
 
+- **The Library is the home page.** The top bar has the Library's Dashboard, Galleries, Studios and
+  Performers, and a **Tools** menu with the tagging and tidying pages. The old Dashboard is
+  *Tools → Overview* (at `/tools`).
 - The *Image tags · most used* list on studio and performer pages is gone: **From its images**
   replaces it. Settings' *Gallery tags* section is now *Copying tags up*.
 

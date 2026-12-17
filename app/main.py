@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
+from . import __version__, backup, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -25,6 +25,7 @@ async def lifespan(_: FastAPI):
     batch.runner.start()
     keeptagged.checker.start()
     ostats.watcher.start()
+    backup.scheduler.start()
     yield
 
 
@@ -70,12 +71,19 @@ async def stash_error(_: Request, exc: StashError):
 # ---- pages / settings ------------------------------------------------------
 @app.get("/")
 def index(request: Request):
-    # Links from before the dashboard took the homepage: /?mode=review&job=5, /?image=12, /?settings=1
+    """Home: the Library (its Dashboard, or Galleries when that's hidden)."""
+    # Links from when the tagging page was the homepage: /?mode=review&job=5, /?image=12, /?settings=1
     params = request.query_params
     if "settings" in params:
         return RedirectResponse("/settings")
     if params:
         return RedirectResponse("/tagging?" + str(params))
+    return RedirectResponse("/library/dashboard" if get_settings().library_dashboard else "/library")
+
+
+@app.get("/tools")
+def tools_page():
+    """The tools' overview (tagging progress, and what's waiting on the other tools)."""
     return FileResponse(ROOT / "static" / "dashboard.html")
 
 
@@ -459,7 +467,8 @@ def write_settings(data: dict):
         except (TypeError, ValueError):
             raise HTTPException(400, "continue_days must be a whole number of days, 0 to 3650 (0: never)")
     for name, low, high in (("gallery_tag_pct", 1, 100), ("gallery_tagged_pct", 1, 100), ("gallery_min_tagged", 1, 100000),
-                            ("owner_tag_pct", 1, 100), ("owner_small_pct", 1, 100), ("owner_min_tagged", 1, 1000000)):
+                            ("owner_tag_pct", 1, 100), ("owner_small_pct", 1, 100), ("owner_min_tagged", 1, 1000000),
+                            ("backup_every_hours", 0, 8760), ("backup_keep", 1, 100)):
         if name in data:
             try:
                 if not low <= int(data[name]) <= high:
@@ -510,11 +519,95 @@ def models():
     return [{"key": m.key, "label": m.label} for m in taggers.MODELS.values()]
 
 
+# ---- backup (Settings → Backup) ------------------------------------------------------------------
+def _backup_status() -> dict:
+    return {"state": backup.state(), "backups": backup.listing(), "folder": str(backup.folder()),
+            "next_auto": backup.next_auto()}
+
+
+@app.get("/api/backup")
+def backup_status():
+    return _backup_status()
+
+
+@app.post("/api/backup")
+def backup_now():
+    if not backup.start_backup("manual"):
+        raise HTTPException(409, "A backup or restore is already under way")
+    return _backup_status()
+
+
+@app.get("/api/backup/file/{name}")
+def backup_download(name: str):
+    path = backup.path_of(name)
+    if path is None:
+        raise HTTPException(404, "No such backup")
+    return FileResponse(path, media_type="application/zip", filename=name)
+
+
+@app.delete("/api/backup/file/{name}")
+def backup_delete(name: str):
+    path = backup.path_of(name)
+    if path is None:
+        raise HTTPException(404, "No such backup")
+    if backup.state()["running"]:
+        raise HTTPException(409, "Wait for the backup or restore under way")
+    path.unlink()
+    return _backup_status()
+
+
+@app.post("/api/backup/restore/{name}")
+def backup_restore(name: str):
+    """Restore a backup that's in the backup folder."""
+    path = backup.path_of(name)
+    if path is None:
+        raise HTTPException(404, "No such backup")
+    try:
+        backup.check(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    if not backup.start_restore(path):
+        raise HTTPException(409, "A backup or restore is already under way")
+    return _backup_status()
+
+
+@app.post("/api/backup/upload")
+async def backup_upload(request: Request):
+    """Restore from a backup file sent as the request's body (it can be gigabytes: streamed to disk)."""
+    if backup.state()["running"]:
+        raise HTTPException(409, "A backup or restore is already under way")
+    path = backup.upload_path()
+    try:
+        with open(path, "wb") as out:
+            async for chunk in request.stream():
+                out.write(chunk)
+        backup.check(path)
+    except ValueError as e:
+        path.unlink(missing_ok=True)
+        raise HTTPException(400, str(e)) from None
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    if not backup.start_restore(path, delete_after=True):
+        path.unlink(missing_ok=True)
+        raise HTTPException(409, "A backup or restore is already under way")
+    return _backup_status()
+
+
+@app.post("/api/backup/stash")
+def backup_stash():
+    """Ask Stash to back up its own database (into Stash's backup folder)."""
+    try:
+        return {"result": backup.backup_stash(stash())}
+    except StashError as e:
+        raise HTTPException(502, f"Stash couldn't make its backup: {e}") from None
+
+
 @app.get("/api/app")
 def app_info():
     """For the navigation bar on every page: the version, and how many batch jobs are running."""
     running = db.conn().execute("SELECT COUNT(*) FROM jobs WHERE status IN ('running', 'pending')").fetchone()[0]
-    return {"version": __version__, "running_jobs": running}
+    return {"version": __version__, "running_jobs": running, "library_dashboard": get_settings().library_dashboard}
 
 
 @app.get("/api/status")
