@@ -7,32 +7,38 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 
-- **Library** (`/library`): browse your Stash galleries (search, studio, performer, tag, rating and
-  reading-status filters), each with its own page, and read them in the app. The reader shows one
-  or two pages at a time, left to right or right to left (manga), with the cover alone in two-page
-  mode, or every page in one scrolled vertical strip (webtoon); it remembers where you are in each gallery and records each sitting (pages and time read)
-  in the app's database. Defaults are under *Settings → Reader*, and the reader can keep its own
-  choices per gallery. A gallery's page can also open it incognito (nothing saved) or mark it read,
-  and the Library's covers and a gallery's page thumbnails can be resized. Reading a finished
-  gallery again keeps your place (it stays finished), and the times each gallery has been read are
-  counted. **Studios** and **Performers** tabs list them with their pictures (or their first
-  gallery's cover), gallery counts and your reading of their galleries; each has its own page with
-  **Continue**, rating and favorite, the tags most used on its images, its galleries and, for a
-  studio, the characters most often in them. A gallery's studio and performers link to those pages. A ♥ marks favorites: in Stash a
-  studio's or performer's own favorite, and a gallery's *Favorite* tag.
-- **Library Dashboard** (`/library/dashboard`, where *Library* in the top bar now opens): **Continue
-  reading** (galleries partway through, newest first; × takes one off until it's read again, with
-  Undo, and ones unread for 60 days drop off), **Recently finished**, and **reading statistics** for
-  7 days, 30 days, 12 months or all time (time and pages read, galleries finished, days read and
-  streak, each against the period before; time read per day or week; the most read studios and
-  performers; the most reread galleries). Shown, hidden and tuned under the new *Settings →
-  Library dashboard*; with the Dashboard hidden, the Library opens on Galleries. When each gallery
-  is finished is now recorded (earlier finishes count once, on their last-read day).
+- **Library** (*Library* in the top bar): browse your Stash galleries and read them in the app.
+  - **Galleries**: search and filter by studio, performer, tag, rating, favorites and reading
+    status, with **✕ Clear** to reset the filters. **☑ Select** picks several covers to mark read or
+    unread together. Untitled galleries are named from their file (`(C84) [Circle] Title (Series)`
+    is *Title*). Covers can be resized.
+  - **Studios** and **Performers** tabs, each with its own page: details, **Continue**, rating and
+    favorite, the tags most used on its images, its galleries, and for a studio the characters most
+    often in them.
+  - **A gallery's page**: **Read** or **Continue**, **Start over**, **Read incognito** (nothing
+    saved), **Mark as read** / **Mark unread**, rating, favorite and *Organized*, and its pages.
+  - **Favorites** (♥): a studio's or performer's own favorite in Stash, and a *Favorite* tag on galleries.
+  - **Dashboard**: **Continue reading** (× takes one off until it's read again; ones unread for 60
+    days drop off), **Recently finished**, and **reading statistics** for 7 days to all time (time
+    and pages read, galleries finished, days read and streak, the most read studios and performers,
+    the most reread galleries). Each section, and the whole tab, can be hidden in *Settings →
+    Library dashboard*.
+- **Reader**: one or two pages at a time, left to right or right to left (manga), or **webtoon**
+  (one vertical strip); fitted to the height or width, or at actual size. Click the sides to turn
+  pages and the middle (or C) for the controls; a notice at either end, and turning again goes back.
+  Clips have their own controls (play/pause with Space, sound with M, volume). Defaults are under
+  *Settings → Reader*, and each gallery can keep its own. Your place in each gallery and each
+  sitting's pages and time are kept in the app's database; rereads keep your place and count reads.
+- **Help**: **?** in the top bar (or the ? key) explains the page you're on.
 
 ### Changed
 
+- **Ratings** moved to *Settings → Library* and apply everywhere: the Tagging page and the Library.
+- The README is much shorter: how each page works is in the app's **?** help.
 - Missing tags: after creating, aliasing or hiding an entry the list stays where it was (the entry
   drops out and the ones below move up) instead of jumping back to the top. The selection buttons and
   a second pager sit in a header that stays at the top while scrolling, with the column headings
@@ -228,7 +234,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.1.0...v0.2.0
