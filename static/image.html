@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="library-page">
+<script src="/static/nav.js"></script>
+<script src="/static/help.js"></script>
+<header class="page-bar">
+  <a id="back" class="button" href="/library/images">← Images</a>
+  <h1 class="page-title" id="title">Image</h1>
+  <div class="spacer"></div>
+  <span id="save-msg" class="muted small" role="status"></span>
+  <button id="revert" type="button" disabled title="Undo the changes not saved yet">Revert</button>
+  <button id="save" type="button" class="primary" disabled title="Save the tag changes to Stash (Ctrl+S)">Save</button>
+</header>
+
+<main class="ip-main" id="main">
+  <div class="ip-media" id="media"></div>
+  <aside class="ip-side">
+    <div class="ip-marks">
+      <span id="rating" class="lib-rating-box"></span>
+      <button id="fav" type="button" class="iv-fav"></button>
+      <button id="o" type="button" class="iv-o" hidden></button>
+    </div>
+
+    <section class="ip-sec">
+      <h3 class="gal-h">In galleries</h3>
+      <div id="places" class="ip-places"></div>
+    </section>
+
+    <section class="ip-sec">
+      <h3 class="gal-h">Details</h3>
+      <dl id="facts" class="ip-facts"></dl>
+    </section>
+
+    <section class="ip-sec">
+      <h3 class="gal-h">Performers <span id="perf-count" class="muted small"></span></h3>
+      <div id="performers" class="chips ip-chips"></div>
+      <h3 class="gal-h ip-gap">Tags <span id="tag-count" class="muted small"></span></h3>
+      <div id="tags" class="chips ip-chips"></div>
+      <div class="add ip-add">
+        <select id="add-kind" title="Add a tag or a performer">
+          <option value="tag">Tag</option>
+          <option value="performer">Performer</option>
+        </select>
+        <input id="add-tag" list="pick-options" placeholder="Add manually…" autocomplete="off"
+          title="A name Stash has, or a new one (created when you save, if Settings allow)">
+        <button id="add-btn" type="button">Add</button>
+      </div>
+    </section>
+
+    <section class="ip-sec">
+      <h3 class="gal-h">Suggested <span id="pred-status" class="muted small"></span></h3>
+      <p id="pred-model" class="muted small ip-model"></p>
+      <ul id="suggestions" class="suggestions"></ul>
+      <details id="more" hidden>
+        <summary>Lower-confidence suggestions (<span id="more-count">0</span>)</summary>
+        <ul id="suggestions-low" class="suggestions"></ul>
+      </details>
+      <p class="hint small">Ticked suggestions are added when you save, as on the Tagging page (which also adds the
+        marker tag set in Settings). <a id="tagging-link" href="#">Open on the Tagging page</a></p>
+    </section>
+  </aside>
+</main>
+
+<datalist id="pick-options"></datalist>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/image.js"></script>
+</body>
+</html>

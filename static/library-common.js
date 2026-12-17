@@ -112,6 +112,53 @@ function entityPicker(box, { label, search, value, onChange }) {
   return { set(v) { current = v; render(); } };
 }
 
+// Tag chips for filtering: each is "must have" (+) or "must not have" (−); click its sign to switch,
+// × to drop it. With two or more "must have" chips, a switch picks all of them or any of them.
+// value: {tags: [{id, name, not}], any}; onChange gets the same shape.
+function tagChips(box, { value, onChange }) {
+  let tags = [...(value?.tags || [])];
+  let any = !!value?.any;
+  let matches = [];
+  let timer;
+  const changed = () => { render(); onChange({ tags: [...tags], any }); };
+  const render = () => {
+    const input = el("input", { type: "search", list: "pick-options", placeholder: "Tag…", class: "picker-input",
+      title: "Add a tag to filter by (then click its + or − to switch must have / must not have)" });
+    const pick = () => matches.find((m) => m.name.toLowerCase() === input.value.trim().toLowerCase());
+    const add = (m) => {
+      if (!tags.some((x) => x.id === m.id)) tags.push({ id: m.id, name: m.name, not: false });
+      changed();
+      box.querySelector(".picker-input")?.focus();
+    };
+    input.addEventListener("input", () => {
+      const found = pick();
+      if (found) { add(found); return; }
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value.trim();
+        if (!q) return;
+        matches = await api("/api/tags/search?" + new URLSearchParams({ q, limit: 20 })).catch(() => []);
+        if (document.activeElement === input) $("pick-options").replaceChildren(...matches.map((m) => el("option", { value: m.name })));
+      }, 200);
+    });
+    input.addEventListener("focus", () => $("pick-options").replaceChildren());
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && pick()) add(pick()); });
+    const chips = tags.map((x) => el("span", { class: "pick-chip tag-chip" + (x.not ? " not" : ""), title: x.not ? "Must not have this tag" : "Must have this tag" },
+      el("button", { type: "button", class: "tag-sign", title: x.not ? "Must not have (click: must have)" : "Must have (click: must not have)",
+        "aria-label": x.not ? `Without ${x.name}: switch to with` : `With ${x.name}: switch to without`,
+        onclick: () => { x.not = !x.not; changed(); } }, x.not ? "−" : "+"),
+      x.name,
+      el("button", { type: "button", class: "pick-x", title: "Drop this tag", "aria-label": `Drop ${x.name}`,
+        onclick: () => { tags = tags.filter((y) => y !== x); changed(); } }, "×")));
+    const musts = tags.filter((x) => !x.not).length;
+    const mode = musts > 1 ? el("button", { type: "button", class: "tag-any", title: "Whether images need all the + tags or any one of them",
+      onclick: () => { any = !any; changed(); } }, any ? "Any of +" : "All of +") : null;
+    box.replaceChildren(...chips, mode || "", input);
+  };
+  render();
+  return { set(v) { tags = [...(v?.tags || [])]; any = !!v?.any; render(); } };
+}
+
 async function loadSettings() {
   const s = await api("/api/settings");
   if (window.applyBlur) applyBlur(s.blur_images);

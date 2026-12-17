@@ -53,6 +53,16 @@ breaking changes; they'll be called out here.
   checks the file, waits for running batch jobs, and backs up what it replaces first. Optional
   automatic backups every 6 hours, day or week, keeping the newest few. Backups include the Stash
   API key. **Back up Stash's database** asks Stash to save its own backup.
+- **Images** in the Library (top bar): every image in Stash, on a fresh random set each visit or in
+  order of added, path, rating, date or 💦. Filter by tags as chips (**+** must have, **−** must not
+  have, all or any of the + tags), title or path, studio, performer, rating, ♥ favorites and 💦.
+  Click an image to view it over the list: ← / → through the results, rating, ♥ and 💦, a link to
+  read its gallery from that page, and a size menu (Fit height by default, Fit width, Fit screen,
+  Actual size). Each thumbnail's ↗ goes to the image's own page.
+- **An image's own page** (`/library/image/{id}`): the picture with its rating, ♥ and 💦, the
+  galleries it's in (**Read from here** opens the reader at its page), its details, and its
+  performers and tags. The model runs when the page opens, with the model and thresholds shown;
+  suggestions and hand-added tags or performers are saved to Stash as on the Tagging page.
 
 ### Changed
 

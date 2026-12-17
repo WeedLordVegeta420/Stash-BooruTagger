@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, backup, batch, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
+from . import __version__, backup, batch, images, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -123,6 +123,16 @@ def gallery_page(gallery_id: str):
     return FileResponse(ROOT / "static" / "gallery.html")
 
 
+@app.get("/library/images")
+def images_page():
+    return FileResponse(ROOT / "static" / "images.html")
+
+
+@app.get("/library/image/{image_id}")
+def image_page(image_id: str):
+    return FileResponse(ROOT / "static" / "image.html")
+
+
 @app.get("/read/{gallery_id}")
 def reader_page(gallery_id: str):
     return FileResponse(ROOT / "static" / "reader.html")
@@ -185,6 +195,40 @@ class GalleryTagsChange(BaseModel):
 def library_gallery_image_tags_add(gallery_id: str, body: GalleryTagsChange):
     gallerytags.change(stash(), gallery_id, body.tag_ids, body.performer_ids, add=not body.remove)
     return _gallery_or_404(gallery_id)
+
+
+# ---- the Images view and an image's page -------------------------------------------------------
+def _image_query(request: Request) -> dict:
+    """The Images view's filters: tag and not can repeat (one per chip)."""
+    q: dict = {}
+    for k, v in request.query_params.multi_items():
+        if k in ("tag", "not"):
+            q.setdefault(k, []).append(v)
+        else:
+            q[k] = v
+    if q.get("sort") and q["sort"] not in images.SORTS:
+        raise HTTPException(400, f"Unknown sort {q['sort']}")
+    if q.get("rating") and not str(q["rating"]).isdigit():
+        raise HTTPException(400, "rating must be 1 to 100")
+    return q
+
+
+@app.get("/api/library/images")
+def library_images(request: Request):
+    return images.listing(stash(), _image_query(request))
+
+
+@app.get("/api/library/images/count")
+def library_images_count(request: Request):
+    return {"count": images.count(stash(), _image_query(request))}
+
+
+@app.get("/api/library/image/{image_id}")
+def library_image(image_id: str):
+    d = images.detail(stash(), image_id)
+    if d is None:
+        raise HTTPException(404, "No such image")
+    return d
 
 
 # ---- an image's rating and O count (the reader) ------------------------------------------------
