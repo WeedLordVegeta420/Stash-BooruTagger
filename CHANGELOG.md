@@ -45,6 +45,9 @@ breaking changes; they'll be called out here.
     typical time from first opening to the last page.
 - **Favorite pages**: a ♡ on each page of a gallery's page, and next to the rating in the reader,
   adds or removes the image's *Favorite* tag in Stash.
+- **Read time** order on the Galleries, Studios and Performers lists (and a studio's or performer's
+  galleries): by the time you've spent reading a gallery, or a studio's or performer's galleries
+  together, with the time on each card. Only what you've read is listed.
 
 ### Changed
 
