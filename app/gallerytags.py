@@ -4,8 +4,13 @@ A tag goes on a gallery when it's on at least `tag_pct` % of the gallery's tagge
 with any tag besides the marker tag), and only once at least `tagged_pct` % of its images, and
 `min_tagged` of them, are tagged: a gallery with 3 of 200 images tagged would get tags from too
 small a sample. Performers follow the same rule. Never copied: the marker tag, the Library's
-Favorite tag (which marks favorite galleries) and the tags listed in Settings (gallery_never_copy).
-Only ever adds; a job records what it added to each gallery, so it can be undone.
+Favorite tag (which marks favorite galleries) and the tags in Settings' two never-copy lists for
+galleries and studios: just those tags (gallery_never_copy), or those with their child tags and
+theirs in turn, from Stash's tag hierarchy (gallery_never_copy_tree). Performers have their own two
+lists (performer_never_copy, performer_never_copy_tree).
+It adds; with the remove option (gallery_remove_never) a job also takes off never-copy tags that
+earlier copy jobs added (never ones put on another way). A job records what it added and took off
+on each gallery, so it can be undone.
 
 Jobs share the batch jobs' table, list, runner and controls (app/batch.py), with kind 'galleries':
 their job_items hold gallery ids.
@@ -78,8 +83,92 @@ def key(name: str) -> str:
     return " ".join(name.replace("_", " ").casefold().split())
 
 
-def never_keys(s: Settings) -> set[str]:
-    return {key(n) for n in s.gallery_never_copy}
+def never_keys(s: Settings, client: StashClient | None = None, kind: str = "galleries") -> set[str]:
+    """The never-copy names (keyed) for galleries, studios or performers: the first list's, and the
+    second list's with every descendant of those tags (which takes a client)."""
+    return never_of(frozen_never(s, kind), client)
+
+
+def frozen_never(s: Settings, kind: str = "galleries") -> dict:
+    """The two never-copy lists for this kind (performers have their own; galleries and studios share
+    theirs) and the remove option, as a job keeps them."""
+    if kind == "performers":
+        lists = (s.performer_never_copy, s.performer_never_copy_tree)
+    else:
+        lists = (s.gallery_never_copy, s.gallery_never_copy_tree)
+    return {"never": list(lists[0]), "never_tree": list(lists[1]), "remove": s.gallery_remove_never}
+
+
+def added_by_jobs(kind: str, item_id: str) -> set[str]:
+    """The tags copy jobs of this kind put on this item and are still theirs: added by a job that
+    wrote (not a dry run, not undone), and not taken off by a later one."""
+    have: set[str] = set()
+    for added, removed in db.conn().execute(
+            """SELECT i.added_tag_ids, i.removed_tag_ids FROM job_items i JOIN jobs j ON j.id = i.job_id
+               WHERE i.image_id = ? AND j.kind = ? AND j.mode = 'apply' AND i.status = 'applied'
+               ORDER BY i.job_id""", (item_id, kind)):
+        have |= set(json.loads(added or "[]"))
+        have -= set(json.loads(removed or "[]"))
+    return have
+
+
+def to_remove(kind: str, item_id: str, on_it: list[dict], never: set[str], settings: dict) -> list[dict]:
+    """With the remove option: the never-copy tags on it that copy jobs added ({id, name})."""
+    if not settings.get("remove"):
+        return []
+    listed = [t for t in on_it if key(t["name"]) in never]
+    ours = added_by_jobs(kind, item_id) if listed else set()
+    return [{"id": t["id"], "name": t["name"]} for t in listed if t["id"] in ours]
+
+
+def never_of(settings: dict, client: StashClient | None) -> set[str]:
+    """The never-copy names (keyed) from a job's settings (jobs from before the second list have none)."""
+    keys = {key(n) for n in settings.get("never") or []}
+    tree = {key(n) for n in settings.get("never_tree") or []}
+    if tree and client is not None:
+        tree = with_descendants(client, tree)
+    return keys | tree
+
+
+TREE_SECONDS = 60
+_tree_lock = threading.Lock()
+_tree: tuple[float, dict[str, str], dict[str, list[str]]] | None = None  # (at, names by id, child ids by id)
+
+
+def forget_tag_tree() -> None:
+    global _tree
+    with _tree_lock:
+        _tree = None
+
+
+def _tag_tree(client: StashClient) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Every tag's name and child tags (one query, kept a minute: a job asks for every item)."""
+    global _tree
+    with _tree_lock:
+        hit = _tree
+    if hit and time.time() - hit[0] < TREE_SECONDS:
+        return hit[1], hit[2]
+    found = client.gql("{ findTags(filter: {per_page: -1}) { tags { id name children { id } } } }")["findTags"]["tags"]
+    names = {t["id"]: t["name"] for t in found}
+    children = {t["id"]: [c["id"] for c in t.get("children") or []] for t in found}
+    with _tree_lock:
+        _tree = (time.time(), names, children)
+    return names, children
+
+
+def with_descendants(client: StashClient, keys: set[str]) -> set[str]:
+    """These names (keyed) plus the names of every child tag of theirs, and children's children."""
+    if not keys:
+        return keys
+    names, children = _tag_tree(client)
+    todo = [i for i, n in names.items() if key(n) in keys]
+    seen = set(todo)
+    while todo:
+        for c in children.get(todo.pop(), []):
+            if c not in seen:  # (a loop in the hierarchy stops here)
+                seen.add(c)
+                todo.append(c)
+    return keys | {key(names[i]) for i in seen if i in names}
 
 
 def plan(g: dict, images: list[dict], rules: GalleryRules, marker: str, never: set[str]) -> dict:
@@ -136,7 +225,7 @@ def preview(client: StashClient, gallery_id: str) -> dict | None:
         return None
     s = get_settings()
     rules = GalleryRules.defaults(s)
-    p = plan(g, images, rules, s.marker_tag, never_keys(s))
+    p = plan(g, images, rules, s.marker_tag, never_keys(s, client))
     pending.record_tags([(gallery_id, p["added"])])
     return {**p, "rules": asdict(rules)}
 
@@ -221,7 +310,7 @@ def create_job(mode: str, scope: str, filt: dict, rules: dict, max_galleries: in
         finally:
             client.close()
     now = time.time()
-    frozen = {"rules": asdict(r), "settings": {"marker_tag": s.marker_tag, "never": list(s.gallery_never_copy)}}
+    frozen = {"rules": asdict(r), "settings": {"marker_tag": s.marker_tag, **frozen_never(s)}}
     cur = db.conn().execute(
         """INSERT INTO jobs (kind, created, updated, status, mode, model, filter_json, rules_json, max_images,
            total_estimate) VALUES (?, ?, ?, 'pending', ?, '', ?, ?, ?, ?)""",
@@ -243,17 +332,23 @@ class Target:
     def work(self, client: StashClient, item_id: str, frozen: dict, dry: bool) -> dict:
         """One item's result: {id, status (applied|skipped|failed), plan, added_tags, added_performers, error}."""
         rules = GalleryRules.from_dict(frozen["rules"], GalleryRules())
-        marker, never = frozen["settings"]["marker_tag"], {key(n) for n in frozen["settings"]["never"]}
+        marker = frozen["settings"]["marker_tag"]
+        never = never_of(frozen["settings"], client)
         g, images = read_gallery(client, item_id)
         if g is None:
             return {"id": item_id, "status": "skipped", "error": "No longer in Stash", "plan": None}
         p = plan(g, images, rules, marker, never)
         p["name"], p["cover"] = library.display_name(g)["name"], (g.get("cover") or {}).get("id")
-        res = {"id": item_id, "status": "applied" if p["added"] else "skipped", "plan": p}
-        if p["added"] and not dry:
+        p["removed"] = to_remove(self.noun, item_id, g.get("tags") or [], never, frozen["settings"])
+        res = {"id": item_id, "status": "applied" if p["added"] or p["removed"] else "skipped", "plan": p}
+        if not dry:
             tags, perfs = [x["id"] for x in p["tags"]], [x["id"] for x in p["performers"]]
-            change(client, item_id, tags, perfs, add=True)
-            res["added_tags"], res["added_performers"] = tags, perfs
+            if p["added"]:
+                change(client, item_id, tags, perfs, add=True)
+                res["added_tags"], res["added_performers"] = tags, perfs
+            if p["removed"]:
+                res["removed_tags"] = [x["id"] for x in p["removed"]]
+                change(client, item_id, res["removed_tags"], [], add=False)
         return res
 
     def targets(self, runner, client: StashClient, job_id: int, filt: dict, cursor: int) -> list[str] | None:
@@ -304,6 +399,7 @@ def run_copy(runner, job_id: int, target: Target) -> None:
     retry = bool(row["retry_failed"])
     stats = json.loads(row["stats_json"] or "{}")
     top, top_perf = Counter(stats.get("top", {})), Counter(stats.get("top_performers", {}))
+    top_removed = Counter(stats.get("top_removed", {}))
     counts = {k: row[k] for k in ("processed", "applied", "skipped", "failed")}
     cursor, run_seconds = row["cursor_last_id"], row["run_seconds"]
     client = StashClient(get_settings())
@@ -336,10 +432,11 @@ def run_copy(runner, job_id: int, target: Target) -> None:
             target.record(results)
             c.executemany(
                 """INSERT OR REPLACE INTO job_items (job_id, image_id, status, reasons, plan, added_tag_ids,
-                   added_performer_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   added_performer_ids, removed_tag_ids, error, processed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [(job_id, r["id"], r["status"], json.dumps(reasons(r["plan"])), db.dump_plan(r["plan"]),
                   json.dumps(r["added_tags"]) if r.get("added_tags") else None,
                   json.dumps(r["added_performers"]) if r.get("added_performers") else None,
+                  json.dumps(r["removed_tags"]) if r.get("removed_tags") else None,
                   r.get("error"), time.time()) for r in results])
             for r in results:
                 if r["id"] in prev:
@@ -351,6 +448,7 @@ def run_copy(runner, job_id: int, target: Target) -> None:
                 if r["status"] == "applied":
                     top.update(t["name"] for t in p["tags"])
                     top_perf.update(x["name"] for x in p.get("performers") or [])
+                    top_removed.update(x["name"] for x in p.get("removed") or [])
                 if p.get("few"):
                     stats["few"] = stats.get("few", 0) + 1
             if page_last is not None:
@@ -359,6 +457,8 @@ def run_copy(runner, job_id: int, target: Target) -> None:
             run_seconds += now - last
             last = now
             stats.update(top=dict(top.most_common(40)), top_performers=dict(top_perf.most_common(40)))
+            if top_removed:
+                stats["top_removed"] = dict(top_removed.most_common(40))
             c.execute(
                 """UPDATE jobs SET cursor_last_id = ?, processed = ?, applied = ?, skipped = ?, failed = ?,
                    run_seconds = ?, stats_json = ?, updated = ? WHERE id = ?""",
@@ -373,7 +473,9 @@ def run_copy(runner, job_id: int, target: Target) -> None:
         tally = Counter(r["status"] for r in results)
         runner._say(f"{len(results)} {noun} {'retried' if retry else 'to #' + results[-1]['id']}: "
                     + ", ".join(f"{tally[k]} {w}" for k, w in (
-                        ("applied", "would get tags" if dry else "got tags"), ("skipped", "with nothing to add"),
+                        ("applied", ("would change" if dry else "changed") if frozen["settings"].get("remove")
+                         else "would get tags" if dry else "got tags"),
+                        ("skipped", "with nothing to change" if frozen["settings"].get("remove") else "with nothing to add"),
                         ("failed", "failed")) if tally[k]))
 
     # The items to do: worked out up front, or a page at a time.
@@ -448,7 +550,8 @@ def undo(runner, job_id: int) -> None:
 
 
 def undo_copy(runner, job_id: int, target: Target) -> None:
-    """Take off exactly what the job added, item by item (tags you added since are kept)."""
+    """Take off exactly what the job added, and put back what it took off, item by item (tags you
+    added since are kept)."""
     from . import batch
     noun = target.noun
     row = db.conn().execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
@@ -459,16 +562,19 @@ def undo_copy(runner, job_id: int, target: Target) -> None:
     client = StashClient(get_settings())
     try:
         rows = db.conn().execute(
-            """SELECT image_id, added_tag_ids, added_performer_ids FROM job_items
-               WHERE job_id = ? AND (added_tag_ids IS NOT NULL OR added_performer_ids IS NOT NULL)
+            """SELECT image_id, added_tag_ids, added_performer_ids, removed_tag_ids FROM job_items
+               WHERE job_id = ? AND (added_tag_ids IS NOT NULL OR added_performer_ids IS NOT NULL
+                                     OR removed_tag_ids IS NOT NULL)
                AND status != 'undone'""", (job_id,)).fetchall()
         done, lock = 0, threading.Lock()
 
         def remove(r) -> None:
             nonlocal done
             tags, perfs = json.loads(r["added_tag_ids"] or "[]"), json.loads(r["added_performer_ids"] or "[]")
+            removed = json.loads(r["removed_tag_ids"] or "[]")
             try:
                 target.change(client, r["image_id"], tags, perfs, add=False)
+                target.change(client, r["image_id"], removed, [], add=True)  # (the never-copy tags it took off)
             except StashError as e:
                 if "not found" not in str(e).lower():  # deleted from Stash since: nothing to take off
                     raise

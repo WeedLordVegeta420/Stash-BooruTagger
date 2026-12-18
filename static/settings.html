@@ -89,8 +89,15 @@
         <input name="owner_min_tagged" type="number" min="1" step="1" class="days-input"> tagged images</label>
       <label class="inline">…or
         <input name="owner_small_pct" type="number" min="1" max="100" step="1" class="days-input"> % of its images tagged, when that's fewer</label>
-      <label>Never copy <span class="hint">(to galleries, studios or performers; comma or newline separated; on almost all of them, so no help finding one)</span>
+      <label>Never copy to galleries or studios <span class="hint">(just these tags; comma or newline separated; on almost all of them, so no help finding one)</span>
         <textarea name="gallery_never_copy" rows="4" placeholder="e.g. 1girl, solo, looking at viewer"></textarea></label>
+      <label>Never copy to galleries or studios, with their child tags <span class="hint">(these tags, their child tags and theirs in turn, from Tag hierarchy)</span>
+        <textarea name="gallery_never_copy_tree" rows="3" placeholder="e.g. multiple girls"></textarea></label>
+      <label>Never copy to performers <span class="hint">(just these tags; to leave a tag out everywhere, list it for both)</span>
+        <textarea name="performer_never_copy" rows="4" placeholder="e.g. AI Generated, Animated, Sound"></textarea></label>
+      <label>Never copy to performers, with their child tags <span class="hint">(these tags, their child tags and theirs in turn)</span>
+        <textarea name="performer_never_copy_tree" rows="3" placeholder="e.g. multiple girls"></textarea></label>
+      <label class="inline"><input name="gallery_remove_never" type="checkbox"> Copy jobs also take off never-copy tags <span class="hint">(only ones copy jobs added; Undo job puts them back)</span></label>
     </section>
 
     <section class="settings-section">

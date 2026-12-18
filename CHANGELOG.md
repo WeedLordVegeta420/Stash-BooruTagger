@@ -21,6 +21,15 @@ breaking changes; they'll be called out here.
   - Tag links on gallery, image, studio and performer pages and on the Dashboard now open the tag's
     page (they listed galleries or images with it).
   - Studios and Performers have a **Tag** filter: only those with that tag in Stash.
+- **Copying tags up: more never-copy lists.** Performers have their own never-copy lists, apart
+  from galleries' and studios' (a tag like *Animated* or *AI Generated* fits a studio but not a
+  character); list a tag in both to leave it out everywhere. Each target also gets a second list
+  whose tags are left out with their child tags and theirs in turn, from the tag hierarchy.
+  - **Upgrading:** the performers' lists start as copies of your current lists, so nothing changes
+    until you edit them.
+- **Copying tags up: take off never-copy tags** (a Settings option, off by default). Copy jobs also
+  take off tags on the never-copy lists that earlier copy jobs added, such as after you add a tag to
+  a list; tags put on by hand or in Stash stay. A dry run shows them, and *Undo job* puts them back.
 
 ### Changed
 

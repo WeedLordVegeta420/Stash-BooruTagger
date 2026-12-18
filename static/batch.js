@@ -601,7 +601,8 @@ function renderGalleryJob() {
       statBlock(labels.failed, fmt(j.failed), pct(j.failed, j.processed), j.failed ? "bad" : "")),
     el("div", { class: "batch-columns" },
       barList(isDry(j) ? `Tags ${noun} would get most` : "Tags added most", sorted(stats.top), j.applied),
-      galleries ? barList(isDry(j) ? "Performers galleries would get most" : "Performers added most", sorted(stats.top_performers), j.applied) : null),
+      galleries ? barList(isDry(j) ? "Performers galleries would get most" : "Performers added most", sorted(stats.top_performers), j.applied) : null,
+      stats.top_removed ? barList(isDry(j) ? "Never-copy tags that would come off most" : "Never-copy tags taken off most", sorted(stats.top_removed), j.applied) : null),
     j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
       el("pre", { class: "log" }, j.log.join("\n"))) : null,
     renderResults(j));
@@ -728,6 +729,10 @@ function resultCard(it) {
       chips.length ? el("div", { class: "chips" }, chips) : (it.error ? null : el("span", { class: "muted small" }, "No tags to apply"))));
 }
 
+// Never-copy tags a copy job takes off (with the remove option): ones earlier copy jobs added.
+const removedChips = (p) => (p.removed || []).map((x) => chip(x.name, "removed",
+  "A never-copy tag an earlier copy job added: taken off (Undo job puts it back)"));
+
 function galleryResult(it) {
   const p = it.plan || {};
   const href = `/library/gallery/${it.image_id}`;
@@ -735,6 +740,7 @@ function galleryResult(it) {
   const chips = [
     ...(p.performers || []).map((x) => chip(`${x.name} ${share(x)}`, "perf added", "Performer, on this share of its tagged images")),
     ...(p.tags || []).map((x) => chip(`${x.name} ${share(x)}`, "added", "On this share of its tagged images")),
+    ...removedChips(p),
   ];
   const note = (label, list) => list?.length ? el("div", { class: "muted small" }, `${label}: ${list.map((x) => x.name).join(", ")}`) : null;
   return el("div", { class: "result" },
@@ -755,7 +761,8 @@ function ownerResult(it) {
   const p = it.plan || {}, k = state.job.kind, one = ONE[k];
   const href = `/library/${one}/${it.image_id}`;
   const share = (x) => `${Math.round(x.share * 100)}%`;
-  const chips = (p.tags || []).map((x) => chip(`${x.name} ${share(x)}`, "added", `On this share of its tagged images${p.sampled ? " (sampled)" : ""}`));
+  const chips = [...(p.tags || []).map((x) => chip(`${x.name} ${share(x)}`, "added", `On this share of its tagged images${p.sampled ? " (sampled)" : ""}`)),
+    ...removedChips(p)];
   const note = (label, list) => list?.length ? el("div", { class: "muted small" }, `${label}: ${list.map((x) => x.name).join(", ")}`) : null;
   return el("div", { class: "result" },
     el("a", { href, title: `Open the ${one}'s page` },

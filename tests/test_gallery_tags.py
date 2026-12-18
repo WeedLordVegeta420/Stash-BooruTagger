@@ -87,6 +87,7 @@ class FakeStash:
         self.image_galleries: dict[str, list[str]] = {}
         self.writes: list[dict] = []
         self.on_read = None
+        self.children: dict[str, list[str]] = {}  # the tag hierarchy: tag id -> its child tag ids
 
     def add(self, gid, spec, own=()):
         self.galleries[gid] = {"id": gid, "title": f"Gallery {gid}", "image_count": len(spec), "files": [],
@@ -102,6 +103,9 @@ class FakeStash:
 
     def gql(self, query, v=None):
         v = v or {}
+        if "findTags" in query:  # the tag tree, for the never-copy tags' descendants
+            return {"findTags": {"tags": [{"id": i, "name": n, "children": [{"id": c} for c in self.children.get(i, [])]}
+                                          for i, n in TAGS.items()]}}
         if "bulkGalleryUpdate" in query:
             inp = v["i"]
             self.writes.append(inp)
@@ -177,6 +181,67 @@ def test_writing_adds_tags_and_performers_and_undo_takes_off_only_those(fake):
     assert names(fake, "1") == {"Already", "Extra"} and fake.galleries["1"]["performers"] == []
 
 
+def test_the_second_never_copy_list_leaves_out_child_tags_and_theirs_too(fake, settings):
+    fake.children = {"mg": ["s"], "s": ["b"], "x": ["mg"]}  # multiple girls > Series > Blonde Hair; Extra above
+    api = TestClient(main.app)
+    p = api.get("/api/library/gallery/1/image-tags").json()  # the first list: just that tag
+    assert [t["name"] for t in p["tags"]] == ["1girl", "Blonde Hair", "Series"]
+    assert [t["name"] for t in p["left_out"]] == ["multiple girls"]
+    settings(marker_tag="Marker", gallery_never_copy=[], gallery_never_copy_tree=["Multiple_Girls"])
+    p = api.get("/api/library/gallery/1/image-tags").json()
+    assert [t["name"] for t in p["tags"]] == ["1girl"]
+    assert [t["name"] for t in p["left_out"]] == ["Blonde Hair", "multiple girls", "Series"]  # (a parent isn't left out)
+    assert run(start("apply"))["applied"] == 1
+    assert names(fake, "1") == {"Already", "1girl"}
+
+
+def test_never_copy_descendants_survive_a_loop_in_the_hierarchy(fake):
+    fake.children = {"s": ["b"], "b": ["s"]}
+    assert gallerytags.with_descendants(fake, {"series"}) == {"series", "blonde hair"}
+    assert gallerytags.with_descendants(fake, set()) == set()
+
+
+def test_jobs_from_before_the_second_list_still_run(fake):
+    fake.children = {"mg": ["s"]}
+    assert gallerytags.never_of({"marker_tag": "Marker", "never": ["multiple girls"]}, fake) == {"multiple girls"}
+    assert gallerytags.never_of({"never": [], "never_tree": ["multiple girls"]}, fake) == {"multiple girls", "series"}
+
+
+def test_the_remove_option_takes_off_only_never_copy_tags_a_copy_job_added(fake, settings):
+    assert run(start("apply"))["applied"] == 1                       # adds 1girl, Series, Blonde Hair
+    fake.galleries["1"]["tags"].append({"id": "x", "name": "Extra"})  # added by hand
+    settings(marker_tag="Marker", gallery_never_copy=["multiple girls", "Series", "Extra"], gallery_remove_never=False)
+    assert run(start("apply"))["applied"] == 0                       # off (the default): nothing taken off
+    assert "Series" in names(fake, "1")
+
+    settings(gallery_remove_never=True)
+    dry = run(start("dry_run"))
+    items = {it["image_id"]: it for it in batch.job_items(dry["id"], None, 100, 0)["items"]}
+    assert [t["name"] for t in items["1"]["plan"]["removed"]] == ["Series"] and dry["applied"] == 1
+    assert "Series" in names(fake, "1")                              # a dry run writes nothing
+
+    job = run(start("apply"))
+    assert job["applied"] == 1 and job["stats"]["top_removed"] == {"Series": 1}
+    assert names(fake, "1") == {"Already", "1girl", "Blonde Hair", "Extra"}  # Extra was put on by hand: kept
+    assert run(start("apply"))["applied"] == 0                       # nothing more to take off
+
+    batch.set_status(job["id"], "undo")
+    gallerytags.undo(batch.runner, job["id"])
+    assert "Series" in names(fake, "1")                              # undo puts it back
+    fake.galleries["1"]["tags"] = [t for t in fake.galleries["1"]["tags"] if t["id"] != "s"]
+    fake.galleries["1"]["tags"].append({"id": "s", "name": "Series"})  # (still the first job's)
+    assert run(start("apply"))["stats"]["top_removed"] == {"Series": 1}
+
+
+def test_a_tag_a_copy_job_took_off_and_you_put_back_by_hand_stays(fake, settings):
+    run(start("apply"))
+    settings(marker_tag="Marker", gallery_never_copy=["multiple girls", "Series"], gallery_remove_never=True)
+    run(start("apply"))
+    assert "Series" not in names(fake, "1")
+    fake.galleries["1"]["tags"].append({"id": "s", "name": "Series"})  # put back by hand
+    assert run(start("apply"))["applied"] == 0 and "Series" in names(fake, "1")
+
+
 def test_a_dry_run_cannot_be_undone(fake):
     job = run(start("dry_run"))
     with pytest.raises(ValueError):
@@ -234,6 +299,9 @@ def test_settings_check_the_gallery_rule(fake):
     assert api.post("/api/settings", json={"gallery_tag_pct": 60, "gallery_never_copy": "solo, 1girl"}).status_code == 200
     s = api.get("/api/settings").json()
     assert s["gallery_tag_pct"] == 60 and s["gallery_never_copy"] == ["solo", "1girl"]
+    assert s["gallery_never_copy_tree"] == []  # (empty by default)
+    assert api.post("/api/settings", json={"gallery_never_copy_tree": "multiple girls\nsmile"}).status_code == 200
+    assert api.get("/api/settings").json()["gallery_never_copy_tree"] == ["multiple girls", "smile"]
     assert api.get("/api/batch/defaults").json()["gallery_rules"]["tag_pct"] == 60
 
 

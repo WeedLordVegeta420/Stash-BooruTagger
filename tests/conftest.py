@@ -18,7 +18,7 @@ import pytest
 
 from collections import OrderedDict
 
-from app import batch, config, danbooru, dashboard, db, duplicates, hierarchy, library, missing, pending, taggers, taggroups
+from app import batch, config, danbooru, dashboard, db, duplicates, gallerytags, hierarchy, library, missing, pending, taggers, taggroups
 from app import stash as stash_module
 from app.config import Settings
 from app.stash import StashClient, StashError
@@ -54,6 +54,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(missing, "_cache", {})
     monkeypatch.setattr(hierarchy, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(danbooru, "_renames_cache", {"at": 0.0, "new": {}, "old": {}})
+    monkeypatch.setattr(gallerytags, "_tree", None)
     monkeypatch.setattr(duplicates, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(taggroups, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(dashboard, "_cache", {})

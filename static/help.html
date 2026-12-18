@@ -64,7 +64,11 @@
       matching a search), or the galleries of one image job's images. A finished image job offers
       <b>Update galleries…</b> for that.</li>
     <li>Never copied: the marker tag, <i>Favorite</i>, and the tags under <i>Settings → Copying tags up</i>
-      (where the defaults are too).</li>
+      (where the defaults are too): two lists for galleries and studios, and two for performers. The second of each
+      pair also leaves out each listed tag's child tags and theirs in turn (from <i>Tag hierarchy</i>).</li>
+    <li>With <i>Copy jobs also take off never-copy tags</i> on (off by default), a job also removes tags on
+      that kind's never-copy lists that an earlier copy job added, for example after you add a tag to a list. Tags
+      put on by hand or in Stash stay. A dry run shows them struck through, and <b>Undo job</b> puts them back.</li>
     <li>It only adds. <b>Dry run</b> shows what each gallery would get; <b>Undo job</b> takes off exactly
       what the job added.</li>
   </ul>
@@ -76,7 +80,8 @@
     itself, not its sub-studios'.</p>
   <ul>
     <li>It checks every studio (or performer) with enough tagged images, or those of one image job's
-      images. Only tags are copied; the never-copy list is the galleries' one.</li>
+      images. Only tags are copied. Studios use the galleries'
+      never-copy lists; performers have their own.</li>
     <li>It only adds, and <b>Undo job</b> takes off exactly what it added.</li>
   </ul>
 

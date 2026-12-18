@@ -98,7 +98,13 @@ class Settings:
     owner_min_tagged: int = 50
     owner_small_pct: int = 50
     # Tags never copied to galleries, studios or performers (on almost all, so no use for finding one).
+    # Never copied to galleries and studios (gallery_*) or to performers (performer_*): just these
+    # tags (*_never_copy), or these with all their descendants (*_never_copy_tree).
     gallery_never_copy: list[str] = field(default_factory=lambda: list(GALLERY_NEVER_COPY))
+    gallery_never_copy_tree: list[str] = field(default_factory=list)
+    performer_never_copy: list[str] = field(default_factory=lambda: list(GALLERY_NEVER_COPY))
+    performer_never_copy_tree: list[str] = field(default_factory=list)
+    gallery_remove_never: bool = False  # copy jobs also take off never-copy tags earlier copy jobs added
     # Keeping new images tagged (app/keeptagged.py): every keep_tagged_every minutes, look for images
     # added to Stash since the last automatic job; once none have arrived for keep_tagged_quiet minutes,
     # tag them in a batch job (and then copy tags up to their galleries). Only between
@@ -125,7 +131,13 @@ def env_overrides() -> dict:
     return {name: os.environ[var] for name, var in ENV_VARS.items() if os.environ.get(var)}
 
 
+# Settings that start as a copy of another one when first added (the performers' never-copy lists
+# began as the one set of lists for galleries, studios and performers alike).
+SEEDED_FROM = {"performer_never_copy": "gallery_never_copy", "performer_never_copy_tree": "gallery_never_copy_tree"}
+
+
 def _coerce(data: dict) -> Settings:
+    data = {**{new: data[old] for new, old in SEEDED_FROM.items() if new not in data and old in data}, **data}
     known = {f.name: f for f in fields(Settings)}
     defaults = Settings()
     kwargs = {}

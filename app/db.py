@@ -40,6 +40,7 @@ JOB_ITEMS_TABLE = """CREATE TABLE IF NOT EXISTS job_items (
     plan                BLOB,              -- what the rules decided (also for dry runs): see dump_plan
     processed_at        REAL NOT NULL,
     reviewed            REAL,              -- when a queued image was saved in the tagger
+    removed_tag_ids     TEXT,              -- JSON list: never-copy tags a copy job took off (for undo)
     PRIMARY KEY (job_id, image_id)
 )"""
 
@@ -327,7 +328,7 @@ def _migrate(c: sqlite3.Connection) -> None:
                  "failed": "INTEGER NOT NULL DEFAULT 0", "run_seconds": "REAL NOT NULL DEFAULT 0",
                  "stats_json": "TEXT", "retry_failed": "INTEGER NOT NULL DEFAULT 0", "recheck_json": "TEXT",
                  "kind": "TEXT NOT NULL DEFAULT 'images'", "origin": "TEXT"},
-        "job_items": {"plan": "TEXT", "reviewed": "REAL"},
+        "job_items": {"plan": "TEXT", "reviewed": "REAL", "removed_tag_ids": "TEXT"},
         "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0",
                              "shelf_hidden_at": "REAL"},
     }

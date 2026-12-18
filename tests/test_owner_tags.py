@@ -49,6 +49,7 @@ class FakeStash:
         self.studios = {}   # id -> {"id", "name", "image_count", "tags"}
         self.images = []    # {"id", "studio": id, "tags": [...]}
         self.writes = []
+        self.children: dict[str, list[str]] = {}  # the tag hierarchy: tag id -> its child tag ids
 
     def add(self, sid, n_images, spec, own=()):
         self.studios[sid] = {"id": sid, "name": f"Studio {sid}", "image_count": n_images, "image_path": "", "tags": tags(*own)}
@@ -63,6 +64,9 @@ class FakeStash:
 
     def gql(self, query, v=None):
         v = v or {}
+        if "findTags" in query:  # the tag tree, for the never-copy tags' descendants
+            return {"findTags": {"tags": [{"id": i, "name": n, "children": [{"id": c} for c in self.children.get(i, [])]}
+                                          for i, n in NAMES.items()]}}
         if "bulkStudioUpdate" in query:
             inp = v["i"]
             self.writes.append(inp)
@@ -118,6 +122,29 @@ def test_a_dry_run_writes_nothing(fake):
     assert job["stats"]["top"] == {"AI Generated": 1, "Blonde Hair": 1}
 
 
+def test_the_second_never_copy_list_leaves_out_child_tags_too(fake, settings):
+    fake.children = {"g1": ["b"]}  # Blonde Hair is under 1girl
+    api = TestClient(main.app)
+    p = api.get("/api/library/studio/1/image-tags").json()  # 1girl on the first list: just that tag
+    assert [t["name"] for t in p["tags"]] == ["AI Generated", "Blonde Hair"]
+    settings(marker_tag="Marker", gallery_never_copy=[], gallery_never_copy_tree=["1girl"])
+    p = api.get("/api/library/studio/1/image-tags").json()
+    assert [t["name"] for t in p["tags"]] == ["AI Generated"]
+    assert sorted(t["name"] for t in p["left_out"]) == ["1girl", "Blonde Hair"]
+    run(ownertags.create_job("studios", "apply", "tagged", {}, {}, None))
+    assert names(fake, "1") == {"Already", "AI Generated"}
+
+
+def test_the_remove_option_on_studios(fake, settings):
+    run(ownertags.create_job("studios", "apply", "tagged", {}, {}, None))  # adds AI Generated, Blonde Hair
+    settings(marker_tag="Marker", gallery_never_copy=["1girl", "Blonde Hair", "Already"], gallery_remove_never=True)
+    job = run(ownertags.create_job("studios", "apply", "tagged", {}, {}, None))
+    assert names(fake, "1") == {"Already", "AI Generated"}  # Already was on it before: kept
+    batch.set_status(job["id"], "undo")
+    ownertags.undo(batch.runner, job["id"], "studios")
+    assert names(fake, "1") == {"Already", "AI Generated", "Blonde Hair"}
+
+
 def test_writing_and_undo(fake):
     job = run(ownertags.create_job("studios", "apply", "tagged", {}, {}, None))
     assert job["applied"] == 1 and names(fake, "1") == {"Already", "AI Generated", "Blonde Hair"}
@@ -152,3 +179,31 @@ def test_a_studio_page_previews_and_adds_the_tags(fake):
     job = api.post("/api/owner-jobs", json={"kind": "performers", "mode": "dry_run"}).json()
     assert job["kind"] == "performers" and job["status"] == "pending"
     assert api.post("/api/owner-jobs", json={"kind": "studios", "scope": "nope"}).status_code == 400
+
+
+def test_performers_have_their_own_never_copy_lists(fake, settings):
+    from app import gallerytags
+    s = settings(gallery_never_copy=["AI Generated"], gallery_never_copy_tree=["g1"],
+                 performer_never_copy=["Blonde Hair"], performer_never_copy_tree=[])
+    assert gallerytags.never_keys(s, None, "studios") == {"ai generated", "g1"}
+    assert gallerytags.never_keys(s, None, "galleries") == {"ai generated", "g1"}
+    assert gallerytags.never_keys(s, None, "performers") == {"blonde hair"}
+    assert gallerytags.frozen_never(s, "performers")["never"] == ["Blonde Hair"]
+    p = TestClient(main.app).get("/api/library/studio/1/image-tags").json()
+    assert [t["name"] for t in p["tags"]] == ["1girl", "Blonde Hair"]  # a studio: the galleries' lists
+
+
+def test_the_performer_lists_start_as_copies_of_the_old_shared_lists(tmp_path):
+    import json
+    from app import config
+    config.CONFIG_PATH.write_text(json.dumps({"gallery_never_copy": ["solo", "Sound"], "gallery_never_copy_tree": ["smile"]}))
+    config._settings = None
+    s = config.get_settings()
+    assert s.performer_never_copy == ["solo", "Sound"] and s.performer_never_copy_tree == ["smile"]
+    s = config.save_settings({"performer_never_copy": "solo"})      # once saved, each list is its own
+    assert s.performer_never_copy == ["solo"] and s.gallery_never_copy == ["solo", "Sound"]
+    config._settings = None
+    assert config.get_settings().performer_never_copy == ["solo"]
+    config.CONFIG_PATH.write_text("{}")                             # a new install: the defaults
+    config._settings = None
+    assert config.get_settings().performer_never_copy == list(config.GALLERY_NEVER_COPY)

@@ -6,7 +6,8 @@ image with any tag besides the marker tag). It qualifies once it has `min_tagged
 500,000 images can't wait for half of them to be tagged, but one with 6 shouldn't go by 1. Its
 tagged images are counted when there are up to SAMPLE of them, else a random SAMPLE.
 
-Never copied: the marker tag, Favorite and the gallery tags' never-copy list (one list for all).
+Never copied: the marker tag, Favorite and two never-copy lists (the second one's tags with their
+descendants): studios share the galleries' lists, performers have their own.
 Only ever adds; jobs record what they added, so they can be undone. They run on the gallery jobs'
 loop (gallerytags.run_copy), with kind 'studios' or 'performers': job_items hold their ids.
 """
@@ -20,7 +21,8 @@ from dataclasses import asdict, dataclass, fields
 
 from . import db, library
 from .config import Settings, get_settings
-from .gallerytags import MODES, Target, _source_images, _source_job, key, never_keys, run_copy, undo_copy
+from .gallerytags import (MODES, Target, _source_images, _source_job, frozen_never, key, never_keys, never_of,
+                          run_copy, to_remove, undo_copy)
 from .matching import perf_label
 from .stash import StashClient
 
@@ -134,7 +136,7 @@ def preview(client: StashClient, kind: str, item_id: str) -> dict | None:
         return None
     s = get_settings()
     rules = OwnerRules.defaults(s)
-    return {**plan(entity, count, images, rules, s.marker_tag, never_keys(s)), "rules": asdict(rules)}
+    return {**plan(entity, count, images, rules, s.marker_tag, never_keys(s, client, kind)), "rules": asdict(rules)}
 
 
 # ---- which ones ------------------------------------------------------------------------------------
@@ -183,17 +185,23 @@ class OwnerTarget(Target):
 
     def work(self, client, item_id, frozen, dry):
         rules = OwnerRules.from_dict(frozen["rules"], OwnerRules())
-        marker, never = frozen["settings"]["marker_tag"], {key(n) for n in frozen["settings"]["never"]}
+        marker = frozen["settings"]["marker_tag"]
+        never = never_of(frozen["settings"], client)
         entity, count, images = read(client, self.kind, item_id)
         if entity is None:
             return {"id": item_id, "status": "skipped", "error": "No longer in Stash", "plan": None}
         p = plan(entity, count, images, rules, marker, never)
         p["name"] = perf_label(entity) if self.kind == "performers" else entity["name"]
-        res = {"id": item_id, "status": "applied" if p["added"] else "skipped", "plan": p}
-        if p["added"] and not dry:
-            tags = [x["id"] for x in p["tags"]]
-            change(client, self.kind, item_id, tags, add=True)
-            res["added_tags"] = tags
+        p["removed"] = to_remove(self.kind, item_id, entity.get("tags") or [], never, frozen["settings"])
+        res = {"id": item_id, "status": "applied" if p["added"] or p["removed"] else "skipped", "plan": p}
+        if not dry:
+            if p["added"]:
+                tags = [x["id"] for x in p["tags"]]
+                change(client, self.kind, item_id, tags, add=True)
+                res["added_tags"] = tags
+            if p["removed"]:
+                res["removed_tags"] = [x["id"] for x in p["removed"]]
+                change(client, self.kind, item_id, res["removed_tags"], add=False)
         return res
 
     def targets(self, runner, client, job_id, filt, cursor):
@@ -245,7 +253,7 @@ def create_job(kind: str, mode: str, scope: str, filt: dict, rules: dict, limit:
     if scope == "job":
         f["job"] = _source_job(filt.get("job"))["id"]
     now = time.time()
-    frozen = {"rules": asdict(r), "settings": {"marker_tag": s.marker_tag, "never": list(s.gallery_never_copy)}}
+    frozen = {"rules": asdict(r), "settings": {"marker_tag": s.marker_tag, **frozen_never(s, kind)}}
     cur = db.conn().execute(
         """INSERT INTO jobs (kind, created, updated, status, mode, model, filter_json, rules_json, max_images,
            total_estimate) VALUES (?, ?, ?, 'pending', ?, '', ?, ?, ?, NULL)""",
