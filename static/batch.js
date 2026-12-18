@@ -357,10 +357,14 @@ async function submitJob(e) {
   const limit = parseInt(f.max_images.value, 10);
   if (f.mode.value !== "dry_run") {
     const n = limit > 0 ? `up to ${fmt(limit)}` : "all matching";
-    const create = rules.auto_create_threshold === "" ? "Missing tags and performers will not be created."
-      : `Missing tags and performers at ≥ ${rules.auto_create_threshold} will be created.`;
+    const never = [rules.auto_threshold === "" && "tags", rules.auto_character_threshold === "" && "performers"].filter(Boolean);
+    const create = (never.length === 1 ? `It never applies ${never[0]} by itself (they're only queued for review). ` : "") +
+      (rules.auto_create_threshold === "" || never.length === 2 ? "Missing tags and performers will not be created."
+        : `Missing tags and performers at ≥ ${rules.auto_create_threshold} will be created.`);
     const marker = state.settings.marker_tag ? ` Checked images also get the "${state.settings.marker_tag}" tag.` : "";
-    if (!confirm(`This job writes to Stash: it adds tags and performers to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })}). ${create}${marker}\n\nNothing is removed, and the job can be undone afterwards. Start it?`)) return;
+    const what = never.length === 2 ? `it checks ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })}) and queues them for review instead of applying anything`
+      : `it adds tags and performers to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })})`;
+    if (!confirm(`This job writes to Stash: ${what}. ${create}${marker}\n\nNothing is removed, and the job can be undone afterwards. Start it?`)) return;
   }
   const body = {
     mode: f.mode.value, filter_mode: f.filter_mode.value, q: f.q.value, model: f.model.value,
@@ -493,7 +497,8 @@ function renderJob() {
 
   const r = j.rules;
   const ruleText = [
-    `existing tags ≥ ${r.auto_threshold}`, `performers ≥ ${r.auto_character_threshold}`,
+    r.auto_threshold != null ? `existing tags ≥ ${r.auto_threshold}` : "never apply tags",
+    r.auto_character_threshold != null ? `performers ≥ ${r.auto_character_threshold}` : "never apply performers",
     r.auto_create_threshold != null ? `create missing ≥ ${r.auto_create_threshold}` : "never create",
     r.review_min_confident ? `queue if < ${r.review_min_confident} confident` : null,
   ].filter(Boolean).join(" · ");

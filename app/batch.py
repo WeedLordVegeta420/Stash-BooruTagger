@@ -29,9 +29,10 @@ BATCH_SIZE = 8         # fastest GPU batch for WD ViT on an RTX 3080
 
 @dataclass
 class Rules:
-    auto_threshold: float = 0.85             # existing general tags at/above this are applied
-    auto_character_threshold: float = 0.95   # existing performers (and their series) at/above this
-    auto_create_threshold: float | None = None  # create new tags/performers at/above this (None = never)
+    # None (left blank): never. Nothing is created without auto-applying it either.
+    auto_threshold: float | None = 0.85             # existing general tags at/above this are applied
+    auto_character_threshold: float | None = 0.95   # existing performers (and their series) at/above this
+    auto_create_threshold: float | None = None      # create new tags/performers at/above this
     review_min_confident: int = 3            # queue if fewer confident tags than this (0 = off)
     # Queue when a confident tag (one that would be auto-applied if it existed) or a likely
     # performer (>= the character threshold) would have to be created.
@@ -42,12 +43,8 @@ class Rules:
     def defaults(cls, s: Settings | None = None) -> "Rules":
         """A new job's rules: the defaults from Settings."""
         s = s or get_settings()
-        create = s.batch_auto_create_threshold.strip()
-        try:
-            create = float(create) if create else None
-        except ValueError:
-            create = None
-        return cls(s.batch_auto_threshold, s.batch_auto_character_threshold, create, s.batch_review_min_confident,
+        return cls(_score(s.batch_auto_threshold), _score(s.batch_auto_character_threshold),
+                   _score(s.batch_auto_create_threshold), s.batch_review_min_confident,
                    s.batch_review_new, s.batch_review_uncertain_characters)
 
     @classmethod
@@ -58,8 +55,8 @@ class Rules:
             if f.name not in data:
                 continue
             v = data[f.name]
-            if f.name == "auto_create_threshold":
-                v = None if v in (None, "") else float(v)
+            if f.name in OPTIONAL:
+                v = None if v is None or str(v).strip() == "" else float(v)
             elif isinstance(getattr(r, f.name), bool):
                 v = bool(v)
             elif isinstance(getattr(r, f.name), int):
@@ -68,6 +65,17 @@ class Rules:
                 v = float(v)
             setattr(r, f.name, v)
         return r
+
+
+OPTIONAL = ("auto_threshold", "auto_character_threshold", "auto_create_threshold")  # blank: never
+
+
+def _score(v) -> float | None:
+    """A threshold from Settings: blank (or unreadable) is None, never."""
+    try:
+        return float(v) if str(v).strip() else None
+    except ValueError:
+        return None
 
 
 # ---- rules -----------------------------------------------------------------------
@@ -82,21 +90,23 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
     create = rules.auto_create_threshold
     for it in items:
         score, name = it["score"], it["display"]
-        if it["kind"] == "performer":
-            need, review_at = rules.auto_character_threshold, s.character_threshold
-        elif it["category"] == "copyright":  # series follow their character
-            need, review_at = rules.auto_character_threshold, s.character_threshold
+        if it["kind"] == "performer" or it["category"] == "copyright":  # (series follow their character)
+            auto, review_at = rules.auto_character_threshold, s.character_threshold
         else:
-            need, review_at = rules.auto_threshold, s.threshold
+            auto, review_at = rules.auto_threshold, s.threshold
+        # need: to be applied; sure: to count as confident (the auto-apply threshold, or with
+        # auto-apply off, the Settings threshold that pre-ticks a suggestion).
+        need = float("inf") if auto is None else auto
+        sure = review_at if auto is None else auto
         # Per-tag rules learned from reviews (see app/feedback.py): a tag's own threshold
-        # raises both bars; "never auto-apply" leaves it for review only.
+        # raises every bar; "never auto-apply" leaves it for review only.
         own = it.get("own_threshold")
         if own is not None:
-            need, review_at = max(need, own), max(review_at, own)
-        if it.get("no_auto"):
-            need = float("inf")
+            need, sure, review_at = max(need, own), max(sure, own), max(review_at, own)
+        if it.get("no_auto"):  # (this one tag, from Accuracy: not confident, and not queued as new either)
+            need = sure = float("inf")
         if it["on_image"]:
-            confident += score >= need
+            confident += score >= sure
             continue
         if it["kind"] == "performer":
             if it["match_id"]:
@@ -119,7 +129,7 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
             elif s.create_missing_tags:
                 if create is not None and score >= max(create, need):
                     plan["new_tags"].append({"name": name, "series": series, "score": score, "booru": it["name"]})
-                elif score >= need and rules.review_new:
+                elif score >= sure and rules.review_new:
                     plan["reasons"].append(f"New {'series ' if series else ''}tag: {name} ({_pct(score)})")
                     plan["missing"].append({"kind": "series" if series else "tag", "name": name, "booru": it["name"]})
     added = sum(len(plan[k]) for k in ("tags", "new_tags", "performers", "new_performers"))

@@ -41,6 +41,9 @@
     built-in defaults). An image is queued when a confident tag or likely performer isn't in Stash
     yet, a likely character is below the threshold, or it has too few confident tags. Missing tags are
     created only at the auto-create threshold (default: never).</p>
+  <p>Leave an auto-apply threshold blank to never apply those tags (or performers) by themselves: images
+    with them are queued for review instead, and nothing is created. A tag then counts as confident at
+    the Settings threshold that pre-ticks it.</p>
   <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
   <ul>
     <li><b>Undo job</b> removes exactly what the job added, and can delete the tags and performers it

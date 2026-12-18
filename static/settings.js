@@ -102,7 +102,7 @@ function suggest() {
   for (const [name, label] of Object.entries(SUGGESTED_FIELDS)) {
     const v = m.suggested[name];
     if (v == null || +form[name].value === v) continue;
-    changed.push(`${label} ${form[name].value} → ${v}`);
+    changed.push(`${label} ${form[name].value || "never"} → ${v}`);
     form[name].value = v;
   }
   note.textContent = changed.length ? `Suggested for this model: ${changed.join(", ")}. Save to keep them, or change them first.`

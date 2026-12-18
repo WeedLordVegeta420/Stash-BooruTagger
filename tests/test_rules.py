@@ -196,7 +196,7 @@ def test_rules_from_dict_coerces_form_values():
 def test_a_new_jobs_rules_come_from_settings():
     from app import config
     assert Rules.defaults(Settings()) == Rules()  # (the built-in values, until changed)
-    s = Settings(batch_auto_threshold=0.9, batch_auto_character_threshold=0.97, batch_auto_create_threshold="0.98",
+    s = Settings(batch_auto_threshold="0.9", batch_auto_character_threshold="0.97", batch_auto_create_threshold="0.98",
                  batch_review_min_confident=5, batch_review_new=False, batch_review_uncertain_characters=False)
     assert Rules.defaults(s) == Rules(0.9, 0.97, 0.98, 5, False, False)
     assert Rules.defaults(Settings(batch_auto_create_threshold="")).auto_create_threshold is None
@@ -204,8 +204,10 @@ def test_a_new_jobs_rules_come_from_settings():
     r = Rules.from_dict({"auto_threshold": "0.7"}, Rules.defaults(s))
     assert r.auto_threshold == 0.7 and r.review_min_confident == 5
     assert Rules.from_dict({"auto_threshold": 0.7}).review_min_confident == 3  # (an old job: built-in values)
-    config.save_settings({"batch_auto_threshold": 0.9})
+    config.save_settings({"batch_auto_threshold": 0.9})  # (a number, as saved before: kept)
     assert Rules.defaults().auto_threshold == 0.9
+    config.save_settings({"batch_auto_threshold": ""})
+    assert Rules.defaults().auto_threshold is None
 
 
 def test_the_settings_page_checks_the_job_defaults_and_the_batch_page_gets_them():
@@ -232,4 +234,48 @@ def test_every_model_has_suggested_thresholds():
     vit = taggers.MODELS["wd-vit-tagger-v3"].suggested
     s = Settings()  # (the default model's suggestions are the built-in values)
     assert vit == {"threshold": s.threshold, "character_threshold": s.character_threshold,
-                   "batch_auto_threshold": s.batch_auto_threshold, "batch_auto_character_threshold": s.batch_auto_character_threshold}
+                   "batch_auto_threshold": float(s.batch_auto_threshold),
+                   "batch_auto_character_threshold": float(s.batch_auto_character_threshold)}
+
+
+# ---- a blank auto-apply threshold: never auto-apply --------------------------------------------
+NEVER = Rules(auto_threshold=None, auto_character_threshold=None, auto_create_threshold=0.5, review_min_confident=2)
+
+
+def test_blank_auto_apply_thresholds_apply_and_create_nothing():
+    plan = decide([tag("long_hair", 0.99, match_id="1"), perf("rem", 0.99, match_id="p1"),
+                   tag("new_tag", 0.99), perf("ram", 0.99)], NEVER, S)
+    assert plan["added"] == 0 and not plan["tags"] and not plan["performers"]
+    assert not plan["new_tags"] and not plan["new_performers"]
+    assert status_for(plan, "auto_review") == "queued"
+    reasons = " | ".join(plan["reasons"])
+    assert "Uncertain character: Rem" in reasons and "New performer: Ram" in reasons and "New tag: new tag" in reasons
+
+
+def test_with_auto_apply_off_confident_means_the_settings_threshold():
+    on_image = [tag("long_hair", 0.5, match_id="1", on_image=True), tag("smile", 0.4, match_id="2", on_image=True)]
+    plan = decide(on_image, NEVER, S)  # 0.5 and 0.4 are both over the 0.35 Settings threshold
+    assert not any("confident" in r for r in plan["reasons"])
+    plan = decide(on_image, Rules(review_min_confident=2), S)  # (with 0.85 to auto-apply: neither counts)
+    assert "Only 0 confident tags" in plan["reasons"]
+
+
+def test_only_tags_can_be_left_to_review():
+    rules = Rules(auto_threshold=None, auto_character_threshold=0.9)
+    plan = decide([tag("long_hair", 0.99, match_id="1"), perf("rem", 0.95, match_id="p1")], rules, S)
+    assert [p["name"] for p in plan["performers"]] == ["Rem"] and not plan["tags"]
+
+
+def test_a_blank_threshold_from_the_job_form_means_never():
+    r = Rules.from_dict({"auto_threshold": "", "auto_character_threshold": " ", "auto_create_threshold": ""})
+    assert r.auto_threshold is None and r.auto_character_threshold is None and r.auto_create_threshold is None
+    assert Rules.from_dict({"auto_threshold": "0.8"}).auto_threshold == 0.8
+
+
+def test_the_job_api_checks_auto_apply_thresholds():
+    from fastapi.testclient import TestClient
+    from app import main
+    api = TestClient(main.app)
+    for bad in ("x", "1.5", "-1"):
+        r = api.post("/api/jobs", json={"mode": "dry_run", "rules": {"auto_threshold": bad}})
+        assert r.status_code == 400 and "blank for never" in r.json()["detail"], bad

@@ -33,6 +33,9 @@ breaking changes; they'll be called out here.
 ### Changed
 
 - The **See all ›** links on the similar lists sit right after the list's name and count.
+- **A blank auto-apply threshold means never**, on a Tag images job and in its Settings defaults:
+  images with those tags (or performers) are queued for review instead, and nothing is created. A
+  tag then counts as confident at the Settings threshold that pre-ticks it.
 - **DanbooruTagQuery runs one image at a time in jobs**: in batches it needs 2–4 GB more GPU memory
   per image (8 don't fit in 12 GB) and gains little speed.
 

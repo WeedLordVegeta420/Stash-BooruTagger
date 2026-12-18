@@ -663,12 +663,12 @@ def write_settings(data: dict):
                 raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
     for name in ("threshold", "character_threshold", "batch_auto_threshold", "batch_auto_character_threshold",
                  "batch_auto_create_threshold"):
-        if name in data and not (name == "batch_auto_create_threshold" and str(data[name]).strip() == ""):
+        if name in data and not (name.startswith("batch_auto") and str(data[name]).strip() == ""):
             try:
                 if not 0 <= float(data[name]) <= 1:
                     raise ValueError
             except (TypeError, ValueError):
-                raise HTTPException(400, f"{name} must be a score from 0 to 1" + (" (or blank: never)" if name == "batch_auto_create_threshold" else ""))
+                raise HTTPException(400, f"{name} must be a score from 0 to 1" + (" (or blank: never)" if name.startswith("batch_auto") else ""))
     if "batch_review_min_confident" in data:
         try:
             if not 0 <= int(data["batch_review_min_confident"]) <= 1000:
@@ -1665,6 +1665,14 @@ def jobs():
 
 @app.post("/api/jobs")
 def create_job(body: JobRequest):
+    for name in batch.OPTIONAL:
+        v = body.rules.get(name)
+        if v is not None and str(v).strip() != "":
+            try:
+                if not 0 <= float(v) <= 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{name} must be a score from 0 to 1, or blank for never")
     try:
         job_id = batch.create_job(body.mode, body.filter_mode, body.q.strip(), body.model or get_settings().model,
                                   body.rules, body.max_images)

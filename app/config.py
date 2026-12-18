@@ -33,8 +33,8 @@ class Settings:
     # The rules a new Tag images job starts with (Batch jobs page), and those keeping new images
     # tagged use. Changing the default model on the Settings page offers that model's suggested
     # values for these and the two thresholds above (taggers.ModelInfo.suggested).
-    batch_auto_threshold: float = 0.85
-    batch_auto_character_threshold: float = 0.95
+    batch_auto_threshold: str = "0.85"  # blank: never auto-apply
+    batch_auto_character_threshold: str = "0.95"  # blank: never auto-apply
     batch_auto_create_threshold: str = ""  # blank: never create
     batch_review_min_confident: int = 3
     batch_review_new: bool = True
@@ -151,6 +151,9 @@ REMOVED_MODELS = {"deepdanbooru", "wd-convnext-tagger-v3", "wd-vit-large-tagger-
 
 def _coerce(data: dict) -> Settings:
     data = {**{new: data[old] for new, old in SEEDED_FROM.items() if new not in data and old in data}, **data}
+    for name in ("batch_auto_threshold", "batch_auto_character_threshold"):  # (saved as numbers before)
+        if isinstance(data.get(name), (int, float)) and not isinstance(data.get(name), bool):
+            data = {**data, name: f"{data[name]:g}"}
     if data.get("model") in REMOVED_MODELS:
         data = {k: v for k, v in data.items() if k != "model"}
     known = {f.name: f for f in fields(Settings)}
