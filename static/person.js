@@ -9,7 +9,7 @@
   const plural = `${kind}s`;
   let person, settings;
 
-  const tagLink = (t) => `/library?${new URLSearchParams({ tag: t.id, tag_name: t.name })}`;
+  const tagLink = (t) => `/library/tag/${t.id}`;
 
   function render() {
     const p = person;

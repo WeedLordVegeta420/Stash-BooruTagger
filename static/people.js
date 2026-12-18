@@ -5,8 +5,9 @@
 const KIND = location.pathname.endsWith("/performers") ? "performer" : "studio";
 const PLURAL = `${KIND}s`;
 const PREFS_KEY = `library-${PLURAL}-prefs`;
-const state = { settings: null, page: 1, seed: 1, data: null };
+const state = { settings: null, tag: null, page: 1, seed: 1, data: null };
 let loadToken = 0;
+let tagPicker;
 
 // ---------------------------------------------------------------- the URL and saved choices
 function toParams() {
@@ -15,6 +16,7 @@ function toParams() {
   if (q) p.set("q", q);
   if ($("favorites").checked) p.set("favorites", "true");
   if ($("empty").checked) p.set("empty", "true");
+  if (state.tag) { p.set("tag", state.tag.id); p.set("tag_name", state.tag.name); }
   for (const id of ["rating", "reading"]) if ($(id).value) p.set(id, $(id).value);
   p.set("sort", $("sort").value);
   p.set("direction", $("direction").dataset.value);
@@ -28,6 +30,8 @@ function fromParams(p) {
   $("q").value = p.get("q") || "";
   $("favorites").checked = p.get("favorites") === "true";
   $("empty").checked = p.get("empty") === "true";
+  state.tag = p.get("tag") ? { id: p.get("tag"), name: p.get("tag_name") || p.get("tag") } : null;
+  tagPicker?.set(state.tag);
   for (const id of ["rating", "reading", "sort", "per-page"]) {
     const v = p.get(id === "per-page" ? "per_page" : id);
     $(id).value = v && [...$(id).options].some((o) => o.value === v) ? v : $(id).options[id === "per-page" ? 1 : 0].value;
@@ -38,7 +42,7 @@ function fromParams(p) {
 }
 
 // Any search or filter set.
-const filtered = () => !!($("q").value.trim() || $("favorites").checked || $("empty").checked ||
+const filtered = () => !!($("q").value.trim() || $("favorites").checked || $("empty").checked || state.tag ||
   $("rating").value || $("reading").value);
 
 // Names read A-Z; the rest most/best/latest first.
@@ -109,6 +113,8 @@ async function init() {
   state.settings = await loadSettings().catch(() => ({}));
   $("rating").replaceChildren(el("option", { value: "" }, "Any rating"),
     ...ratingFilterChoices(state.settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
+  tagPicker = entityPicker($("pick-tag"), { label: "Tag", search: "/api/tags/search", value: null,
+    onChange: (v) => { state.tag = v; restart(); } });
   fromParams(new URLSearchParams(location.search.length > 1 ? location.search : localStorage.getItem(PREFS_KEY) || ""));
   let typing;
   $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(restart, 350); };
@@ -121,6 +127,8 @@ async function init() {
     $("q").value = "";
     $("favorites").checked = $("empty").checked = false;
     $("rating").value = $("reading").value = "";
+    state.tag = null;
+    tagPicker.set(null);
     state.page = 1;
     load({ push: true });
   };

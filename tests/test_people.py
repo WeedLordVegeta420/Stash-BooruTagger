@@ -159,4 +159,17 @@ def test_pages_and_api_checks(stash):
                  "/static/people.js", "/static/person.js"):
         assert api.get(path).status_code == 200, path
     assert api.get("/api/library/studios?sort=nonsense").status_code == 400
-    assert api.get("/api/library/tags").status_code == 404
+    assert api.get("/api/library/groups").status_code == 404
+
+
+def test_a_tag_filter_lists_those_with_that_tag(stash, monkeypatch):
+    assert people._filter("performer", {"tag": "7"})["tags"] == {"value": ["7"], "modifier": "INCLUDES", "depth": 0}
+    assert "tags" not in people._filter("studio", {})
+    sent = []
+    client = library_of()
+    real = client.gql
+    client.gql = lambda query, variables=None: (sent.append(variables), real(query, variables))[1]
+    monkeypatch.setattr("app.main.stash", lambda: client)
+    assert TestClient(app).get("/api/library/performers?tag=7&empty=true").status_code == 200
+    e = next(v["e"] for v in sent if v and "e" in v)
+    assert e["tags"]["value"] == ["7"] and "gallery_count" not in e  # (empty: those without galleries too)

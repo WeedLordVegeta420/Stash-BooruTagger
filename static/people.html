@@ -22,6 +22,7 @@
     <div class="row lib-filters">
       <input id="q" type="search" placeholder="Search names…">
       <label class="check" title="Only those marked favorite in Stash"><input id="favorites" type="checkbox"> ♥ Favorites</label>
+      <span id="pick-tag" title="Only those with this tag in Stash"></span>
       <select id="rating" title="Rating"></select>
       <select id="reading" title="Your reading of their galleries">
         <option value="">Read or not</option>
@@ -63,6 +64,7 @@
   <div class="pager" id="pager-bottom" hidden></div>
 </main>
 
+<datalist id="pick-options"></datalist>
 <div id="toast" class="toast" hidden></div>
 <script src="/static/library-common.js"></script>
 <script src="/static/people.js"></script>

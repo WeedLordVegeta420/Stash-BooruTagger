@@ -317,7 +317,7 @@ async function loadStats(range) {
   renderChart();
   renderTop($("top-studios"), s.studios, "studio");
   renderTop($("top-performers"), s.performers, "performer");
-  renderRanked($("top-tags"), s.tags, { pic: true, href: (e) => `/library?${new URLSearchParams({ tag: e.id, tag_name: e.name })}`, name: (e) => e.name,
+  renderRanked($("top-tags"), s.tags, { pic: true, href: (e) => `/library/tag/${e.id}`, name: (e) => e.name,
     value: (e) => e.seconds, num: readNums, empty: "The tags of the galleries you read in this range show up here." });
   renderCompletion(s);
   renderO(s);

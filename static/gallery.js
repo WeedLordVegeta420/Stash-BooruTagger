@@ -6,7 +6,6 @@ const SHOW_STEP = 120; // page thumbnails shown at a time (some galleries have t
 const ZOOM_KEY = "gallery-thumb-size";  // the thumbnails' width (px), the same for every gallery
 let g, settings, shown = 0;
 
-const libLink = (param, item) => `/library?${new URLSearchParams({ [param]: item.id, [`${param}_name`]: item.name })}`;
 // Always with the page: without one the reader resumes where you are, which Start over and the
 // first page's thumbnail must not do.
 const readUrl = (page) => `/read/${galleryId}?page=${page + 1}`;
@@ -21,16 +20,16 @@ function render() {
     g.circle ? el("span", { class: "gal-label", title: "Circle / artist" }, g.circle) : null,
     g.series ? el("span", { class: "gal-label", title: "Series" }, g.series) : null].filter(Boolean));
   const fact = (term, ...value) => value.flat().some(Boolean) ? [el("dt", {}, term), el("dd", {}, ...value)] : [];
-  const links = (items, param) => items.map((it, i) => [i ? ", " : "", el("a", { href: libLink(param, it) }, it.name)]);
+  const tagLinks = (items) => items.map((it, i) => [i ? ", " : "", el("a", { href: `/library/tag/${it.id}` }, it.name)]);
   $("facts").replaceChildren(
-    // The studio and performers open their own pages; tags list the Library's galleries with that tag.
+    // The studio, performers and tags open their own pages.
     ...fact("Studio", g.studio ? el("a", { href: `/library/studio/${g.studio.id}` }, g.studio.name) : studioTipLine()),
     ...fact("Performers", g.performers.map((p, i) => [i ? ", " : "", el("a", { href: `/library/performer/${p.id}` }, p.name)])),
     ...fact("Pages", fmt(g.pages)),
     ...fact("Date", g.date),
     ...fact("Reading", progressText(g.progress)),
     ...(oCounts ? fact(el("span", { title: "O count: all its pages together" }, "💦"), fmt(oCounts.total)) : []),
-    ...fact("Tags", links(g.tags, "tag")));
+    ...fact("Tags", tagLinks(g.tags)));
   $("details").hidden = !g.details;
   $("details").textContent = g.details || "";
 

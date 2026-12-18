@@ -32,40 +32,45 @@ DETAIL_FIELDS = {
     "performer": FIELDS["performer"] + " o_counter details urls tags { id name }",
 }
 _GQL = {"studio": ("findStudios", "studios", "StudioFilterType", "studio_filter"),
-        "performer": ("findPerformers", "performers", "PerformerFilterType", "performer_filter")}
+        "performer": ("findPerformers", "performers", "PerformerFilterType", "performer_filter"),
+        "tag": ("findTags", "tags", "TagFilterType", "tag_filter")}  # (tags: app/tagview.py)
 
 _lock = threading.Lock()
-_owners: dict[str, tuple[float, str | None, list[str]]] = {}  # gallery id -> (at, studio id, performer ids)
+_owners: dict[str, tuple[float, str | None, list[str], list[str]]] = {}  # gallery id -> (at, studio, performers, tags)
 _stand_ins: dict[tuple[str, str], tuple[float, str | None]] = {}  # (kind, id) -> (at, cover image id)
 _characters: dict[str, tuple[float, list[tuple[str, int]]]] = {}  # studio id -> (at, [(performer id, galleries)])
 
 
 def _galleries_of(kind: str, entity_id: str) -> dict:
-    """A GalleryFilterType for one studio's or performer's galleries (not a parent studio's children's)."""
+    """A GalleryFilterType for one studio's, performer's or tag's galleries (not a parent's children's)."""
     if kind == "studio":
         return {"studios": {"value": [entity_id], "modifier": "INCLUDES", "depth": 0}}
+    if kind == "tag":
+        return {"tags": {"value": [entity_id], "modifier": "INCLUDES", "depth": 0}}
     return {"performers": {"value": [entity_id], "modifier": "INCLUDES"}}
 
 
 # ---- reading, per studio or performer ---------------------------------------------------------
-def _owners_of(client: StashClient, gallery_ids: list[str]) -> dict[str, tuple[str | None, list[str]]]:
+def _owners_of(client: StashClient, gallery_ids: list[str]) -> dict[str, tuple[str | None, list[str], list[str]]]:
+    """Each gallery's (studio, performers, tags)."""
     now = time.time()
     with _lock:
-        known = {g: (v[1], v[2]) for g in gallery_ids if (v := _owners.get(g)) and now - v[0] < OWNERS_SECONDS}
+        known = {g: v[1:] for g in gallery_ids if (v := _owners.get(g)) and now - v[0] < OWNERS_SECONDS}
     missing = [g for g in gallery_ids if g not in known]
     if missing:
         data = client.gql("query($i: [ID!]) { findGalleries(ids: $i, filter: {per_page: -1}) "
-                          "{ galleries { id studio { id } performers { id } } } }", {"i": missing})
+                          "{ galleries { id studio { id } performers { id } tags { id } } } }", {"i": missing})
         with _lock:
             for g in data["findGalleries"]["galleries"]:
-                owner = ((g.get("studio") or {}).get("id"), [p["id"] for p in g.get("performers") or []])
+                owner = ((g.get("studio") or {}).get("id"), [p["id"] for p in g.get("performers") or []],
+                         [t["id"] for t in g.get("tags") or []])
                 _owners[g["id"]] = (now, *owner)
                 known[g["id"]] = owner
     return known
 
 
 def reading(client: StashClient, kind: str) -> dict[str, dict]:
-    """For each studio (or performer) with a gallery you've read: how many read at all, finished and
+    """For each studio (or performer, or tag) with a gallery you've read: how many read at all, finished and
     in progress (a first read or a reread under way), when last read, the time spent reading its
     galleries, and the gallery to continue."""
     rows = db.conn().execute(
@@ -75,8 +80,8 @@ def reading(client: StashClient, kind: str) -> dict[str, dict]:
     seconds = library.read_seconds()
     out: dict[str, dict] = {}
     for r in rows:
-        studio, performers = owners.get(r["gallery_id"], (None, []))
-        for eid in ([studio] if studio else []) if kind == "studio" else performers:
+        studio, performers, tags = owners.get(r["gallery_id"], (None, [], []))
+        for eid in ([studio] if studio else []) if kind == "studio" else performers if kind == "performer" else tags:
             s = out.setdefault(eid, {"read": 0, "finished": 0, "reading": 0, "last_read": 0.0, "seconds": 0.0,
                                      "continue": None, "_continue_at": -1.0})
             s["read"] += 1
@@ -147,6 +152,8 @@ def _filter(kind: str, q: dict) -> dict:
         f["favorite" if kind == "studio" else "filter_favorites"] = True
     if q.get("rating"):
         f["rating100"] = {"value": int(q["rating"]) - 1, "modifier": "GREATER_THAN"}
+    if q.get("tag"):  # those with this tag themselves (not a child tag)
+        f["tags"] = {"value": [q["tag"]], "modifier": "INCLUDES", "depth": 0}
     return f
 
 

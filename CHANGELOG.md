@@ -7,6 +7,21 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Tags in the Library** (new top-bar tab, after *Performers*): every tag in use on galleries or
+  images (*Show* narrows it to galleries or images, or widens it to every tag), with its picture or
+  a stand-in (its first gallery's cover, or its first image), gallery and image counts, and your
+  reading of its galleries. Search names and aliases, pick a *Parent* to list its child tags (a
+  card's "N child tags" does the same), ♥ favorites, and order by name, counts, recently added,
+  recently read, Read time or 💦 (its images' O counts added up).
+  - **A tag's page**: its description, aliases, parent and child tags, counts, 💦, your reading,
+    *Continue*, favorite, rows of its images, performers and studios (*See all* opens the Images
+    view, or the Performers or Studios list with that tag), and its galleries.
+  - Tag links on gallery, image, studio and performer pages and on the Dashboard now open the tag's
+    page (they listed galleries or images with it).
+  - Studios and Performers have a **Tag** filter: only those with that tag in Stash.
+
 ### Changed
 
 - **A much smaller database.** Saved predictions are stored compactly (each tag as a number with its

@@ -12,6 +12,7 @@
     { path: "/library/images", id: "images", label: "Images", title: "Browse images from every gallery", also: ["/library/image/"] },
     { path: "/library/studios", id: "studios", label: "Studios", title: "Browse studios", also: ["/library/studio/"] },
     { path: "/library/performers", id: "performers", label: "Performers", title: "Browse performers", also: ["/library/performer/"] },
+    { path: "/library/tags", id: "tags", label: "Tags", title: "Browse tags", also: ["/library/tag/"] },
   ];
   // Everything else, in the Tools menu, in groups.
   const TOOLS = [

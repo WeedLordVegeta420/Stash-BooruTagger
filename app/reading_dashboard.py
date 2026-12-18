@@ -117,7 +117,7 @@ def _top(client: StashClient, kind: str, per_gallery: dict[str, float]) -> list[
     seconds: dict[str, float] = {}
     galleries: dict[str, int] = {}
     for gid, secs in per_gallery.items():
-        studio, performers = owners.get(gid, (None, []))
+        studio, performers, _ = owners.get(gid, (None, [], []))
         for eid in ([studio] if studio else []) if kind == "studio" else performers:
             seconds[eid] = seconds.get(eid, 0) + secs
             galleries[eid] = galleries.get(eid, 0) + 1

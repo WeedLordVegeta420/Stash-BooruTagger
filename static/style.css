@@ -589,6 +589,16 @@ a.button[hidden] { display: none; }
 .lib-card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-badge { position: absolute; top: 6px; left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 8px; background: #000b; }
 .lib-badge.done { color: var(--good); }
+/* A tag card's "N child tags": lists them (bottom right, clear of the stand-in mark) */
+.lib-badge.lib-children { top: auto; left: auto; bottom: 6px; right: 6px; border: 0; color: inherit; cursor: pointer; font: inherit; font-size: 11px; }
+.lib-badge.lib-children:hover, .lib-badge.lib-children:focus-visible { background: var(--accent); color: #fff; }
+#images-section, .tag-row-section { margin-bottom: 22px; } /* (a tag's page: its rows, then its galleries) */
+/* A performer or studio in a tag page's row: a picture as the images row's, with its name under it */
+.tag-ent { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: inherit; text-decoration: none; }
+.tag-ent:hover .sim-img { border-color: var(--accent); }
+.tag-ent:hover .tag-ent-name { color: var(--accent); }
+.tag-ent-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.tag-ent-none { display: flex; height: 100%; align-items: center; justify-content: center; text-align: center; }
 .lib-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: #000a; }
 .lib-progress > div { height: 100%; background: var(--accent); }
 

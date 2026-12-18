@@ -25,6 +25,8 @@ It has mostly been tested with anime-style content, but works with photorealisti
   status, and read them in the app (one or two pages, manga order, or webtoon). Your place is kept,
   and a Dashboard shows what to continue and how much you read. Browse images on their own too, each
   with a page of its own, and find similar images and galleries by their characters and content.
+  Studios, performers and tags each have a list and a page of their own, with your reading of their
+  galleries.
 
 ## Screenshots
 

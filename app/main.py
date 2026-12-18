@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, backup, batch, images, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, backup, batch, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -144,6 +144,16 @@ def library_dashboard_page():
 @app.get("/library/performers")
 def people_page():
     return FileResponse(ROOT / "static" / "people.html")
+
+
+@app.get("/library/tags")
+def tags_page():
+    return FileResponse(ROOT / "static" / "tags.html")
+
+
+@app.get("/library/tag/{tag_id}")
+def tag_page(tag_id: str):
+    return FileResponse(ROOT / "static" / "tag.html")
 
 
 @app.get("/library/studio/{entity_id}")
@@ -356,6 +366,7 @@ def image_o(image_id: str, body: OChange):
     count = stash().change_o(image_id, body.up)
     ostats.pressed(image_id, body.gallery_id, 1 if body.up else -1, count)
     library.forget_o_totals()
+    tagview.forget_o()
     return image_marks(image_id)
 
 
@@ -457,15 +468,50 @@ def _kind(kind: str) -> str:
     return kind
 
 
+# ---- tags (before the studios' and performers' routes, which would take /api/library/tags)
+@app.get("/api/library/tags")
+def library_tags(q: str = "", show: str = "any", parent: str = "", favorites: bool = False, reading: str = "",
+                 sort: str = "name", direction: str = "asc", seed: int = 1, page: int = 1, per_page: int = 60):
+    if show not in tagview.SHOW:
+        raise HTTPException(400, f"Unknown show {show}")
+    if sort not in tagview.SORTS:
+        raise HTTPException(400, f"Unknown sort {sort}")
+    return tagview.entities(stash(), {"q": q.strip(), "show": show, "parent": parent.strip(), "favorites": favorites,
+                                      "reading": reading, "sort": sort, "direction": direction, "seed": seed,
+                                      "page": page, "per_page": per_page})
+
+
+def _tag_or_404(tag_id: str) -> dict:
+    t = tagview.entity(stash(), tag_id)
+    if t is None:
+        raise HTTPException(404, "No such tag")
+    return t
+
+
+@app.get("/api/library/tag/{tag_id}")
+def library_tag(tag_id: str):
+    return _tag_or_404(tag_id)
+
+
+class TagEdit(BaseModel):
+    favorite: bool | None = None
+
+
+@app.post("/api/library/tag/{tag_id}")
+def library_tag_edit(tag_id: str, body: TagEdit):
+    tagview.update(stash(), tag_id, body.favorite)
+    return _tag_or_404(tag_id)
+
+
 @app.get("/api/library/{kinds}s")
 def library_people(kinds: str, q: str = "", favorites: bool = False, rating: str = "", reading: str = "",
-                   empty: bool = False, sort: str = "name", direction: str = "asc", seed: int = 1,
+                   empty: bool = False, tag: str = "", sort: str = "name", direction: str = "asc", seed: int = 1,
                    page: int = 1, per_page: int = 60):
     kind = _kind(kinds)
     if sort not in (*people.SORTS, "read", "time"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return people.entities(stash(), kind, {"q": q.strip(), "favorites": favorites, "rating": rating, "reading": reading,
-                                           "empty": empty, "sort": sort, "direction": direction, "seed": seed,
+                                           "empty": empty, "tag": tag.strip(), "sort": sort, "direction": direction, "seed": seed,
                                            "page": page, "per_page": per_page})
 
 
@@ -515,9 +561,9 @@ def library_person_edit(kind: str, entity_id: str, body: PersonEdit):
 
 @app.get("/api/library/picture/{kind}/{entity_id}")
 def library_picture(kind: str, entity_id: str):
-    """A studio's or performer's own picture (Stash needs the API key, which the browser hasn't got).
+    """A studio's, performer's or tag's own picture (Stash needs the API key, which the browser hasn't got).
     The URL carries the picture's version, so it can be cached for long."""
-    url = people.picture_url(stash(), _kind(kind), entity_id)
+    url = people.picture_url(stash(), kind if kind == "tag" else _kind(kind), entity_id)
     if url is None:
         raise HTTPException(404, "No picture")
     data, ctype = stash().fetch_bytes(url)

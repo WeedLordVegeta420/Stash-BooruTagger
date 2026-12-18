@@ -112,9 +112,9 @@ const touched = () => state.removed.size > 0 || state.manual.size > 0 || state.e
 function chip(kind, x) {
   const k = `${kind}:${x.id}`;
   const removed = state.removed.has(k);
-  const href = kind === "performer" ? `/library/performer/${x.id}` : `/library/images?${new URLSearchParams({ tag: `${x.id}:${x.name}` })}`;
+  const href = `/library/${kind === "performer" ? "performer" : "tag"}/${x.id}`;
   return el("span", { class: "chip" + (kind === "performer" ? " perf" : "") + (removed ? " removed" : "") },
-    el("a", { href, title: kind === "performer" ? "The performer's page" : "Images with this tag" }, x.name),
+    el("a", { href, title: kind === "performer" ? "The performer's page" : "The tag's page" }, x.name),
     el("button", { type: "button", title: removed ? "Keep it" : "Take it off (when you save)", "aria-label": removed ? `Keep ${x.name}` : `Remove ${x.name}`,
       onclick: () => { removed ? state.removed.delete(k) : state.removed.add(k); renderTags(); } }, removed ? "↺" : "×"));
 }
