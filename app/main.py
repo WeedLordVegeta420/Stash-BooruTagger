@@ -661,6 +661,20 @@ def write_settings(data: dict):
                     raise ValueError
             except (TypeError, ValueError):
                 raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
+    for name in ("threshold", "character_threshold", "batch_auto_threshold", "batch_auto_character_threshold",
+                 "batch_auto_create_threshold"):
+        if name in data and not (name == "batch_auto_create_threshold" and str(data[name]).strip() == ""):
+            try:
+                if not 0 <= float(data[name]) <= 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{name} must be a score from 0 to 1" + (" (or blank: never)" if name == "batch_auto_create_threshold" else ""))
+    if "batch_review_min_confident" in data:
+        try:
+            if not 0 <= int(data["batch_review_min_confident"]) <= 1000:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(400, "batch_review_min_confident must be a whole number, 0 to 1000 (0: off)")
     for name, low, high in (("keep_tagged_every", 1, 1440), ("keep_tagged_quiet", 0, 1440)):
         if name in data:
             try:
@@ -702,7 +716,7 @@ def keep_tagged_change(body: KeepTaggedChange):
 
 @app.get("/api/models")
 def models():
-    return [{"key": m.key, "label": m.label} for m in taggers.MODELS.values()]
+    return [{"key": m.key, "label": m.label, "suggested": m.suggested} for m in taggers.MODELS.values()]
 
 
 # ---- backup (Settings → Backup) ------------------------------------------------------------------
@@ -1172,7 +1186,7 @@ class JobRequest(BaseModel):
 @app.get("/api/batch/defaults")
 def batch_defaults():
     from dataclasses import asdict as _asdict
-    return {"rules": _asdict(batch.Rules()), "gallery_rules": _asdict(gallerytags.GalleryRules.defaults()),
+    return {"rules": _asdict(batch.Rules.defaults()), "gallery_rules": _asdict(gallerytags.GalleryRules.defaults()),
             "owner_rules": _asdict(ownertags.OwnerRules.defaults()),
             "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
             "device": taggers.loaded_device(), "db": db.stats()}

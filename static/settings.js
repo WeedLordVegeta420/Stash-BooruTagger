@@ -90,8 +90,30 @@ function markDirty() {
   return dirty;
 }
 
+// Changing the default model fills in its suggested thresholds (still to be saved; Revert undoes it).
+const SUGGESTED_FIELDS = { threshold: "General threshold", character_threshold: "Character threshold",
+  batch_auto_threshold: "Auto-apply tags", batch_auto_character_threshold: "Auto-apply performers" };
+let models = [];
+function suggest() {
+  const m = models.find((x) => x.key === form.model.value);
+  const note = $("model-suggested");
+  if (!m?.suggested) { note.hidden = true; return; }
+  const changed = [];
+  for (const [name, label] of Object.entries(SUGGESTED_FIELDS)) {
+    const v = m.suggested[name];
+    if (v == null || +form[name].value === v) continue;
+    changed.push(`${label} ${form[name].value} → ${v}`);
+    form[name].value = v;
+  }
+  note.textContent = changed.length ? `Suggested for this model: ${changed.join(", ")}. Save to keep them, or change them first.`
+    : "These already are the suggested values for this model.";
+  note.hidden = false;
+  markDirty();
+}
+
 async function load() {
-  const [models, s] = await Promise.all([api("/api/models"), api("/api/settings")]);
+  const s = await Promise.all([api("/api/models"), api("/api/settings")]).then(([m, s]) => { models = m; return s; });
+  $("model-suggested").hidden = true;
   form.model.replaceChildren(...models.map((m) => Object.assign(document.createElement("option"), { value: m.key, textContent: m.label })));
   saved = s;
   applyBlur(s.blur_images);
@@ -120,11 +142,12 @@ async function save() {
 }
 
 // ---------------------------------------------------------------- wiring
+form.model.addEventListener("change", suggest);
 form.addEventListener("input", markDirty);
 form.addEventListener("change", markDirty);
 form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
 $("settings-save").onclick = save;
-$("settings-revert").onclick = () => { fill(saved); };
+$("settings-revert").onclick = () => { fill(saved); $("model-suggested").hidden = true; };
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); save(); }
 });

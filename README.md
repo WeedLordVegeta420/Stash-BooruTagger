@@ -202,10 +202,11 @@ Downloaded from Hugging Face the first time each is used; they keep their own li
 | Model | Notes | License |
 |---|---|---|
 | `wd-vit-tagger-v3` (default) | [SmilingWolf](https://huggingface.co/SmilingWolf) WD v3, ONNX, fast on CPU | Apache-2.0 |
-| `wd-swinv2` / `wd-convnext` / `wd-vit-large` / `wd-eva02-large` | Larger WD v3 variants: more accurate, slower | Apache-2.0 |
-| `wd-eva02-tagger-2026-canary` | [ashen-sensored](https://huggingface.co/ashen-sensored/wd-eva02-tagger-2026-canary)'s retraining of WD EVA02 Large v3 on Danbooru up to May 2026 (16,473 tags, about 6,000 of them new), in the [ONNX conversion by Misaka41Z](https://huggingface.co/Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2) (a fixed revision, checked against the original). Its scores run higher: a threshold around 0.6 matches 0.35 on the others | Apache-2.0 |
+| `wd-swinv2-tagger-v3` | A little more accurate than ViT at about the same speed | Apache-2.0 |
+| `wd-eva02-large-tagger-v3` | [SmilingWolf](https://huggingface.co/SmilingWolf)'s largest WD v3: more accurate, slower; its scores run higher (balance point 0.53) | Apache-2.0 |
+| `wd-eva02-tagger-2026-canary` | [ashen-sensored](https://huggingface.co/ashen-sensored/wd-eva02-tagger-2026-canary)'s retraining of WD EVA02 Large v3 on Danbooru up to May 2026 (16,473 tags, about 6,000 of them new), in the [ONNX conversion by Misaka41Z](https://huggingface.co/Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2) (a fixed revision, checked against the original). Its scores run higher: about 0.56 matches 0.35 on WD ViT (Settings suggests the values for each model) | Apache-2.0 |
 | `camie-tagger-v2` | [Camais03/camie-tagger-v2](https://huggingface.co/Camais03/camie-tagger-v2), ONNX: 70,527 Danbooru tags, series included (as tags); its artist, year and meta tags are left out | GPL-3.0 |
-| `danbooru-tag-query-l16` / `-b16` | [realphongha/danbooru-tag-query](https://huggingface.co/realphongha/danbooru-tag-query) (a fixed revision): DINOv3 with a tag query head, 11,424 tags with series (as tags) but no ratings. L/16 (1.3 GB) scores above WD EVA02 Large in its author's tests; B/16 (390 MB) is about WD SwinV2's level | [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/) |
+| `danbooru-tag-query-l16` / `-b16` | [realphongha/danbooru-tag-query](https://huggingface.co/realphongha/danbooru-tag-query) (a fixed revision): DINOv3 with a tag query head, 11,424 tags with series (as tags) but no ratings. L/16 (1.3 GB) scores above WD EVA02 Large in its author's tests; B/16 (390 MB) is WD ViT's size, and slightly ahead of WD SwinV2 in the same tests | [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/) |
 
 Tag names come from Danbooru, and predictions can be wrong or offensive: review before saving, or
 use a batch job's review queue.

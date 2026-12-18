@@ -102,12 +102,20 @@ def test_danbooru_tag_query_reads_its_tags_from_its_folder(files, monkeypatch):
 def test_the_models_offered_and_deepdanbooru_gone(settings):
     assert {"wd-eva02-tagger-2026-canary", "camie-tagger-v2", "danbooru-tag-query-l16", "danbooru-tag-query-b16"} <= set(taggers.MODELS)
     assert all(m.revision for m in taggers.MODELS.values() if m.kind != "wd" or "canary" in m.key)
-    assert "deepdanbooru" not in taggers.MODELS
+    assert not {"deepdanbooru", "wd-convnext-tagger-v3", "wd-vit-large-tagger-v3"} & set(taggers.MODELS)
+    assert "wd-swinv2-tagger-v3" in taggers.MODELS
 
 
 def test_a_saved_choice_of_deepdanbooru_goes_back_to_the_default(tmp_path):
     from app import config
-    config.CONFIG_PATH.write_text(json.dumps({"model": "deepdanbooru", "threshold": 0.4}))
-    config._settings = None
-    s = config.get_settings()
-    assert s.model == config.Settings().model and s.threshold == 0.4
+    for gone in ("deepdanbooru", "wd-convnext-tagger-v3"):
+        config.CONFIG_PATH.write_text(json.dumps({"model": gone, "threshold": 0.4}))
+        config._settings = None
+        s = config.get_settings()
+        assert s.model == config.Settings().model and s.threshold == 0.4
+
+
+def test_danbooru_tag_query_runs_one_image_at_a_time_in_jobs():
+    assert all(taggers.MODELS[k].batch == 1 for k in ("danbooru-tag-query-l16", "danbooru-tag-query-b16"))
+    assert all(m.batch == 8 for m in taggers.MODELS.values() if m.kind != "tagquery")
+    assert set(taggers.SUGGESTED) == set(taggers.MODELS)

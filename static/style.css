@@ -83,6 +83,9 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; }
 .help-body h3 { margin: 16px 0 6px; font-size: 14px; }
 .help-body p, .help-body ul, .help-body ol { margin: 0 0 10px; }
 .help-body li { margin-bottom: 4px; }
+.help-table { border-collapse: collapse; margin: 0 0 8px; font-size: 13px; }
+.help-table th, .help-table td { padding: 4px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.help-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .help-body code { background: var(--panel-2); padding: 0 4px; border-radius: 4px; font-size: 12.5px; }
 .help-body kbd { display: inline-block; min-width: 16px; text-align: center; padding: 0 5px; border: 1px solid var(--border);
   border-bottom-width: 2px; border-radius: 4px; background: var(--panel-2); font: 12px/1.5 inherit; }

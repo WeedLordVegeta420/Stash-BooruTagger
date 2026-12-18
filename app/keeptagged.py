@@ -148,7 +148,7 @@ def _follow_up() -> None:
 
 def _start_job(s: Settings, after: int, upto: int) -> int:
     return batch.create_job("auto_review", "unmarked" if s.marker_tag else "all", "", s.model,
-                            asdict(batch.Rules()), None, after=after, upto=upto, origin="auto")
+                            asdict(batch.Rules.defaults(s)), None, after=after, upto=upto, origin="auto")
 
 
 # ---- one check ----------------------------------------------------------------------------------

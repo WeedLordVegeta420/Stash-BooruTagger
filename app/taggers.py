@@ -30,29 +30,51 @@ class ModelInfo:
     repo: str
     revision: str | None = None  # a commit, for repos that might change under us (checked against the original)
     path: str = ""  # the folder in the repo, for repos holding several models
+    batch: int = 8  # images run together in a job (DanbooruTagQuery: 1, see below)
+
+    @property
+    def suggested(self) -> dict:
+        """The thresholds the Settings page suggests for this model (SUGGESTED)."""
+        return dict(zip(SUGGESTED_FIELDS, SUGGESTED[self.key]))
+
+
+# Thresholds at which each model ticks (and auto-applies) as many tags and characters as WD ViT does
+# at the app's defaults: measured on 1,496 random images from one large library, counting only the
+# tags both models know. (Each model's scores run differently, so the same number means different
+# things: Camie's 0.59 is ViT's 0.35.)
+SUGGESTED_FIELDS = ("threshold", "character_threshold", "batch_auto_threshold", "batch_auto_character_threshold")
+SUGGESTED = {
+    "wd-vit-tagger-v3": (0.35, 0.85, 0.85, 0.95),
+    "wd-swinv2-tagger-v3": (0.36, 0.88, 0.86, 0.95),
+    "wd-eva02-large-tagger-v3": (0.49, 0.86, 0.90, 0.95),
+    "wd-eva02-tagger-2026-canary": (0.56, 0.64, 0.87, 0.77),
+    "camie-tagger-v2": (0.59, 0.75, 0.81, 0.88),
+    "danbooru-tag-query-l16": (0.35, 0.65, 0.88, 0.98),
+    "danbooru-tag-query-b16": (0.34, 0.73, 0.86, 0.95),
+}
 
 
 MODELS: dict[str, ModelInfo] = {
     m.key: m
     for m in [
         ModelInfo("wd-vit-tagger-v3", "WD ViT v3 (fast, recommended)", "wd", "SmilingWolf/wd-vit-tagger-v3"),
-        ModelInfo("wd-swinv2-tagger-v3", "WD SwinV2 v3", "wd", "SmilingWolf/wd-swinv2-tagger-v3"),
-        ModelInfo("wd-convnext-tagger-v3", "WD ConvNeXt v3", "wd", "SmilingWolf/wd-convnext-tagger-v3"),
-        ModelInfo("wd-vit-large-tagger-v3", "WD ViT Large v3 (slow, accurate)", "wd", "SmilingWolf/wd-vit-large-tagger-v3"),
+        ModelInfo("wd-swinv2-tagger-v3", "WD SwinV2 v3 (fast, a little more accurate than ViT)", "wd", "SmilingWolf/wd-swinv2-tagger-v3"),
         ModelInfo("wd-eva02-large-tagger-v3", "WD EVA02 Large v3 (slow, most accurate)", "wd", "SmilingWolf/wd-eva02-large-tagger-v3"),
         # ashen-sensored/wd-eva02-tagger-2026-canary, retrained from EVA02 Large v3 on Danbooru to May 2026
         # (16,473 tags, 6,000 of them new), as converted to ONNX by Misaka41Z: this revision gives the
         # original's scores to within 0.00001.
-        ModelInfo("wd-eva02-tagger-2026-canary", "WD EVA02 2026 Canary (slow, newest tags; scores run higher: try a 0.6 threshold)",
+        ModelInfo("wd-eva02-tagger-2026-canary", "WD EVA02 2026 Canary (slow, newest tags)",
                   "wd", "Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2", "0a86acfa093b33b8818667820e52fc5eccf27ff8"),
         ModelInfo("camie-tagger-v2", "Camie Tagger v2 (70,000 tags, with series)", "camie", "Camais03/camie-tagger-v2",
                   "7d40c1b85b86ab4f607b2caf26b1b50c99db743e"),
+        # DanbooruTagQuery's tag query head needs 2-4 GB of GPU memory more per image in a batch (a
+        # batch of 8 doesn't fit in 12 GB), and batching gains it little: one image at a time.
         ModelInfo("danbooru-tag-query-l16", "DanbooruTagQuery L/16 (slow, accurate; no ratings)", "tagquery",
                   "realphongha/danbooru-tag-query", "d2f8da27a23db4adf95c3e663af183b92784ad3e",
-                  "models/DanbooruTagQuery_l16_448x448"),
+                  "models/DanbooruTagQuery_l16_448x448", batch=1),
         ModelInfo("danbooru-tag-query-b16", "DanbooruTagQuery B/16 (fast; no ratings)", "tagquery",
                   "realphongha/danbooru-tag-query", "d2f8da27a23db4adf95c3e663af183b92784ad3e",
-                  "models/DanbooruTagQuery_b16_448x448"),
+                  "models/DanbooruTagQuery_b16_448x448", batch=1),
     ]
 }
 

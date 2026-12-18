@@ -30,6 +30,15 @@ class Settings:
     threshold: float = 0.35
     # Character tags are pre-checked only above this confidence.
     character_threshold: float = 0.85
+    # The rules a new Tag images job starts with (Batch jobs page), and those keeping new images
+    # tagged use. Changing the default model on the Settings page offers that model's suggested
+    # values for these and the two thresholds above (taggers.ModelInfo.suggested).
+    batch_auto_threshold: float = 0.85
+    batch_auto_character_threshold: float = 0.95
+    batch_auto_create_threshold: str = ""  # blank: never create
+    batch_review_min_confident: int = 3
+    batch_review_new: bool = True
+    batch_review_uncertain_characters: bool = True
     # Character tags from the model are matched to (or created as) Stash performers.
     include_characters: bool = True
     create_missing_performers: bool = True
@@ -137,7 +146,7 @@ SEEDED_FROM = {"performer_never_copy": "gallery_never_copy", "performer_never_co
 
 
 # Models the app no longer offers: a setting naming one goes back to the default model.
-REMOVED_MODELS = {"deepdanbooru"}
+REMOVED_MODELS = {"deepdanbooru", "wd-convnext-tagger-v3", "wd-vit-large-tagger-v3"}
 
 
 def _coerce(data: dict) -> Settings:

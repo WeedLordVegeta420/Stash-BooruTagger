@@ -23,9 +23,9 @@ def test_save_merges_coerces_and_persists():
 
 
 def test_settings_reload_from_disk(monkeypatch):
-    config.save_settings({"model": "wd-swinv2-tagger-v3"})
+    config.save_settings({"model": "camie-tagger-v2"})
     monkeypatch.setattr(config, "_settings", None)
-    assert config.get_settings().model == "wd-swinv2-tagger-v3"
+    assert config.get_settings().model == "camie-tagger-v2"
 
 
 def test_malformed_values_fall_back_to_safe_types():

@@ -36,8 +36,9 @@
       review (nothing is added to them).</li>
     <li><b>Auto-apply only</b> writes every image's confident tags.</li>
   </ul>
-  <p><b>Rules</b> (fixed when the job starts): existing tags at ≥ 0.85 confidence and existing performers
-    at ≥ 0.95 are applied. An image is queued when a confident tag or likely performer isn't in Stash
+  <p><b>Rules</b> (fixed when the job starts; a new job starts with the defaults under <i>Tag images jobs</i>
+    in Settings): existing tags at ≥ 0.85 confidence and existing performers at ≥ 0.95 are applied (the
+    built-in defaults). An image is queued when a confident tag or likely performer isn't in Stash
     yet, a likely character is below the threshold, or it has too few confident tags. Missing tags are
     created only at the auto-create threshold (default: never).</p>
   <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
@@ -136,6 +137,90 @@
     <li><b>Don't auto-apply</b>: dropped at least 3 times (30%) even at ≥ 0.85. Batch jobs never apply these.</li>
   </ul>
   <p>Tags you keep adding by hand are listed as the model's blind spots. Thresholds can also be set by hand.</p>
+</section>
+
+<section id="models" data-group="Tagging" data-title="Models">
+  <h2>Models</h2>
+  <p>The model is chosen in Settings (the default for jobs and pages) and in the Tagging page's menu. Each
+    one is downloaded the first time it's used, and its results are saved apart from the others', so
+    switching back costs nothing. All of them know Danbooru's tags; they differ in speed, how many tags
+    and characters they know, and how high their scores run.</p>
+  <table class="help-table">
+    <thead><tr><th>Model</th><th>Download</th><th>Tags</th><th>Characters</th><th>Ratings</th><th>Speed</th><th>Balance point</th></tr></thead>
+    <tbody>
+      <tr><td>WD ViT v3 (default)</td><td>380 MB</td><td>8,100</td><td>2,750</td><td>Yes</td><td>Fast</td><td>0.26</td></tr>
+      <tr><td>WD SwinV2 v3</td><td>470 MB</td><td>8,100</td><td>2,750</td><td>Yes</td><td>Fast</td><td>0.27</td></tr>
+      <tr><td>WD EVA02 Large v3</td><td>1.3 GB</td><td>8,100</td><td>2,750</td><td>Yes</td><td>Slow</td><td>0.53</td></tr>
+      <tr><td>WD EVA02 2026 Canary</td><td>1.3 GB</td><td>11,600</td><td>4,870</td><td>Yes</td><td>Slow</td><td>0.61</td></tr>
+      <tr><td>Camie Tagger v2</td><td>790 MB</td><td>30,800 + 5,400 series</td><td>27,000</td><td>Yes</td><td>Fast</td><td>0.49–0.61</td></tr>
+      <tr><td>DanbooruTagQuery B/16</td><td>390 MB</td><td>8,100 + 740 series</td><td>2,650</td><td>No</td><td>Fast</td><td>0.20</td></tr>
+      <tr><td>DanbooruTagQuery L/16</td><td>1.3 GB</td><td>8,100 + 740 series</td><td>2,650</td><td>No</td><td>Slow</td><td>0.20</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">Tags: general tags (clothing, hair, acts, scenery…). Speed: on a GPU all of them are quick; on a
+    CPU the slow ones take several times as long. Balance point: the score at which the
+    model's authors found it as often right as complete. Figures are from each model's own page.</p>
+
+  <h3>Thresholds differ between models</h3>
+  <p>Each model's scores run differently, so the same threshold means different things: Camie at 0.59
+    ticks as many tags as WD ViT at 0.35. Changing the <b>Default model</b> in Settings fills in that
+    model's suggested values for the two thresholds and the Tag images jobs' auto-apply thresholds (still
+    to be saved, so you can adjust them first). They were measured on 1,496 random images: the scores at
+    which each model ticks, and auto-applies, as many tags and characters as WD ViT does at the app's
+    defaults (counting only the tags both know).</p>
+  <table class="help-table">
+    <thead><tr><th>Model</th><th>Tags</th><th>Characters</th><th>Auto-apply tags</th><th>Auto-apply performers</th></tr></thead>
+    <tbody>
+      <tr><td>WD ViT v3</td><td>0.35</td><td>0.85</td><td>0.85</td><td>0.95</td></tr>
+      <tr><td>WD SwinV2 v3</td><td>0.36</td><td>0.88</td><td>0.86</td><td>0.95</td></tr>
+      <tr><td>WD EVA02 Large v3</td><td>0.49</td><td>0.86</td><td>0.90</td><td>0.95</td></tr>
+      <tr><td>WD EVA02 2026 Canary</td><td>0.56</td><td>0.64</td><td>0.87</td><td>0.77</td></tr>
+      <tr><td>Camie Tagger v2</td><td>0.59</td><td>0.75</td><td>0.81</td><td>0.88</td></tr>
+      <tr><td>DanbooruTagQuery L/16</td><td>0.35</td><td>0.65</td><td>0.88</td><td>0.98</td></tr>
+      <tr><td>DanbooruTagQuery B/16</td><td>0.34</td><td>0.73</td><td>0.86</td><td>0.95</td></tr>
+    </tbody>
+  </table>
+  <p>They're a starting point: the <a href="#accuracy">Accuracy</a> page then fine-tunes tag by tag as you
+    review (its thresholds are kept per model). The authors' balance points, in the first table, are
+    measured differently and don't line up with these.</p>
+
+  <h3>Which to pick</h3>
+  <ul>
+    <li><b>WD ViT v3</b>: fast and dependable; the safe default, and fine on a CPU.
+      <i>But</i>: less accurate than the larger models. (SmilingWolf's v3 models know Danbooru only up to
+      February 2024.)</li>
+    <li><b>WD SwinV2 v3</b>: a little more accurate than ViT at about the same speed and size, with rating
+      tags (unlike DanbooruTagQuery B/16). <i>But</i>: the same tags and characters as ViT, so the gain
+      is small.</li>
+    <li><b>WD EVA02 Large v3</b>: the most accurate of SmilingWolf's models. <i>But</i>: slow (about a
+      quarter of ViT's speed), and its scores run higher.</li>
+    <li><b>WD EVA02 2026 Canary</b>: EVA02 Large retrained on Danbooru up to May 2026: 3,500 more tags and
+      2,100 more characters, so recent characters and series are recognised. <i>But</i>: slow, an
+      experimental ("canary") release; less sure of characters, so its character thresholds are lower.</li>
+    <li><b>Camie Tagger v2</b>: by far the most characters (27,000) and suggests series directly, so it's
+      the one for obscure characters; fast. <i>But</i>: tag scores run high; its own artist,
+      year and meta tags are left out; licensed GPL-3.0.</li>
+    <li><b>DanbooruTagQuery L/16</b>: the most accurate in its author's side-by-side test (ahead of WD EVA02
+      Large, and faster than it there); trained on Danbooru data up to 2025; suggests series directly.
+      <i>But</i>: <b>no rating tags</b>; as slow as EVA02 Large; Meta's DINOv3 licence.</li>
+    <li><b>DanbooruTagQuery B/16</b>: ViT's size, and in the same test a little ahead of WD SwinV2.
+      <i>But</i>: no rating tags, and about 60% of ViT's speed.</li>
+  </ul>
+
+  <h3>Switching models</h3>
+  <ul>
+    <li>Results already saved from another model are kept, but pages and jobs use the chosen model's: an
+      image it hasn't seen is run again.</li>
+    <li><a href="#similar">Similar images and galleries</a> is built from the default model's results (plus
+      the tags you assigned), so after a switch it gets better as the new model sees more images.</li>
+    <li>Thresholds set on the Accuracy page belong to the model they were set for.</li>
+    <li>Series: with the WD models, series come from the characters recognised (looked up on Danbooru);
+      Camie and DanbooruTagQuery also suggest the series itself as a tag, even when no character is recognised.</li>
+  </ul>
+  <p class="muted small">The authors' accuracy figures come from different test sets, so they compare only
+    within one author's models, except DanbooruTagQuery's test, which ran WD EVA02 Large and WD SwinV2 on
+    the same images. WD ConvNeXt and ViT Large are no longer offered here: they added little over ViT,
+    SwinV2 and EVA02 Large.</p>
 </section>
 
 <section id="details" data-group="Organizing" data-title="Tag details" data-paths="/details">

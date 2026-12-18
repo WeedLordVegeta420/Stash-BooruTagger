@@ -12,7 +12,7 @@ import threading
 import time
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 
 from . import danbooru, db, feedback, gallerytags, media, ownertags, taggers, taggroups
 from .config import Settings, get_settings
@@ -39,8 +39,21 @@ class Rules:
     review_uncertain_characters: bool = True  # queue when a character is likely but below auto
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Rules":
-        r = cls()
+    def defaults(cls, s: Settings | None = None) -> "Rules":
+        """A new job's rules: the defaults from Settings."""
+        s = s or get_settings()
+        create = s.batch_auto_create_threshold.strip()
+        try:
+            create = float(create) if create else None
+        except ValueError:
+            create = None
+        return cls(s.batch_auto_threshold, s.batch_auto_character_threshold, create, s.batch_review_min_confident,
+                   s.batch_review_new, s.batch_review_uncertain_characters)
+
+    @classmethod
+    def from_dict(cls, data: dict, base: "Rules | None" = None) -> "Rules":
+        """base: what a rule left out is (a job saved before a rule existed: the built-in value)."""
+        r = replace(base) if base else cls()
         for f in fields(cls):
             if f.name not in data:
                 continue
@@ -153,7 +166,7 @@ def create_job(mode: str, filter_mode: str, query: str, model: str, rules: dict,
     finally:
         client.close()
     now = time.time()
-    frozen = {"rules": asdict(Rules.from_dict(rules)), "settings": _settings_snapshot()}
+    frozen = {"rules": asdict(Rules.from_dict(rules, Rules.defaults())), "settings": _settings_snapshot()}
     filt = {"mode": filter_mode, "q": query, **({"after": after, "upto": upto} if upto is not None else {})}
     cur = db.conn().execute(
         """INSERT INTO jobs (created, updated, status, mode, model, filter_json, rules_json, max_images, total_estimate,
@@ -765,7 +778,7 @@ class Runner:
             except Exception as e:  # noqa: BLE001 - one bad file must not stop the job
                 errors[image_id] = f"{type(e).__name__}: {e}"
                 continue
-            if len(batch_arrays) >= BATCH_SIZE:
+            if len(batch_arrays) >= min(BATCH_SIZE, taggers.MODELS[row["model"]].batch if row["model"] in taggers.MODELS else BATCH_SIZE):
                 flush()
         if batch_arrays:
             flush()

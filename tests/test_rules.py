@@ -190,3 +190,46 @@ def test_rules_from_dict_coerces_form_values():
     assert r.review_new is False
     assert Rules.from_dict({"auto_create_threshold": "0.97"}).auto_create_threshold == 0.97
     assert Rules.from_dict({}) == Rules()
+
+
+# ---- the defaults a new job starts with: from Settings ----------------------------------------
+def test_a_new_jobs_rules_come_from_settings():
+    from app import config
+    assert Rules.defaults(Settings()) == Rules()  # (the built-in values, until changed)
+    s = Settings(batch_auto_threshold=0.9, batch_auto_character_threshold=0.97, batch_auto_create_threshold="0.98",
+                 batch_review_min_confident=5, batch_review_new=False, batch_review_uncertain_characters=False)
+    assert Rules.defaults(s) == Rules(0.9, 0.97, 0.98, 5, False, False)
+    assert Rules.defaults(Settings(batch_auto_create_threshold="")).auto_create_threshold is None
+    # A job's own rules win; what it leaves out comes from the base given (Settings, for a new job).
+    r = Rules.from_dict({"auto_threshold": "0.7"}, Rules.defaults(s))
+    assert r.auto_threshold == 0.7 and r.review_min_confident == 5
+    assert Rules.from_dict({"auto_threshold": 0.7}).review_min_confident == 3  # (an old job: built-in values)
+    config.save_settings({"batch_auto_threshold": 0.9})
+    assert Rules.defaults().auto_threshold == 0.9
+
+
+def test_the_settings_page_checks_the_job_defaults_and_the_batch_page_gets_them():
+    from fastapi.testclient import TestClient
+    from app import main
+    api = TestClient(main.app)
+    for bad in ({"batch_auto_threshold": 1.5}, {"threshold": -0.1}, {"batch_auto_create_threshold": "x"},
+                {"batch_review_min_confident": -1}):
+        assert api.post("/api/settings", json=bad).status_code == 400, bad
+    assert api.post("/api/settings", json={"batch_auto_threshold": "0.9", "batch_auto_create_threshold": "",
+                                           "batch_review_min_confident": "4"}).status_code == 200
+    rules = api.get("/api/batch/defaults").json()["rules"]
+    assert rules["auto_threshold"] == 0.9 and rules["auto_create_threshold"] is None and rules["review_min_confident"] == 4
+    assert api.post("/api/settings", json={"batch_auto_create_threshold": "0.97"}).status_code == 200
+    assert api.get("/api/batch/defaults").json()["rules"]["auto_create_threshold"] == 0.97
+
+
+def test_every_model_has_suggested_thresholds():
+    from fastapi.testclient import TestClient
+    from app import main, taggers
+    fields = {"threshold", "character_threshold", "batch_auto_threshold", "batch_auto_character_threshold"}
+    for m in TestClient(main.app).get("/api/models").json():
+        assert set(m["suggested"]) == fields and all(0 < v < 1 for v in m["suggested"].values()), m
+    vit = taggers.MODELS["wd-vit-tagger-v3"].suggested
+    s = Settings()  # (the default model's suggestions are the built-in values)
+    assert vit == {"threshold": s.threshold, "character_threshold": s.character_threshold,
+                   "batch_auto_threshold": s.batch_auto_threshold, "batch_auto_character_threshold": s.batch_auto_character_threshold}

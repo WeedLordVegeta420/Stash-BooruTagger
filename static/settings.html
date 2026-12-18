@@ -36,7 +36,8 @@
 
     <section class="settings-section">
       <h2>Suggestions</h2>
-      <label>Default model <select name="model"></select></label>
+      <label>Default model <span class="hint">(changing it fills in its suggested thresholds here and under Tag images jobs)</span> <select name="model"></select></label>
+      <p id="model-suggested" class="hint" hidden></p>
       <div class="row">
         <label>General threshold <input name="threshold" type="number" step="0.01" min="0" max="1"></label>
         <label>Character threshold <input name="character_threshold" type="number" step="0.01" min="0" max="1"></label>
@@ -46,6 +47,21 @@
       <label class="inline"><input name="include_ratings" type="checkbox"> Suggest rating tags (rating:explicit …)</label>
       <label>Never suggest <span class="hint">(comma or newline separated)</span>
         <textarea name="blacklist" rows="8" placeholder="e.g. simple_background, white_background"></textarea></label>
+    </section>
+
+    <section class="settings-section">
+      <h2>Tag images jobs</h2>
+      <p class="hint">What a new Tag images job starts with on the Batch jobs page (each job can still change them), and what keeping new images tagged uses.</p>
+      <div class="row">
+        <label>Auto-apply existing tags at ≥ <input name="batch_auto_threshold" type="number" step="0.01" min="0" max="1"></label>
+        <label>Auto-apply existing performers (and their series) at ≥ <input name="batch_auto_character_threshold" type="number" step="0.01" min="0" max="1"></label>
+      </div>
+      <div class="row">
+        <label>Auto-create missing tags / performers at ≥ <input name="batch_auto_create_threshold" type="number" step="0.01" min="0" max="1" placeholder="never"></label>
+        <label>Queue if fewer confident tags than <span class="hint">(0: off)</span> <input name="batch_review_min_confident" type="number" min="0" step="1"></label>
+      </div>
+      <label class="inline"><input name="batch_review_new" type="checkbox"> Queue when a confident tag or likely performer doesn't exist in Stash</label>
+      <label class="inline"><input name="batch_review_uncertain_characters" type="checkbox"> Queue when a character is likely but below the auto threshold</label>
     </section>
 
     <section class="settings-section">

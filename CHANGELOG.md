@@ -12,8 +12,7 @@ breaking changes; they'll be called out here.
 - **More models**, each downloaded the first time it's picked:
   - **WD EVA02 2026 Canary**: ashen-sensored's retraining of WD EVA02 Large v3 on Danbooru up to May
     2026 (16,473 tags, about 6,000 of them new), in Misaka41Z's ONNX conversion (a fixed revision,
-    checked against the original). Its scores run higher than the other WD models': a threshold
-    around 0.6 matches 0.35 on them.
+    checked against the original). Its scores run higher than the other WD models'.
   - **Camie Tagger v2**: 70,527 Danbooru tags. Series tags are suggested as tags; its artist, year
     and meta tags are left out.
   - **DanbooruTagQuery L/16 and B/16**: DINOv3 models with 11,424 tags, series included. L/16 scores
@@ -24,14 +23,26 @@ breaking changes; they'll be called out here.
 - **↗ on a gallery's pages**: opens that image's own page, as on Images (clicking the page still
   reads from it).
 
+- **Tag images job defaults in Settings**: the rules a new Tag images job starts with (auto-apply
+  and auto-create thresholds, and when to queue an image), also used when keeping new images tagged.
+- **Suggested thresholds for each model**: changing the default model in Settings fills in that
+  model's general and character thresholds and its job auto-apply thresholds. They were measured on
+  1,496 random images as the scores at which each model is as strict as WD ViT at the defaults.
+- **A Models page in the help**: what each model knows, its speed, and its pros and cons.
+
 ### Changed
 
 - The **See all ›** links on the similar lists sit right after the list's name and count.
+- **DanbooruTagQuery runs one image at a time in jobs**: in batches it needs 2–4 GB more GPU memory
+  per image (8 don't fit in 12 GB) and gains little speed.
 
 ### Removed
 
 - **DeepDanbooru.** It needed TensorFlow on top of everything else and tags less well than the
   other models. If it was your model, the default model is used instead; its saved results are kept.
+- **WD ConvNeXt and ViT Large v3.** They added little: ConvNeXt knows the same tags as ViT, barely
+  more accurately, and ViT Large is as big and slow as EVA02 Large but less accurate. As with
+  DeepDanbooru, the default model takes over if one was yours.
 
 ## [0.8.0] - 2026-12-17
 
