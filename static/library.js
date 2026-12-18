@@ -253,7 +253,7 @@ async function init() {
     showSelection();
     load({ push: true });
   };
-  for (const b of $("sim-by").children) {
+  for (const b of $("sim-by")?.children || []) { // (not on a studio's, performer's or tag's page)
     b.onclick = () => { state.by = b.dataset.value; state.page = 1; showSimilar(); load({ push: true }); };
   }
   $("grid").addEventListener("click", pick, true);
