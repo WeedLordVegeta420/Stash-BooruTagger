@@ -7,6 +7,13 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Don't add the marker tag**: a Tag images job option (off by default) that leaves the marker
+  tag off the images the job writes to or checks, for example on a characters-only job, so a later
+  job over *Without the marker tag* still includes them. Re-checking such a job, and saving its
+  images in review (with the model menu on *Each image's job model*), leave it off too.
+
 ### Fixed
 
 - **A characters-only job no longer clears older jobs' review queues.** Writing to an image (or

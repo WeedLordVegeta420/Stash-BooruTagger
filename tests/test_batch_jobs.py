@@ -290,6 +290,15 @@ def test_a_later_job_writing_an_image_clears_older_queues(library, stash):
     assert batch.job_row(first["id"])["waiting"] == 0
 
 
+def test_a_job_can_leave_out_the_marker_tag(library, stash):
+    job = run("auto_review", {**LOOSE, "no_marker": True})
+    assert job["rules"]["no_marker"] is True
+    assert stash.tag_names(1) == {"smile", "long hair"}  # its tags, no marker
+    assert stash.tag_names(3) == set()                   # checked, nothing confident: nothing at all
+    assert stash.tag_id("AI Tagged") is None             # not even created
+    assert batch.Rules.defaults().no_marker is False     # a new job adds it unless asked
+
+
 def test_a_characters_only_job_leaves_older_queues_alone(library, stash):
     first = run("auto_review")
     waiting = batch.job_row(first["id"])["waiting"]

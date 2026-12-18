@@ -275,3 +275,26 @@ def test_review_falls_back_to_the_default_model_when_the_jobs_is_gone(api, stash
     assert api.post("/api/image/1/predict", json={"follow_job": True}).json()["model"] == config.get_settings().model
     stash.add_image(2)  # not queued by any job: the default model too
     assert api.post("/api/image/2/predict", json={"follow_job": True}).json()["model"] == config.get_settings().model
+
+
+def test_a_review_save_leaves_the_marker_off_images_from_a_job_told_not_to_add_it(api, stash, model, settings):
+    settings(marker_tag="AI Tagged")
+    for i in (1, 2, 3):
+        stash.add_image(i)
+        model.preds[str(i)] = [pred("cat_ears", 0.9)]  # (a new tag: each image is queued)
+    no_marker = batch.create_job("auto_review", "all", "", M, {"review_min_confident": 0, "no_marker": True}, None, upto=2)
+    batch.runner._run(no_marker)
+    batch.runner._run(batch.create_job("auto_review", "all", "", M, {"review_min_confident": 0}, None, after=2))
+    assert batch.review_page(None, 1, 10)[0] == 3
+
+    review = {"follow_job": True, "review_job": None}
+    # Image 2 alone (the no-marker job's): the marker isn't even looked up or created
+    api.post("/api/images/save", json={"image_ids": ["2"], **review})
+    assert stash.tag_names(2) == set() and stash.tag_id("AI Tagged") is None
+    # Images 1 (that job's) and 3 (the other job's), saved together in review
+    api.post("/api/images/save", json={"image_ids": ["1", "3"], **review})
+    assert stash.tag_names(1) == set() and stash.tag_names(3) == {"AI Tagged"}
+    # Outside review (or with a model picked by hand), a save adds it as usual
+    stash.add_image(4)
+    api.post("/api/images/save", json={"image_ids": ["4"]})
+    assert stash.tag_names(4) == {"AI Tagged"}

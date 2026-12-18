@@ -41,6 +41,7 @@ class Rules:
     # Only characters and series: the model's general and rating tags are left alone entirely (not
     # applied, queued or counted), e.g. a second job with a model that knows newer characters.
     characters_only: bool = False
+    no_marker: bool = False  # don't add the marker tag (Settings) to the images the job writes or checks
 
     @classmethod
     def defaults(cls, s: Settings | None = None) -> "Rules":
@@ -295,7 +296,7 @@ def review_info(image_id: str, job_id: int | None = None) -> dict | None:
         return None
     rules = (json.loads(row["rules_json"] or "{}").get("rules") or {})
     return {"job_id": row["job_id"], "mode": row["mode"], "model": row["model"],
-            "characters_only": bool(rules.get("characters_only")),
+            "characters_only": bool(rules.get("characters_only")), "no_marker": bool(rules.get("no_marker")),
             "reasons": json.loads(row["reasons"] or "[]"), "plan": db.load_plan(row["plan"])}
 
 
@@ -879,7 +880,7 @@ class Runner:
             if r["status"] == "skipped":
                 plan = {**plan, "tags": [], "new_tags": [], "performers": [], "new_performers": []}
             try:
-                if ctx.s.marker_tag and ctx.marker_id is None:
+                if ctx.s.marker_tag and not ctx.rules.no_marker and ctx.marker_id is None:
                     ctx.marker_id = self._resolve_tag(ctx, ctx.s.marker_tag)
                 tag_ids = [t["id"] for t in plan["tags"]]
                 tag_ids += [self._resolve_tag(ctx, t["name"], t.get("series", False), t.get("booru", ""))

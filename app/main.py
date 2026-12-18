@@ -1034,6 +1034,10 @@ class SaveRequest(BaseModel):
     rating100: int | None = None
     model: str | None = None  # model whose suggestions the feedback is about
     feedback: list[dict] = []  # per image: what was kept / rejected (see app/feedback.py)
+    # Reviewing (follow_job: each image's job's suggestions shown): images queued by a job told not
+    # to add the marker tag don't get it from this save either.
+    review_job: int | None = None
+    follow_job: bool = False
 
 
 @app.post("/api/images/save")
@@ -1045,7 +1049,15 @@ def save(body: SaveRequest):
     created, skipped = [], []
 
     tag_ids = list(body.add_tag_ids)
-    names = list(body.new_tags) + ([s.marker_tag] if s.marker_tag else [])
+    unmarked: set[str] = set()  # images that don't get the marker tag (their job's rule)
+    if s.marker_tag and body.follow_job:
+        for image_id in body.image_ids:
+            review = batch.review_info(image_id, body.review_job)
+            if review and review.get("no_marker"):
+                unmarked.add(image_id)
+    marking = bool(s.marker_tag) and not set(body.image_ids) <= unmarked
+    names = list(body.new_tags) + ([s.marker_tag] if marking else [])
+    marker_id = None
     for name in (n.strip() for n in names):
         if not name:
             continue
@@ -1068,6 +1080,8 @@ def save(body: SaveRequest):
                 parents = taggroups.with_group_parents(client, key, parents, s)
             tag = client.create_tag(name, parents, desc)
             created.append(tag["name"] + (" (with Danbooru description)" if desc else ""))
+        if name == s.marker_tag:
+            marker_id = tag["id"]
         tag_ids.append(tag["id"])
 
     performer_ids = list(body.add_performer_ids)
@@ -1091,8 +1105,14 @@ def save(body: SaveRequest):
     remove_perfs = [p for p in dict.fromkeys(body.remove_performer_ids) if p not in performer_ids]
     if body.set_rating:  # before the tag update, so the images it returns show the new rating
         client.set_rating(body.image_ids, body.rating100)
+    marked = [i for i in body.image_ids if i not in unmarked]
+    if unmarked and marked and marker_id:  # some get the marker, some don't: it goes on separately
+        tag_ids = [t for t in tag_ids if t != marker_id]
     images = client.bulk_update_images(body.image_ids, tag_ids, remove_tags, performer_ids, remove_perfs,
                                        body.organized)
+    if unmarked and marked and marker_id:
+        fresh = {i["id"]: i for i in client.bulk_update_images(marked, [marker_id], [], [], [], None)}
+        images = [fresh.get(i["id"], i) for i in images]
     batch.mark_reviewed(body.image_ids)  # saved in the tagger: no longer waiting for review
     if body.feedback and body.model in taggers.MODELS:
         feedback.record(body.model, body.feedback)

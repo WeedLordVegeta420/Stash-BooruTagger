@@ -98,6 +98,8 @@ function fillForm() {
   $("opt-unmarked").disabled = !marker;
   $("opt-unmarked").textContent = marker ? `Without the "${marker}" tag` : "Without the marker tag (set one in Settings)";
   if (!marker && f.filter_mode.value === "unmarked") f.filter_mode.value = "untagged";
+  f.elements.no_marker.disabled = !marker;
+  $("no-marker-text").textContent = marker ? `Don't add the "${marker}" tag` : "Don't add the marker tag (none is set in Settings)";
   setGalleryRules(state.defaults.gallery_rules);
   setOwnerRules(state.defaults.owner_rules);
   f.g_q.value = "";
@@ -504,6 +506,7 @@ function renderJob() {
     r.auto_character_threshold != null ? `performers ≥ ${r.auto_character_threshold}` : "never apply performers",
     r.auto_create_threshold != null ? `create missing ≥ ${r.auto_create_threshold}` : "never create",
     r.review_min_confident && !r.characters_only ? `queue if < ${r.review_min_confident} confident` : null,
+    r.no_marker ? "no marker tag" : null,
   ].filter(Boolean).join(" · ");
 
   const stats = j.stats || {};

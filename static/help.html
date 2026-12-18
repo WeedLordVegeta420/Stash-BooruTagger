@@ -57,7 +57,11 @@
     series as ordinary tags, so such a job keeps only the series of the characters they recognise.)
     Unlike other jobs, it leaves images waiting in older jobs' review queues there: re-check those jobs
     to drop the images whose only reason was a character it has since added.</p>
-  <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
+  <p>The marker tag, if set, goes on every image a job writes to or finds nothing to add to (not on
+    images left for review), so the next job can skip them. Tick <b>Don't add the marker tag</b> to leave
+    it off, for example on a characters-only job, so that a later full job using <i>Without the marker
+    tag</i> still includes those images. Re-checking such a job leaves it off too, and so does saving its
+    images in review while the model menu is on <i>Each image's job model</i>.</p>
   <ul>
     <li><b>Undo job</b> removes exactly what the job added, and can delete the tags and performers it
       created if nothing else uses them.</li>

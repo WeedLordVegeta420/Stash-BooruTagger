@@ -1245,6 +1245,10 @@ async function save() {
     // Only sent when changed ("mixed" left alone keeps each image's own rating).
     set_rating: state.rating.value !== state.rating.initial && state.rating.value !== "mixed",
     rating100: state.rating.value === "mixed" ? null : state.rating.value,
+    // In review, following each image's job: an image from a job told not to add the marker tag
+    // doesn't get it from this save either.
+    review_job: isReview() && $("review-job").value ? parseInt($("review-job").value, 10) : null,
+    follow_job: isReview() && $("model").value === JOB_MODEL,
   };
   $("save").disabled = true;
   try {

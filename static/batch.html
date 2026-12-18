@@ -59,6 +59,7 @@
           <label class="inline"><input name="review_new" type="checkbox"> Queue when a confident tag or likely performer doesn't exist in Stash</label>
           <label class="inline"><input name="review_uncertain_characters" type="checkbox"> Queue when a character is likely but below the auto threshold</label>
           <label class="inline" title="For a second job with a model that knows newer characters: its general and rating tags are left alone"><input name="characters_only" type="checkbox"> Only characters and series <span class="hint">(the model's other tags are ignored: not applied, queued or counted)</span></label>
+          <label class="inline" id="no-marker"><input name="no_marker" type="checkbox"> <span id="no-marker-text">Don't add the marker tag</span> <span class="hint">(so a later job using "Without the marker tag" still includes these images)</span></label>
         </div>
       </details>
       </div>
