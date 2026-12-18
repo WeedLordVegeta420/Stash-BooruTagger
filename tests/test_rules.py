@@ -296,3 +296,16 @@ def test_characters_only_ignores_every_other_tag():
 def test_characters_only_still_queues_characters():
     plan = decide([perf("ram", 0.9), tag("smile", 0.99)], Rules(characters_only=True), S)
     assert plan["reasons"] == ["New performer: Ram (90%)"]
+
+
+def test_the_default_job_mode_and_limit_are_settings():
+    from fastapi.testclient import TestClient
+    from app import main
+    api = TestClient(main.app)
+    s = api.get("/api/settings").json()
+    assert s["batch_mode"] == "dry_run" and s["batch_limit"] == 200
+    for bad in ({"batch_mode": "write_everything"}, {"batch_limit": -1}, {"batch_limit": "lots"}):
+        assert api.post("/api/settings", json=bad).status_code == 400, bad
+    assert api.post("/api/settings", json={"batch_mode": "auto_review", "batch_limit": "0"}).status_code == 200
+    s = api.get("/api/settings").json()
+    assert s["batch_mode"] == "auto_review" and s["batch_limit"] == 0

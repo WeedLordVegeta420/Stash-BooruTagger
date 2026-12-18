@@ -53,6 +53,14 @@
       <h2>Tag images jobs</h2>
       <p class="hint">What a new Tag images job starts with on the Batch jobs page (each job can still change them), and what keeping new images tagged uses. A threshold left blank means never.</p>
       <div class="row">
+        <label>Mode <select name="batch_mode">
+          <option value="dry_run">Dry run: write nothing, show what would happen</option>
+          <option value="auto_review">Auto-apply + review queue</option>
+          <option value="auto_only">Auto-apply only</option>
+        </select></label>
+        <label>Limit <span class="hint">(images; 0: every matching image)</span> <input name="batch_limit" type="number" min="0" step="1"></label>
+      </div>
+      <div class="row">
         <label>Auto-apply existing tags at ≥ <input name="batch_auto_threshold" type="number" step="0.01" min="0" max="1" placeholder="never"></label>
         <label>Auto-apply existing performers (and their series) at ≥ <input name="batch_auto_character_threshold" type="number" step="0.01" min="0" max="1" placeholder="never"></label>
       </div>

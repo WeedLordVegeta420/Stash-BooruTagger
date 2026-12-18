@@ -23,8 +23,9 @@ breaking changes; they'll be called out here.
 - **↗ on a gallery's pages**: opens that image's own page, as on Images (clicking the page still
   reads from it).
 
-- **Tag images job defaults in Settings**: the rules a new Tag images job starts with (auto-apply
-  and auto-create thresholds, and when to queue an image), also used when keeping new images tagged.
+- **Tag images job defaults in Settings**: the mode, limit and rules a new Tag images job starts
+  with (auto-apply and auto-create thresholds, and when to queue an image). Keeping new images tagged
+  uses the rules too.
 - **Suggested thresholds for each model**: changing the default model in Settings fills in that
   model's general and character thresholds and its job auto-apply thresholds. They were measured on
   1,496 random images as the scores at which each model is as strict as WD ViT at the defaults.

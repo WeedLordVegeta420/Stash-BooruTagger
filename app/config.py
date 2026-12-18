@@ -33,6 +33,8 @@ class Settings:
     # The rules a new Tag images job starts with (Batch jobs page), and those keeping new images
     # tagged use. Changing the default model on the Settings page offers that model's suggested
     # values for these and the two thresholds above (taggers.ModelInfo.suggested).
+    batch_mode: str = "dry_run"  # dry_run | auto_review | auto_only (batch.MODES)
+    batch_limit: int = 200  # images; 0: every matching image
     batch_auto_threshold: str = "0.85"  # blank: never auto-apply
     batch_auto_character_threshold: str = "0.95"  # blank: never auto-apply
     batch_auto_create_threshold: str = ""  # blank: never create

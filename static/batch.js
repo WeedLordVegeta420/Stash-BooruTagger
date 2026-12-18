@@ -90,6 +90,9 @@ function fillForm() {
   f.filter_mode.value = params.get("mode") || "untagged";
   f.q.value = params.get("q") || "";
   f.model.value = state.settings.model;
+  // The default mode and limit from Settings (Tag images jobs).
+  f.mode.value = state.settings.batch_mode || "dry_run";
+  f.max_images.value = state.settings.batch_limit > 0 ? state.settings.batch_limit : "";
   setRules(state.defaults.rules);
   const marker = state.settings.marker_tag;
   $("opt-unmarked").disabled = !marker;
@@ -251,8 +254,6 @@ function resetForm() {
   fillForm();
   $("new-job").kind.value = was;
   showKind();
-  $("new-job").mode.value = "dry_run";
-  $("new-job").max_images.value = 200;
   $("based-on").hidden = true;
   updateEstimate();
 }

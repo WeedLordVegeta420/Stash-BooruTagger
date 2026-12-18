@@ -669,6 +669,14 @@ def write_settings(data: dict):
                     raise ValueError
             except (TypeError, ValueError):
                 raise HTTPException(400, f"{name} must be a score from 0 to 1" + (" (or blank: never)" if name.startswith("batch_auto") else ""))
+    if "batch_mode" in data and data["batch_mode"] not in batch.MODES:
+        raise HTTPException(400, f"batch_mode must be one of {', '.join(batch.MODES)}")
+    if "batch_limit" in data:
+        try:
+            if not 0 <= int(data["batch_limit"]) <= 100_000_000:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(400, "batch_limit must be a whole number of images (0: every matching image)")
     if "batch_review_min_confident" in data:
         try:
             if not 0 <= int(data["batch_review_min_confident"]) <= 1000:
