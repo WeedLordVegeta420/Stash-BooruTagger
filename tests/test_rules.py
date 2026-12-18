@@ -279,3 +279,20 @@ def test_the_job_api_checks_auto_apply_thresholds():
     for bad in ("x", "1.5", "-1"):
         r = api.post("/api/jobs", json={"mode": "dry_run", "rules": {"auto_threshold": bad}})
         assert r.status_code == 400 and "blank for never" in r.json()["detail"], bad
+
+
+# ---- characters and series only ---------------------------------------------------------------
+def test_characters_only_ignores_every_other_tag():
+    r = Rules(characters_only=True, review_min_confident=3, auto_create_threshold=0.5)
+    items = [tag("long_hair", 0.99, match_id="1"), tag("new_general", 0.99), tag("explicit", 0.99, category="rating"),
+             perf("rem", 0.99, match_id="p1"), tag("re:zero", 0.99, match_id="s1", category="copyright"),
+             tag("blue_archive", 0.99, category="copyright")]
+    plan = decide(items, r, S)
+    assert [t["name"] for t in plan["tags"]] == ["re:zero"] and [p["name"] for p in plan["performers"]] == ["Rem"]
+    assert [t["name"] for t in plan["new_tags"]] == ["blue archive"]  # a series is created; general tags aren't
+    assert plan["reasons"] == []  # (no "too few confident tags" for a characters-only job)
+
+
+def test_characters_only_still_queues_characters():
+    plan = decide([perf("ram", 0.9), tag("smile", 0.99)], Rules(characters_only=True), S)
+    assert plan["reasons"] == ["New performer: Ram (90%)"]

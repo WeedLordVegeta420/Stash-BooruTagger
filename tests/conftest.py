@@ -181,6 +181,8 @@ class FakeStash(StashClient):
             out = [im for im in out if len(im["tag_ids"]) == i["tag_count"]["value"]]
         if "organized" in i:
             out = [im for im in out if im["organized"] == i["organized"]]
+        if "performer_count" in i:
+            out = [im for im in out if len(im["performer_ids"]) == i["performer_count"]["value"]]
         for key, field in (("tags", "tag_ids"), ("performers", "performer_ids")):
             if key in i:
                 wanted = set(i[key]["value"])

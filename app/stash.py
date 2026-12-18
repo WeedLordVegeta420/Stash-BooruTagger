@@ -109,6 +109,8 @@ class StashClient:
             image_filter["tag_count"] = {"value": 0, "modifier": "EQUALS"}
         elif mode == "unorganized":
             image_filter["organized"] = False
+        elif mode == "noperformers":
+            image_filter["performer_count"] = {"value": 0, "modifier": "EQUALS"}
         if exclude_tag_id:
             image_filter["tags"] = {"value": [exclude_tag_id], "modifier": "EXCLUDES", "depth": 0}
         return image_filter

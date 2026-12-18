@@ -961,12 +961,19 @@ class PredictRequest(BaseModel):
     model: str | None = None
     refresh: bool = False
     review_job: int | None = None  # reviewing this job's queue (else: any writing job)
+    # In review: the model of the job that queued the image (the default model if that one is no
+    # longer offered, or the image isn't queued); model is then left out.
+    follow_job: bool = False
 
 
 @app.post("/api/image/{image_id}/predict")
 def predict(image_id: str, body: PredictRequest):
     s = get_settings()
-    model = body.model or s.model
+    review = batch.review_info(image_id, body.review_job)
+    if body.follow_job:
+        model = review["model"] if review and review.get("model") in taggers.MODELS else s.model
+    else:
+        model = body.model or s.model
     if model not in taggers.MODELS:
         raise HTTPException(400, f"Unknown model {model}")
     img = stash().get_image(image_id)
@@ -986,7 +993,10 @@ def predict(image_id: str, body: PredictRequest):
     image = image_summary(img)
     out = match_predictions(preds, image, s, stash())
     feedback.annotate(out, model, s)
-    review = batch.review_info(image_id, body.review_job)
+    if review and review.get("characters_only") and body.follow_job:
+        # Queued by a characters-only job, reviewed with its model: just its characters and series
+        # (the model's other tags were never what the job was for).
+        out = [p for p in out if batch.is_character(p)]
     if review:
         # "auto" = the job's own decision, even if a different model is selected now.
         batch.mark_auto(out, review.pop("plan"))

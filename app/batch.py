@@ -21,7 +21,7 @@ from .stash import StashClient, StashError
 
 MODES = ("dry_run", "auto_review", "auto_only")
 ENABLED_MODES = MODES
-FILTER_MODES = ("untagged", "unorganized", "unmarked", "all")
+FILTER_MODES = ("untagged", "unorganized", "unmarked", "noperformers", "all")
 PAGE_SIZE = 200
 DOWNLOAD_WORKERS = 16  # ~50-90 img/s from Stash when reading in id order
 BATCH_SIZE = 8         # fastest GPU batch for WD ViT on an RTX 3080
@@ -38,14 +38,19 @@ class Rules:
     # performer (>= the character threshold) would have to be created.
     review_new: bool = True
     review_uncertain_characters: bool = True  # queue when a character is likely but below auto
+    # Only characters and series: the model's general and rating tags are left alone entirely (not
+    # applied, queued or counted), e.g. a second job with a model that knows newer characters.
+    characters_only: bool = False
 
     @classmethod
     def defaults(cls, s: Settings | None = None) -> "Rules":
         """A new job's rules: the defaults from Settings."""
         s = s or get_settings()
-        return cls(_score(s.batch_auto_threshold), _score(s.batch_auto_character_threshold),
-                   _score(s.batch_auto_create_threshold), s.batch_review_min_confident,
-                   s.batch_review_new, s.batch_review_uncertain_characters)
+        return cls(auto_threshold=_score(s.batch_auto_threshold),
+                   auto_character_threshold=_score(s.batch_auto_character_threshold),
+                   auto_create_threshold=_score(s.batch_auto_create_threshold),
+                   review_min_confident=s.batch_review_min_confident, review_new=s.batch_review_new,
+                   review_uncertain_characters=s.batch_review_uncertain_characters)
 
     @classmethod
     def from_dict(cls, data: dict, base: "Rules | None" = None) -> "Rules":
@@ -70,6 +75,11 @@ class Rules:
 OPTIONAL = ("auto_threshold", "auto_character_threshold", "auto_create_threshold")  # blank: never
 
 
+def is_character(item: dict) -> bool:
+    """A character (as a performer, or a tag) or a series: what a characters-only job looks at."""
+    return item["kind"] == "performer" or item.get("category") in ("character", "copyright")
+
+
 def _score(v) -> float | None:
     """A threshold from Settings: blank (or unreadable) is None, never."""
     try:
@@ -90,6 +100,8 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
     create = rules.auto_create_threshold
     for it in items:
         score, name = it["score"], it["display"]
+        if rules.characters_only and not is_character(it):
+            continue
         if it["kind"] == "performer" or it["category"] == "copyright":  # (series follow their character)
             auto, review_at = rules.auto_character_threshold, s.character_threshold
         else:
@@ -134,7 +146,7 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
                     plan["missing"].append({"kind": "series" if series else "tag", "name": name, "booru": it["name"]})
     added = sum(len(plan[k]) for k in ("tags", "new_tags", "performers", "new_performers"))
     confident += added
-    if rules.review_min_confident and confident < rules.review_min_confident:
+    if rules.review_min_confident and not rules.characters_only and confident < rules.review_min_confident:
         plan["reasons"].append(f"Only {confident} confident tag{'s' if confident != 1 else ''}")
     plan["added"] = added
     return plan
@@ -276,13 +288,15 @@ def review_info(image_id: str, job_id: int | None = None) -> dict | None:
     """Why the image was queued, and what the rules would have applied (newest job first)."""
     where, args = _queue_where(job_id)
     row = db.conn().execute(
-        f"""SELECT i.job_id, j.mode, i.reasons, i.plan FROM job_items i INDEXED BY job_items_image
+        f"""SELECT i.job_id, j.mode, j.model, j.rules_json, i.reasons, i.plan FROM job_items i INDEXED BY job_items_image
             JOIN jobs j ON j.id = i.job_id
             WHERE i.image_id = ? AND {where} ORDER BY i.job_id DESC LIMIT 1""", (image_id, *args)).fetchone()
     if row is None:
         return None
-    return {"job_id": row["job_id"], "mode": row["mode"], "reasons": json.loads(row["reasons"] or "[]"),
-            "plan": db.load_plan(row["plan"])}
+    rules = (json.loads(row["rules_json"] or "{}").get("rules") or {})
+    return {"job_id": row["job_id"], "mode": row["mode"], "model": row["model"],
+            "characters_only": bool(rules.get("characters_only")),
+            "reasons": json.loads(row["reasons"] or "[]"), "plan": db.load_plan(row["plan"])}
 
 
 def mark_auto(predictions: list[dict], plan: dict) -> None:

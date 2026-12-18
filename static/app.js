@@ -96,9 +96,34 @@ async function loadSettings() {
   if (!marker && $("mode").value === "unmarked") $("mode").value = "untagged";
 }
 
+// In review, the first choice follows the job that queued each image: its model (the default model
+// if that one is no longer offered). The server answers which model it used.
+const JOB_MODEL = "";
 async function loadModels() {
   const models = await api("/api/models");
-  $("model").replaceChildren(...models.map((m) => el("option", { value: m.key }, m.label)));
+  state.modelLabels = Object.fromEntries(models.map((m) => [m.key, m.label]));
+  $("model").replaceChildren(el("option", { value: JOB_MODEL, id: "model-job", hidden: true }, "Each image's job model"),
+    ...models.map((m) => el("option", { value: m.key }, m.label)));
+}
+
+// Following the job's model: which model the suggestions came from (and if the job only looked
+// for characters and series, that only those are shown).
+function jobModelNote(work) {
+  if (!(isReview() && $("model").value === JOB_MODEL)) return "";
+  const used = [...new Set(work.models.values())];
+  const name = (k) => (state.modelLabels?.[k] || k).replace(/ \(.*\)$/, "");
+  const chars = [...work.review.values()].some((r) => r.characters_only);
+  return ` · ${used.length === 1 ? name(used[0]) : `${used.length} models`}` + (chars ? " (characters and series only)" : "");
+}
+
+// Entering review picks the job's model; leaving it goes back to the default model.
+function showModelChoice() {
+  const review = isReview();
+  $("model-job").hidden = $("model-job").disabled = !review;
+  if (review === state.reviewModel) return;
+  state.reviewModel = review;
+  if (review) $("model").value = JOB_MODEL;
+  else if ($("model").value === JOB_MODEL) $("model").value = state.settings?.model || $("model").options[1]?.value;
 }
 
 // ---------------------------------------------------------------- image list
@@ -178,6 +203,7 @@ function showReviewGallery() {
 
 function updateListControls() {
   const review = isReview();
+  showModelChoice();
   $("review-row").hidden = !review;
   $("review-gallery").hidden = !review || !state.reviewGallery;
   // The queue is listed in image-id order from the app's database: no search or sort.
@@ -545,7 +571,7 @@ function select(images, keepChoices = false) {
   }
   $("empty").hidden = true;
   $("editor").hidden = false;
-  state.work = { images: new Map(state.sel.map((img) => [img.id, img])), preds: new Map(), errors: new Map(), review: new Map() };
+  state.work = { images: new Map(state.sel.map((img) => [img.id, img])), preds: new Map(), errors: new Map(), review: new Map(), models: new Map() };
   const all = state.sel;
   const organized = all.every((img) => img.organized) || state.settings.mark_organized;
   $("organized").checked = state.organizedInitial = organized;
@@ -712,11 +738,12 @@ function showPreview(img) {
 
 // ---------------------------------------------------------------- predictions
 async function fetchPrediction(img, refresh) {
-  const model = $("model").value;
-  const key = `${model}:${img.id}`;
-  if (!refresh && predCache.has(key)) return predCache.get(key);
   const reviewJob = isReview() && $("review-job").value ? parseInt($("review-job").value, 10) : null;
-  const res = await api(`/api/image/${img.id}/predict`, { method: "POST", body: { model, refresh, review_job: reviewJob } });
+  const follow = isReview() && $("model").value === JOB_MODEL;
+  const model = follow ? null : $("model").value;
+  const key = follow ? `job${reviewJob ?? ""}:${img.id}` : `${model}:${img.id}`;
+  if (!refresh && predCache.has(key)) return predCache.get(key);
+  const res = await api(`/api/image/${img.id}/predict`, { method: "POST", body: { model, refresh, review_job: reviewJob, follow_job: follow } });
   predCache.set(key, res);
   if (predCache.size > 400) predCache.delete(predCache.keys().next().value);
   return res;
@@ -743,6 +770,7 @@ async function runPredictions(refresh) {
       work.images.set(img.id, res.image);
       Object.assign(img, res.image); // keep list/thumbnail data fresh
       work.preds.set(img.id, res.predictions);
+      work.models.set(img.id, res.model);
       if (res.review) work.review.set(img.id, res.review);
       if (res.device) state.device = res.device;
     } catch (e) {
@@ -758,7 +786,7 @@ async function runPredictions(refresh) {
   const failed = work.errors.size;
   $("pred-status").textContent = failed
     ? `${failed} image${failed > 1 ? "s" : ""} failed — they will still be saved`
-    : `${computeView().suggestions.length} candidates` + (state.device ? ` · ${state.device}` : "");
+    : `${computeView().suggestions.length} candidates` + (state.device ? ` · ${state.device}` : "") + jobModelNote(work);
   $("save").disabled = false;
   renderTags();
   // Warm the cache for the image after the selection.
@@ -1211,7 +1239,8 @@ async function save() {
     remove_performer_ids: removedIds("performer"),
     // Ticked: mark organized. Unticked by the user: unmark. Otherwise leave each image as it is.
     organized: checked ? true : checked !== state.organizedInitial ? false : null,
-    model: $("model").value,
+    // (the model whose suggestions were shown: in review, each image's job's)
+    model: state.work.models.get(state.sel[0]?.id) || $("model").value || state.settings.model,
     feedback: buildFeedback(view, plan),
     // Only sent when changed ("mixed" left alone keeps each image's own rating).
     set_rating: state.rating.value !== state.rating.initial && state.rating.value !== "mixed",

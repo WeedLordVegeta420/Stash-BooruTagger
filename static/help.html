@@ -24,6 +24,10 @@
   <p>The rating above <b>Save &amp; next</b> is saved with the tags: click the current star again (or ×)
     to clear it, ↺ to undo. With several images, "mixed" ratings are left alone unless you set one.</p>
   <p>Clips (mp4/webm) are tagged from their thumbnail, or a frame taken with ffmpeg.</p>
+  <p>In a <b>review queue</b> the model menu starts on <i>Each image's job model</i>: each image's
+    suggestions come from the model of the job that queued it (the default model if that one is no
+    longer offered), and an image queued by a characters-and-series-only job shows only its characters
+    and series. Pick a model in the menu to see everything that model suggests instead.</p>
 </section>
 
 <section id="batch" data-group="Tagging" data-title="Batch jobs" data-paths="/batch">
@@ -44,6 +48,10 @@
   <p>Leave an auto-apply threshold blank to never apply those tags (or performers) by themselves: images
     with them are queued for review instead, and nothing is created. A tag then counts as confident at
     the Settings threshold that pre-ticks it.</p>
+  <p><b>Only characters and series</b> leaves the model's general and rating tags alone entirely (not
+    applied, queued or counted). It's for a second pass with a model that knows newer characters: for
+    example WD EVA02 Large for the tags, then the Canary with this option over <i>Images with no
+    performers</i> to fill in the characters EVA02 missed.</p>
   <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
   <ul>
     <li><b>Undo job</b> removes exactly what the job added, and can delete the tags and performers it

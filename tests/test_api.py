@@ -225,3 +225,53 @@ def test_pages_and_scripts_are_revalidated_but_thumbnails_keep_their_caching(sta
     for path in ("/", "/tagging", "/static/app.js", "/static/style.css", "/hierarchy", "/duplicates", "/settings", "/static/dashboard.js"):
         assert api.get(path).headers["cache-control"] == "no-cache", path
     assert "cache-control" not in api.get("/api/app").headers
+
+
+# ---- a second job for characters, reviewed with its own model ----------------------------------
+OTHER = "wd-eva02-tagger-2026-canary"
+
+
+def test_a_characters_only_job_on_images_with_no_performers(api, stash, model, settings):
+    settings(suggest_series=False)
+    smile = stash.add_tag("smile")
+    rem = stash.add_performer("Rem")
+    stash.add_image(1)
+    stash.add_image(2, performers=[rem])
+    model.preds["1"] = [pred("smile", 0.99), pred("rem", 0.99, "character"), pred("ram", 0.99, "character"),
+                        pred("rating_explicit", 0.99, "rating")]
+    model.preds["2"] = [pred("smile", 0.99)]
+    job = batch.create_job("auto_review", "noperformers", "", OTHER, {"characters_only": True}, None)
+    batch.runner._run(job)
+    items = {r["image_id"]: r for r in db.conn().execute("SELECT image_id, status, reasons FROM job_items WHERE job_id = ?", (job,))}
+    assert set(items) == {"1"}  # (image 2 has a performer)
+    # Held for review (Ram is new); its plan has Rem and no tags; smile and the rating were ignored,
+    # and "too few confident tags" doesn't apply.
+    assert items["1"]["status"] == "queued" and items["1"]["reasons"] == '["New performer: Ram (99%)"]'
+    plan = batch.review_info("1")["plan"]
+    assert [p["name"] for p in plan["performers"]] == ["Rem"] and plan["tags"] == [] and plan["new_tags"] == []
+
+    # Auto-apply only (after the review checks below): Rem goes on, and nothing else.
+
+    # Reviewing it with the job's model shows only its characters and series...
+    body = api.post("/api/image/1/predict", json={"follow_job": True}).json()
+    assert body["model"] == OTHER and body["review"]["characters_only"]
+    assert {p["display"] for p in body["predictions"]} == {"Rem", "Ram"}
+    # ...and choosing a model by hand shows everything that model suggests.
+    body = api.post("/api/image/1/predict", json={"model": M}).json()
+    assert body["model"] == M and "smile" in {p["display"] for p in body["predictions"]}
+
+    batch.runner._run(batch.create_job("auto_only", "noperformers", "", OTHER, {"characters_only": True}, None))
+    img = stash.get_image("1")
+    assert [p["id"] for p in img["performers"]] == [rem] and smile not in [t["id"] for t in img["tags"]]
+
+
+def test_review_falls_back_to_the_default_model_when_the_jobs_is_gone(api, stash, model):
+    stash.add_image(1)
+    model.preds["1"] = [pred("cat_ears", 0.9)]
+    job = batch.create_job("auto_review", "all", "", OTHER, {"review_min_confident": 0}, None)
+    batch.runner._run(job)
+    assert api.post("/api/image/1/predict", json={"follow_job": True}).json()["model"] == OTHER
+    db.conn().execute("UPDATE jobs SET model = 'wd-vit-large-tagger-v3' WHERE id = ?", (job,))  # (since removed)
+    assert api.post("/api/image/1/predict", json={"follow_job": True}).json()["model"] == config.get_settings().model
+    stash.add_image(2)  # not queued by any job: the default model too
+    assert api.post("/api/image/2/predict", json={"follow_job": True}).json()["model"] == config.get_settings().model

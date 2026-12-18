@@ -28,6 +28,12 @@ breaking changes; they'll be called out here.
 - **Suggested thresholds for each model**: changing the default model in Settings fills in that
   model's general and character thresholds and its job auto-apply thresholds. They were measured on
   1,496 random images as the scores at which each model is as strict as WD ViT at the defaults.
+- **Characters-only jobs**: a Tag images job can look only at characters and series, leaving the
+  model's other tags alone, and pick **Images with no performers**: for a second pass with a model
+  that knows newer characters.
+- **Review follows the job's model**: in a review queue the model menu starts on each image's job
+  model (the default model if that one has been removed); a characters-only job's images show only
+  their characters and series.
 - **A Models page in the help**: what each model knows, its speed, and its pros and cons.
 
 ### Changed

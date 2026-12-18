@@ -35,6 +35,7 @@
         <select name="filter_mode">
           <option value="untagged">Images with no tags</option>
           <option value="unorganized">Not organized</option>
+          <option value="noperformers">Images with no performers</option>
           <option value="unmarked" id="opt-unmarked">Without the marker tag</option>
           <option value="all">All images</option>
         </select>
@@ -57,6 +58,7 @@
           <label>Queue if fewer confident tags than <input name="review_min_confident" type="number" min="0" step="1"></label>
           <label class="inline"><input name="review_new" type="checkbox"> Queue when a confident tag or likely performer doesn't exist in Stash</label>
           <label class="inline"><input name="review_uncertain_characters" type="checkbox"> Queue when a character is likely but below the auto threshold</label>
+          <label class="inline" title="For a second job with a model that knows newer characters: its general and rating tags are left alone"><input name="characters_only" type="checkbox"> Only characters and series <span class="hint">(the model's other tags are ignored: not applied, queued or counted)</span></label>
         </div>
       </details>
       </div>
