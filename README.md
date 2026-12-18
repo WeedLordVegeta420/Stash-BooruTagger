@@ -116,7 +116,7 @@ downloads the image (~800 MB). `docker compose logs -f` shows the output; `docke
 **NVIDIA GPU:** `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` (a ~3 GB image).
 It needs the NVIDIA driver, plus the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-on Linux; Docker Desktop on Windows supports it through WSL 2. The DeepDanbooru model isn't in the images.
+on Linux; Docker Desktop on Windows supports it through WSL 2.
 
 **Other devices:** the app is published on `127.0.0.1` only. Changing `"127.0.0.1:7860:7860"` to
 `"7860:7860"` opens it to your network, with the same warning as above; on Linux, ports Docker
@@ -203,7 +203,9 @@ Downloaded from Hugging Face the first time each is used; they keep their own li
 |---|---|---|
 | `wd-vit-tagger-v3` (default) | [SmilingWolf](https://huggingface.co/SmilingWolf) WD v3, ONNX, fast on CPU | Apache-2.0 |
 | `wd-swinv2` / `wd-convnext` / `wd-vit-large` / `wd-eva02-large` | Larger WD v3 variants: more accurate, slower | Apache-2.0 |
-| `deepdanbooru` | [KichangKim/DeepDanbooru](https://github.com/KichangKim/DeepDanbooru). Needs TensorFlow: `pip install -r requirements-deepdanbooru.txt` | MIT |
+| `wd-eva02-tagger-2026-canary` | [ashen-sensored](https://huggingface.co/ashen-sensored/wd-eva02-tagger-2026-canary)'s retraining of WD EVA02 Large v3 on Danbooru up to May 2026 (16,473 tags, about 6,000 of them new), in the [ONNX conversion by Misaka41Z](https://huggingface.co/Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2) (a fixed revision, checked against the original). Its scores run higher: a threshold around 0.6 matches 0.35 on the others | Apache-2.0 |
+| `camie-tagger-v2` | [Camais03/camie-tagger-v2](https://huggingface.co/Camais03/camie-tagger-v2), ONNX: 70,527 Danbooru tags, series included (as tags); its artist, year and meta tags are left out | GPL-3.0 |
+| `danbooru-tag-query-l16` / `-b16` | [realphongha/danbooru-tag-query](https://huggingface.co/realphongha/danbooru-tag-query) (a fixed revision): DINOv3 with a tag query head, 11,424 tags with series (as tags) but no ratings. L/16 (1.3 GB) scores above WD EVA02 Large in its author's tests; B/16 (390 MB) is about WD SwinV2's level | [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/) |
 
 Tag names come from Danbooru, and predictions can be wrong or offensive: review before saving, or
 use a batch job's review queue.

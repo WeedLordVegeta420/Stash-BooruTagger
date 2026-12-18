@@ -7,6 +7,23 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **More models**, each downloaded the first time it's picked:
+  - **WD EVA02 2026 Canary**: ashen-sensored's retraining of WD EVA02 Large v3 on Danbooru up to May
+    2026 (16,473 tags, about 6,000 of them new), in Misaka41Z's ONNX conversion (a fixed revision,
+    checked against the original). Its scores run higher than the other WD models': a threshold
+    around 0.6 matches 0.35 on them.
+  - **Camie Tagger v2**: 70,527 Danbooru tags. Series tags are suggested as tags; its artist, year
+    and meta tags are left out.
+  - **DanbooruTagQuery L/16 and B/16**: DINOv3 models with 11,424 tags, series included. L/16 scores
+    above WD EVA02 Large in its author's tests; B/16 is smaller and faster. They give no rating tags.
+
+### Removed
+
+- **DeepDanbooru.** It needed TensorFlow on top of everything else and tags less well than the
+  other models. If it was your model, the default model is used instead; its saved results are kept.
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

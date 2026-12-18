@@ -136,8 +136,14 @@ def env_overrides() -> dict:
 SEEDED_FROM = {"performer_never_copy": "gallery_never_copy", "performer_never_copy_tree": "gallery_never_copy_tree"}
 
 
+# Models the app no longer offers: a setting naming one goes back to the default model.
+REMOVED_MODELS = {"deepdanbooru"}
+
+
 def _coerce(data: dict) -> Settings:
     data = {**{new: data[old] for new, old in SEEDED_FROM.items() if new not in data and old in data}, **data}
+    if data.get("model") in REMOVED_MODELS:
+        data = {k: v for k, v in data.items() if k != "model"}
     known = {f.name: f for f in fields(Settings)}
     defaults = Settings()
     kwargs = {}
