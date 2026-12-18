@@ -7,6 +7,8 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
 ### Added
 
 - **More models**, each downloaded the first time it's picked:
@@ -461,7 +463,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.5.0...v0.6.0

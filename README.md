@@ -136,7 +136,7 @@ To move an existing install in, stop the container and `docker cp` your `config.
 `data/boorutagger.db` into `boorutagger:/data/`.
 
 **Updating:** `docker compose pull`, then `docker compose up -d` (with the `-f` files for the GPU
-image). To stay on one version, use a tag such as `:0.8.0` (or `:0.8.0-gpu`) instead of `:latest`.
+image). To stay on one version, use a tag such as `:0.9.0` (or `:0.9.0-gpu`) instead of `:latest`.
 To build the image yourself, swap the `image:` line for the `build:` line and use `docker compose up -d --build`.
 
 ## Configuration
@@ -207,6 +207,7 @@ Downloaded from Hugging Face the first time each is used; they keep their own li
 | `wd-eva02-tagger-2026-canary` | [ashen-sensored](https://huggingface.co/ashen-sensored/wd-eva02-tagger-2026-canary)'s retraining of WD EVA02 Large v3 on Danbooru up to May 2026 (16,473 tags, about 6,000 of them new), in the [ONNX conversion by Misaka41Z](https://huggingface.co/Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2) (a fixed revision, checked against the original). Its scores run higher: about 0.56 matches 0.35 on WD ViT (Settings suggests the values for each model) | Apache-2.0 |
 | `camie-tagger-v2` | [Camais03/camie-tagger-v2](https://huggingface.co/Camais03/camie-tagger-v2), ONNX: 70,527 Danbooru tags, series included (as tags); its artist, year and meta tags are left out | GPL-3.0 |
 | `danbooru-tag-query-l16` / `-b16` | [realphongha/danbooru-tag-query](https://huggingface.co/realphongha/danbooru-tag-query) (a fixed revision): DINOv3 with a tag query head, 11,424 tags with series (as tags) but no ratings. L/16 (1.3 GB) scores above WD EVA02 Large in its author's tests; B/16 (390 MB) is WD ViT's size, and slightly ahead of WD SwinV2 in the same tests | [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/) |
+| `pixai-tagger-v1` | [pixai-labs/pixai-tagger-v1.0](https://huggingface.co/pixai-labs/pixai-tagger-v1.0): 30,877 Danbooru tags (8,308 characters) up to May 2026, at 1008 x 1008, in the [ONNX conversion by Mexes](https://huggingface.co/Mexes/pixai-tagger-v1.0-onnx-fp32-fp16-int8) (a fixed revision, checked against the original). The slowest (about 7 images a second on an RTX 3080, 2.4 GB of GPU memory) and the most characters recognised; series as tags; its artist-style and meta tags are left out | Apache-2.0 |
 
 Tag names come from Danbooru, and predictions can be wrong or offensive: review before saving, or
 use a batch job's review queue.
