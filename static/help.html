@@ -54,7 +54,9 @@
     applied, queued or counted). It's for a second pass with a model that knows newer characters: for
     example WD EVA02 Large for the tags, then PixAI or the Canary with this option over <i>Images with no
     performers</i> to fill in the characters EVA02 missed. (Camie, DanbooruTagQuery and PixAI give
-    series as ordinary tags, so such a job keeps only the series of the characters they recognise.)</p>
+    series as ordinary tags, so such a job keeps only the series of the characters they recognise.)
+    Unlike other jobs, it leaves images waiting in older jobs' review queues there: re-check those jobs
+    to drop the images whose only reason was a character it has since added.</p>
   <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
   <ul>
     <li><b>Undo job</b> removes exactly what the job added, and can delete the tags and performers it

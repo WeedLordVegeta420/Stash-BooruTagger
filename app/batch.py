@@ -974,8 +974,10 @@ class Runner:
                 if r["status"] == "queued":
                     ctx.reasons.update({_reason_kind(x) for x in r["reasons"]})
                     ctx.missing.update(f'{m["kind"]}:{m["name"]}' for m in plan.get("missing", []))
-            if not ctx.dry:
-                # Images this job wrote no longer wait in older jobs' review queues.
+            if not ctx.dry and not ctx.rules.characters_only:
+                # Images this job wrote no longer wait in older jobs' review queues. (Not a
+                # characters-only job's: it never looked at their other tags. Re-checking the older
+                # job sees the performers it added.)
                 written = [r["image_id"] for r in results if r["status"] in ("applied", "skipped")]
                 for i in range(0, len(written), 500):
                     chunk = written[i:i + 500]

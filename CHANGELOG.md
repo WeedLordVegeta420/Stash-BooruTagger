@@ -7,6 +7,13 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A characters-only job no longer clears older jobs' review queues.** Writing to an image (or
+  finding nothing to add) took it out of every older job's queue, though such a job never looked at
+  its other tags. Re-checking the older job still drops the images whose only reason was a character
+  added since.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

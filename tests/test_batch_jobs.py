@@ -290,6 +290,14 @@ def test_a_later_job_writing_an_image_clears_older_queues(library, stash):
     assert batch.job_row(first["id"])["waiting"] == 0
 
 
+def test_a_characters_only_job_leaves_older_queues_alone(library, stash):
+    first = run("auto_review")
+    waiting = batch.job_row(first["id"])["waiting"]
+    assert waiting
+    run("auto_review", {"characters_only": True})
+    assert batch.job_row(first["id"])["waiting"] == waiting
+
+
 def test_undone_jobs_leave_the_queue(library):
     job = run("auto_review")
     undo(job["id"])
