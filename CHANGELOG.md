@@ -22,6 +22,12 @@ breaking changes; they'll be called out here.
 
 ### Fixed
 
+- **Tools → Overview no longer swamps Stash on a large library.** Its cards asked Stash for every
+  tag with its image count several times over, all at once, and again each time the page came back
+  into view (about 100 seconds of Stash's time on 6 million images). The tag list is now asked for
+  once and shared, the slow cards take turns and are kept for 10 minutes (or until the app changes
+  a tag or performer; ⟳ Refresh counts them again), so opening the page costs about 40 seconds of
+  Stash's time, and coming back to it nothing.
 - **A characters-only job no longer clears older jobs' review queues.** Writing to an image (or
   finding nothing to add) took it out of every older job's queue, though such a job never looked at
   its other tags. Re-checking the older job still drops the images whose only reason was a character

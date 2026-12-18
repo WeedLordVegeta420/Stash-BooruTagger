@@ -9,6 +9,20 @@ import httpx
 
 from .config import Settings
 
+# Every tag (or performer) with its image count takes Stash many seconds on a large library, so the
+# full tag list is asked for once and shared (TAGS_SECONDS), by every client, until the app changes
+# a tag or performer in Stash: each such change moves the generation on.
+TAGS_SECONDS = 60
+_STRUCTURE_CHANGE = re.compile(r"^\s*mutation[^{]*\{\s*(tag|performer|bulkTag|bulkPerformer)", re.I)
+_generation = [0]
+_links_lock = threading.Lock()
+_links: dict[str, tuple[int, float, list[dict]]] = {}  # Stash URL -> (generation, when, tags)
+
+
+def structure_generation() -> int:
+    """Moves on whenever the app creates, changes, merges or deletes a tag or performer."""
+    return _generation[0]
+
 
 class StashError(RuntimeError):
     pass
@@ -63,6 +77,8 @@ class StashClient:
         if r.status_code >= 400:
             raise StashError(f"Stash returned HTTP {r.status_code}: {r.text[:300]}")
         body = r.json()
+        if _STRUCTURE_CHANGE.match(query):  # (even a failed one may have changed something)
+            _generation[0] += 1
         if body.get("errors"):
             raise StashError("; ".join(e.get("message", str(e)) for e in body["errors"]))
         return body["data"]
@@ -430,14 +446,23 @@ class StashClient:
 
     # ---- parent / child tags (the Tag hierarchy page) -------------------------------------
     def tags_with_links(self) -> list[dict]:
-        """Every tag with its aliases, image count, parent ids and child ids."""
-        data = self.gql("{ findTags(filter: {per_page: -1}) { tags { id name aliases image_count "
-                        "parents { id } children { id } } } }")
-        return [{"id": t["id"], "name": t["name"], "aliases": t.get("aliases") or [],
-                 "images": t.get("image_count") or 0,
-                 "parents": [p["id"] for p in t.get("parents") or []],
-                 "children": [c["id"] for c in t.get("children") or []]}
-                for t in data["findTags"]["tags"]]
+        """Every tag with its aliases, image count, parent ids and child ids. Shared for
+        TAGS_SECONDS unless the app changes a tag or performer; callers asking together wait for
+        the one answer (each gets its own copy)."""
+        with _links_lock:
+            hit = _links.get(self.url)
+            if hit is None or hit[0] != _generation[0] or time.time() - hit[1] >= TAGS_SECONDS:
+                generation = _generation[0]
+                data = self.gql("{ findTags(filter: {per_page: -1}) { tags { id name aliases image_count "
+                                "parents { id } children { id } } } }")
+                tags = [{"id": t["id"], "name": t["name"], "aliases": t.get("aliases") or [],
+                         "images": t.get("image_count") or 0,
+                         "parents": [p["id"] for p in t.get("parents") or []],
+                         "children": [c["id"] for c in t.get("children") or []]}
+                        for t in data["findTags"]["tags"]]
+                hit = _links[self.url] = (generation, time.time(), tags)
+        return [{**t, "aliases": list(t["aliases"]), "parents": list(t["parents"]), "children": list(t["children"])}
+                for t in hit[2]]
 
     def add_tag_parent(self, tag_id: str, parent_id: str) -> bool:
         """Put a tag under another, keeping its other parents. False if it was already there."""

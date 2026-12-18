@@ -1,7 +1,9 @@
 """The dashboard: tagging progress over the whole library, and what's waiting on the other pages.
 
-Everything is counted live from Stash and the app's own database; nothing is stored. Only the image
-counts are kept for a few minutes, as they take seconds on a large library."""
+Everything is counted from Stash and the app's own database; nothing is stored. What takes Stash
+long on a large library is kept for a while and done one at a time: the image counts (CACHE_SECONDS),
+and the cards that list every tag or performer (HEAVY, CARD_SECONDS, or until the app changes a tag
+or performer), so opening the page, or coming back to it, doesn't swamp Stash."""
 from __future__ import annotations
 
 import threading
@@ -9,7 +11,7 @@ import time
 
 from . import batch, details, duplicates, feedback, hierarchy, missing, taggroups
 from .config import get_settings
-from .stash import StashClient
+from .stash import StashClient, structure_generation
 
 # How "done" is measured: the image list mode that holds the images still to do.
 MEASURES = {
@@ -21,9 +23,13 @@ MEASURES = {
                "done": "with the marker tag", "todo": "without it"},
 }
 CACHE_SECONDS = 300
+CARD_SECONDS = 600
+HEAVY = ("details", "hierarchy", "duplicates")
 
 _cache: dict[tuple, tuple[float, int]] = {}
 _lock = threading.Lock()
+_heavy = threading.Lock()  # one slow Stash count at a time
+_cards: dict[str, tuple[float, int, dict]] = {}  # card -> (when, structure generation, result)
 
 
 def _count(key: tuple, fn, refresh: bool) -> tuple[int, float]:
@@ -32,7 +38,8 @@ def _count(key: tuple, fn, refresh: bool) -> tuple[int, float]:
         hit = _cache.get(key)
     if hit and not refresh and time.time() - hit[0] < CACHE_SECONDS:
         return hit[1], hit[0]
-    value, at = fn(), time.time()
+    with _heavy:
+        value, at = fn(), time.time()
     with _lock:
         _cache[key] = (at, value)
     return value, at
@@ -103,5 +110,17 @@ TODO = {"review": _review, "missing": _missing, "details": _details, "hierarchy"
         "duplicates": _duplicates, "accuracy": _accuracy}
 
 
-def todo(client: StashClient, card: str) -> dict:
-    return TODO[card](client)
+def todo(client: StashClient, card: str, refresh: bool = False) -> dict:
+    if card not in HEAVY:
+        return TODO[card](client)  # (counted in the app's own database: quick)
+    hit = _cards.get(card)
+    if not refresh and hit and hit[1] == structure_generation() and time.time() - hit[0] < CARD_SECONDS:
+        return hit[2]
+    with _heavy:
+        hit = _cards.get(card)  # (counted while this one waited its turn?)
+        if not refresh and hit and hit[1] == structure_generation() and time.time() - hit[0] < CARD_SECONDS:
+            return hit[2]
+        generation = structure_generation()
+        result = TODO[card](client)
+        _cards[card] = (time.time(), generation, result)
+        return result

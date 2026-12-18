@@ -608,10 +608,10 @@ def dashboard_progress(measure: str = "tagged", refresh: bool = False):
 
 
 @app.get("/api/dashboard/todo/{card}")
-def dashboard_todo(card: str):
+def dashboard_todo(card: str, refresh: bool = False):
     if card not in dashboard.TODO:
         raise HTTPException(404, "Unknown card")
-    return dashboard.todo(stash(), card)
+    return dashboard.todo(stash(), card, refresh)
 
 
 @app.get("/settings")

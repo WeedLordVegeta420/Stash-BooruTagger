@@ -162,11 +162,11 @@ function cardShell(c) {
     el("div", { class: "dash-card-body" }, el("span", { class: "muted small" }, "Counting…")));
 }
 
-async function loadCard(c) {
+async function loadCard(c, refresh = false) {
   const card = $("card-" + c.id);
   let body;
   try {
-    const v = c.view(await api("/api/dashboard/todo/" + c.id));
+    const v = c.view(await api("/api/dashboard/todo/" + c.id + (refresh ? "?refresh=1" : "")));
     card.classList.toggle("idle", !v.count);
     body = [
       el("div", { class: "dash-figure" }, el("span", { class: "dash-num" }, v.count ? fmt(v.count) : "✓"),
@@ -183,9 +183,9 @@ async function loadCard(c) {
   card.setAttribute("aria-busy", "false");
 }
 
-function loadCards() {
+function loadCards(refresh = false) {
   for (const c of CARDS) if (!$("card-" + c.id)) $("cards").append(cardShell(c));
-  return Promise.all(CARDS.map(loadCard));
+  return Promise.all(CARDS.map((c) => loadCard(c, refresh)));
 }
 
 // ---------------------------------------------------------------- batch jobs
@@ -286,7 +286,7 @@ async function loadSettings() {
 
 function refreshAll(refresh = false) {
   loadProgress(refresh);
-  loadCards();
+  loadCards(refresh);
   loadJobs();
   loadKeepTagged();
 }
@@ -297,7 +297,8 @@ $("measure").onchange = () => {
 };
 $("refresh").onclick = () => refreshAll(true);
 setInterval(showUpdated, 30000);
-// Back from another page: count the waiting work again (cheap); the image counts stay as they are.
+// Back from another page: the waiting work again (the slow cards are kept on the server for a while,
+// so this only recounts what's quick); the image counts stay as they are.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") { loadCards(); loadJobs(); loadKeepTagged(); }
 });

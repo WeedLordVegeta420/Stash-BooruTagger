@@ -58,6 +58,12 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(duplicates, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(taggroups, "_job", {"running": False, "done": 0, "total": 0, "error": None, "failed_at": 0.0})
     monkeypatch.setattr(dashboard, "_cache", {})
+    # Nothing shared or kept between calls (tests change the fake Stash directly), unless a test
+    # turns it on.
+    monkeypatch.setattr(dashboard, "_cards", {})
+    monkeypatch.setattr(dashboard, "CARD_SECONDS", 0)
+    monkeypatch.setattr(stash_module, "_links", {})
+    monkeypatch.setattr(stash_module, "TAGS_SECONDS", 0)
     monkeypatch.setattr(library, "_ids_cache", OrderedDict())
     monkeypatch.setattr(library, "_o_totals", None)
     monkeypatch.setattr(pending, "_cache", {"version": None, "by_gallery": {}})
@@ -205,6 +211,8 @@ class FakeStash(StashClient):
     # -- GraphQL --
     def gql(self, query: str, variables: dict | None = None) -> dict:  # noqa: C901 - a dispatcher
         v = variables or {}
+        if stash_module._STRUCTURE_CHANGE.match(query):  # (as the real client does)
+            stash_module._generation[0] += 1
         with self.lock:
             if "bulkImageUpdate" in query:
                 self.calls.append("bulkImageUpdate")
