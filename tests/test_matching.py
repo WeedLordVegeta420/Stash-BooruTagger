@@ -162,3 +162,18 @@ def test_series_the_model_suggested_directly_is_not_duplicated(stash):
     items = match_predictions([pred("saber", 0.9, "character"), pred("fate_(series)", 0.4)],
                               summary(stash, 1), Settings(), stash)
     assert [it["match_id"] for it in items].count(fate) == 1
+
+
+def test_a_series_found_through_a_character_matches_the_tag_under_another_danbooru_name(stash, monkeypatch):
+    from app import danbooru
+    konosuba = stash.add_tag("Konosuba")
+    stash.add_image(1)
+    SERIES["darkness_(konosuba)"] = [{"name": "kono_subarashii_sekai_ni_shukufuku_wo!", "frequency": 0.99}]
+    monkeypatch.setattr(danbooru, "same_tag_names",
+                        lambda name: ["konosuba"] if name == "kono_subarashii_sekai_ni_shukufuku_wo!" else [])
+    # On its own (a WD model) and alongside the model's own series tag (PixAI, Camie): one Konosuba.
+    for extra in ([], [pred("kono_subarashii_sekai_ni_shukufuku_wo!", 0.99)]):
+        items = match_predictions([pred("darkness_(konosuba)", 0.95, "character"), *extra],
+                                  summary(stash, 1), Settings(title_case=True), stash)
+        tags = [it for it in items if it["kind"] == "tag"]
+        assert [it["match_id"] for it in tags] == [konosuba], tags

@@ -117,5 +117,24 @@ def test_a_saved_choice_of_deepdanbooru_goes_back_to_the_default(tmp_path):
 
 def test_danbooru_tag_query_runs_one_image_at_a_time_in_jobs():
     assert all(taggers.MODELS[k].batch == 1 for k in ("danbooru-tag-query-l16", "danbooru-tag-query-b16"))
-    assert all(m.batch == 8 for m in taggers.MODELS.values() if m.kind != "tagquery")
+    assert taggers.MODELS["pixai-tagger-v1"].batch == 4
+    assert all(m.batch == 8 for m in taggers.MODELS.values() if m.kind not in ("tagquery", "pixai"))
     assert set(taggers.SUGGESTED) == set(taggers.MODELS)
+
+
+def test_pixai_reads_its_tags_and_leaves_out_styles_and_meta(files, monkeypatch, tmp_path):
+    (tmp_path / "selected_tags.csv").write_text(
+        "tag_id,name,category,count\n0,1girl,0,0\n1,hatsune_miku,4,0\n2,vocaloid,3,0\n3,some_artist,1,0\n"
+        "4,highres,5,0\n5,rating:e,9,0\n")
+    probs = np.array([[0.9, 0.8, 0.7, 0.95, 0.95, 0.6]], dtype=np.float32)
+    monkeypatch.setattr(taggers, "_onnx_session", lambda path: Session(["batch", 3, 1008, 1008], lambda x: probs))
+    tagger = taggers.PixAITagger(taggers.MODELS["pixai-tagger-v1"])
+    assert tagger.names[5] == "explicit"  # rating:e -> explicit
+    x = tagger.preprocess(picture())
+    assert x.shape == (3, 1008, 1008) and np.allclose(x[:, 0, 0], -1.0)  # padded black, -1..1
+    assert np.allclose(x[:, 504, 504], [200 / 127.5 - 1, 10 / 127.5 - 1, 30 / 127.5 - 1], atol=0.01)
+    out = taggers.predict_arrays(tagger, [x])[0]
+    assert [(r["name"], r["category"]) for r in out] == [
+        ("1girl", "general"), ("hatsune_miku", "character"), ("vocaloid", "general"), ("explicit", "rating")]
+    assert out[0]["score"] == 0.9  # its scores are probabilities already
+    assert files["revisions"] == {taggers.MODELS["pixai-tagger-v1"].revision}

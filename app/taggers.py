@@ -26,11 +26,11 @@ GENERAL, CHARACTER, RATING = "general", "character", "rating"
 class ModelInfo:
     key: str
     label: str
-    kind: str  # "wd" | "camie" | "tagquery"
+    kind: str  # "wd" | "camie" | "tagquery" | "pixai"
     repo: str
     revision: str | None = None  # a commit, for repos that might change under us (checked against the original)
     path: str = ""  # the folder in the repo, for repos holding several models
-    batch: int = 8  # images run together in a job (DanbooruTagQuery: 1, see below)
+    batch: int = 8  # images run together in a job (DanbooruTagQuery: 1, PixAI: 4, see below)
 
     @property
     def suggested(self) -> dict:
@@ -51,6 +51,7 @@ SUGGESTED = {
     "camie-tagger-v2": (0.59, 0.75, 0.81, 0.88),
     "danbooru-tag-query-l16": (0.35, 0.65, 0.88, 0.98),
     "danbooru-tag-query-b16": (0.34, 0.73, 0.86, 0.95),
+    "pixai-tagger-v1": (0.19, 0.83, 0.68, 0.98),
 }
 
 
@@ -75,6 +76,12 @@ MODELS: dict[str, ModelInfo] = {
         ModelInfo("danbooru-tag-query-b16", "DanbooruTagQuery B/16 (fast; no ratings)", "tagquery",
                   "realphongha/danbooru-tag-query", "d2f8da27a23db4adf95c3e663af183b92784ad3e",
                   "models/DanbooruTagQuery_b16_448x448", batch=1),
+        # pixai-labs/pixai-tagger-v1.0 (Danbooru to May 2026, 1008 x 1008), as converted to ONNX by
+        # Mexes: this revision's fused-attention file gives the original's scores to within 0.003. It
+        # needs about 2.4 GB of GPU memory at a batch of 4; larger batches are no faster.
+        ModelInfo("pixai-tagger-v1", "PixAI Tagger v1.0 (slowest, newest characters)", "pixai",
+                  "Mexes/pixai-tagger-v1.0-onnx-fp32-fp16-int8", "3b3ba424e3eff2ef07eb30ea145db22e594cea21",
+                  batch=4),
     ]
 }
 
@@ -188,6 +195,7 @@ class FitPadTagger(Tagger):
     PAD = (0, 0, 0)
     RESAMPLE = Image.BILINEAR
     OUTPUT: str | None = None  # the output holding the scores (None: the first)
+    LOGITS = True  # False: the model gives probabilities already
     MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
     STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -216,7 +224,7 @@ class FitPadTagger(Tagger):
 
     def run(self, batch: np.ndarray) -> np.ndarray:
         logits = self.session.run([self.OUTPUT] if self.OUTPUT else None, {self.input_name: batch})[0]
-        probs = 1.0 / (1.0 + np.exp(-logits))
+        probs = 1.0 / (1.0 + np.exp(-logits)) if self.LOGITS else np.array(logits, dtype=np.float32)
         probs[:, self.dropped] = 0.0
         return probs.astype(np.float32)
 
@@ -265,6 +273,28 @@ class TagQueryTagger(FitPadTagger):
         self._tags(tags, [self.CATEGORIES.get(category_of.get(tag, 0)) for tag in tags])
 
 
+class PixAITagger(FitPadTagger):
+    """PixAI Tagger v1.0 (https://huggingface.co/pixai-labs/pixai-tagger-v1.0): 30,877 Danbooru tags at
+    1008 x 1008. Padded black, resized bilinear and scaled to -1..1, as its own processor does; its
+    scores come out as probabilities. Series count as general tags (as for Camie); style (artist) and
+    meta tags are left out."""
+
+    CATEGORIES = {0: GENERAL, 3: GENERAL, 4: CHARACTER, 9: RATING}  # 1: style, 5: meta
+    RATINGS = {"rating:g": "general", "rating:s": "sensitive", "rating:q": "questionable", "rating:e": "explicit"}
+    MEAN = np.array([0.5, 0.5, 0.5], dtype=np.float32)
+    STD = np.array([0.5, 0.5, 0.5], dtype=np.float32)
+    LOGITS = False
+
+    def __init__(self, info: ModelInfo):
+        self._open(_download(info.repo, "model_fp16_mha.onnx", info.revision))
+        names, cats = [], []
+        with open(_download(info.repo, "selected_tags.csv", info.revision), newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):  # in output order (tag_id 0, 1, ...)
+                names.append(self.RATINGS.get(row["name"], row["name"]))
+                cats.append(self.CATEGORIES.get(int(row["category"])))
+        self._tags(names, cats)
+
+
 _cache: dict[str, Tagger] = {}
 _lock = threading.Lock()
 # One inference at a time: the GPU (or CPU) is shared by the web UI and batch jobs.
@@ -278,7 +308,8 @@ def get_tagger(key: str) -> Tagger:
     with _lock:
         if key not in _cache:
             _cache.clear()  # keep one model in memory at a time
-            _cache[key] = {"wd": WDTagger, "camie": CamieTagger, "tagquery": TagQueryTagger}[info.kind](info)
+            _cache[key] = {"wd": WDTagger, "camie": CamieTagger, "tagquery": TagQueryTagger,
+                           "pixai": PixAITagger}[info.kind](info)
         return _cache[key]
 
 

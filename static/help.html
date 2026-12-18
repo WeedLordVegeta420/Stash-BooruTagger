@@ -52,8 +52,9 @@
     the Settings threshold that pre-ticks it.</p>
   <p><b>Only characters and series</b> leaves the model's general and rating tags alone entirely (not
     applied, queued or counted). It's for a second pass with a model that knows newer characters: for
-    example WD EVA02 Large for the tags, then the Canary with this option over <i>Images with no
-    performers</i> to fill in the characters EVA02 missed.</p>
+    example WD EVA02 Large for the tags, then PixAI or the Canary with this option over <i>Images with no
+    performers</i> to fill in the characters EVA02 missed. (Camie, DanbooruTagQuery and PixAI give
+    series as ordinary tags, so such a job keeps only the series of the characters they recognise.)</p>
   <p>The marker tag, if set, goes on every image a job processes, so the next job can skip them.</p>
   <ul>
     <li><b>Undo job</b> removes exactly what the job added, and can delete the tags and performers it
@@ -168,6 +169,7 @@
       <tr><td>Camie Tagger v2</td><td>790 MB</td><td>30,800 + 5,400 series</td><td>27,000</td><td>Yes</td><td>Fast</td><td>0.49–0.61</td></tr>
       <tr><td>DanbooruTagQuery B/16</td><td>390 MB</td><td>8,100 + 740 series</td><td>2,650</td><td>No</td><td>Fast</td><td>0.20</td></tr>
       <tr><td>DanbooruTagQuery L/16</td><td>1.3 GB</td><td>8,100 + 740 series</td><td>2,650</td><td>No</td><td>Slow</td><td>0.20</td></tr>
+      <tr><td>PixAI Tagger v1.0</td><td>990 MB</td><td>15,000 + 2,460 series</td><td>8,300</td><td>Yes</td><td>Slowest</td><td>0.17 (characters 0.27)</td></tr>
     </tbody>
   </table>
   <p class="muted small">Tags: general tags (clothing, hair, acts, scenery…). Speed: on a GPU all of them are quick; on a
@@ -191,6 +193,7 @@
       <tr><td>Camie Tagger v2</td><td>0.59</td><td>0.75</td><td>0.81</td><td>0.88</td></tr>
       <tr><td>DanbooruTagQuery L/16</td><td>0.35</td><td>0.65</td><td>0.88</td><td>0.98</td></tr>
       <tr><td>DanbooruTagQuery B/16</td><td>0.34</td><td>0.73</td><td>0.86</td><td>0.95</td></tr>
+      <tr><td>PixAI Tagger v1.0</td><td>0.19</td><td>0.83</td><td>0.68</td><td>0.98</td></tr>
     </tbody>
   </table>
   <p>They're a starting point: the <a href="#accuracy">Accuracy</a> page then fine-tunes tag by tag as you
@@ -218,6 +221,14 @@
       <i>But</i>: <b>no rating tags</b>; as slow as EVA02 Large; Meta's DINOv3 licence.</li>
     <li><b>DanbooruTagQuery B/16</b>: ViT's size, and in the same test a little ahead of WD SwinV2.
       <i>But</i>: no rating tags, and about 60% of ViT's speed.</li>
+    <li><b>PixAI Tagger v1.0</b>: trained on Danbooru up to May 2026, at a much higher resolution (1008
+      pixels): 8,300 characters, the best general tags in its makers' side-by-side test of eight taggers
+      (ahead of an EVA02 Large tagger) and second on characters; suggests series directly. On 1,496
+      random images it recognised more characters than any other model here, a third more than the
+      Canary among those the WD models don't know. <i>But</i>: the slowest, about a third of EVA02
+      Large's speed on a GPU (about 7 images a second on an RTX 3080), and far too slow for a CPU;
+      its own artist-style and meta tags are left out. (In Mexes' ONNX conversion, checked against
+      PixAI's original.)</li>
   </ul>
 
   <h3>Switching models</h3>
@@ -228,7 +239,7 @@
       the tags you assigned), so after a switch it gets better as the new model sees more images.</li>
     <li>Thresholds set on the Accuracy page belong to the model they were set for.</li>
     <li>Series: with the WD models, series come from the characters recognised (looked up on Danbooru);
-      Camie and DanbooruTagQuery also suggest the series itself as a tag, even when no character is recognised.</li>
+      Camie, DanbooruTagQuery and PixAI also suggest the series itself as a tag, even when no character is recognised.</li>
   </ul>
   <p class="muted small">The authors' accuracy figures come from different test sets, so they compare only
     within one author's models, except DanbooruTagQuery's test, which ran WD EVA02 Large and WD SwinV2 on

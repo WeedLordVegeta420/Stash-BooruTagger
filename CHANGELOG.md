@@ -17,6 +17,10 @@ breaking changes; they'll be called out here.
     and meta tags are left out.
   - **DanbooruTagQuery L/16 and B/16**: DINOv3 models with 11,424 tags, series included. L/16 scores
     above WD EVA02 Large in its author's tests; B/16 is smaller and faster. They give no rating tags.
+  - **PixAI Tagger v1.0**: 30,877 Danbooru tags (8,308 characters) to May 2026, at 1008 x 1008, in
+    Mexes' ONNX conversion (a fixed revision, checked against the original). The slowest here, and the
+    most characters recognised on a sample of 1,496 images. Series are suggested as tags; its
+    artist-style and meta tags are left out.
 - **See all similar galleries**: the similar galleries lists on a gallery page (and at the end of
   the reader) link to the Galleries view, listing every gallery like that one, most alike first,
   with a switch between same characters and similar content.
@@ -53,6 +57,12 @@ breaking changes; they'll be called out here.
 - **WD ConvNeXt and ViT Large v3.** They added little: ConvNeXt knows the same tags as ViT, barely
   more accurately, and ViT Large is as big and slow as EVA02 Large but less accurate. As with
   DeepDanbooru, the default model takes over if one was yours.
+
+### Fixed
+
+- **A series found through its characters missed a tag Stash has under another Danbooru name**
+  (Konosuba for kono_subarashii_sekai_ni_shukufuku_wo!): it was offered as a new tag, and with
+  models that suggest series themselves it appeared twice.
 
 ## [0.8.0] - 2026-12-17
 

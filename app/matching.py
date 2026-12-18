@@ -166,7 +166,9 @@ def _add_series(out: list[dict], preds: list[dict], s: Settings, client: StashCl
             if entry["name"].lower() in blacklist:
                 continue
             candidates = danbooru.series_name_candidates(entry["name"])
-            existing = next((t for t in map(client.lookup_tag, (s.tag_prefix + c for c in candidates)) if t), None)
+            existing = (next((t for t in map(client.lookup_tag, (s.tag_prefix + c for c in candidates)) if t), None)
+                        # or another name Danbooru gives it (Stash has Konosuba): as for the model's own tags
+                        or find_tag(client, entry["name"], s.tag_prefix + candidates[0], "general", s))
             name = s.tag_prefix + (_title(candidates[-1]) if s.title_case else candidates[-1])
             key = ("tag", existing["id"] if existing else name.lower())
             if key in seen and key not in series:
