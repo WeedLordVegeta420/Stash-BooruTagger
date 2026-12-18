@@ -185,7 +185,10 @@ def reader_page(gallery_id: str):
 @app.get("/api/library/galleries")
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
-                      direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60):
+                      direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60,
+                      similar: str = "", by: str = "content"):
+    if similar:  # galleries like this one, most alike first (no other filters then)
+        return _similar_gallery_page(similar, _similar_kind(by), page, per_page)
     if sort not in (*library.SORTS, "read", "time", "o"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
@@ -193,6 +196,23 @@ def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: s
                                        "favorites": favorites,
                                        "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})
+
+
+def _similar_gallery_page(gallery_id: str, kind: str, page: int, per_page: int) -> dict:
+    """A page of the Galleries view's "like this gallery" list, with that gallery's own card (for
+    the bar above the list)."""
+    client = stash()
+    per_page = per_page if per_page in library.PER_PAGE else 60
+    page = max(1, page)
+    r = similar.similar_galleries(client, gallery_id, kind, (page - 1) * per_page, per_page)
+    pages = max(1, -(-r["count"] // per_page))
+    if page > pages:  # (past the end: the last page)
+        page = pages
+        r = similar.similar_galleries(client, gallery_id, kind, (page - 1) * per_page, per_page)
+    of = library.cards_of(client, [gallery_id])
+    return {"count": r["count"], "page": page, "pages": pages, "per_page": per_page, "state": r["state"],
+            "similar_to": of[0] if of else {"id": gallery_id, "name": f"Gallery {gallery_id}"},
+            "items": library.cards_of(client, r["ids"], r["scores"])}
 
 
 def _gallery_or_404(gallery_id: str) -> dict:

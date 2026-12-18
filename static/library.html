@@ -19,6 +19,18 @@
 
 <main class="lib-main" id="lib-main">
   <div class="lib-head">
+    <!-- "Galleries like this one" (a gallery page's See all): no other filters then. -->
+    <div id="similar-bar" class="sim-bar" hidden>
+      <a id="sim-link" class="sim-thumb" title="The gallery's page"><img id="sim-thumb" alt=""></a>
+      <span>Galleries like <a id="sim-name" title="The gallery's page">this one</a></span>
+      <span class="seg" id="sim-by" role="group" aria-label="Alike by">
+        <button type="button" data-value="characters" title="The same characters, and the series they're from">Same characters and series</button>
+        <button type="button" data-value="content" title="What's in the pictures: the scenes, outfits, acts…">Similar content</button>
+      </span>
+      <span class="muted small">Most alike first; only galleries with tags, performers or the model's results can be found.</span>
+      <div class="spacer"></div>
+      <a id="sim-exit" class="button" href="/library">✕ All galleries</a>
+    </div>
     <div class="row lib-filters">
       <input id="q" type="search" placeholder="Search names and paths…" title="Searches gallery titles and file names">
       <span id="pick-studio"></span>

@@ -7,12 +7,20 @@ const FIXED = document.body.dataset.fixed || null; // "studio" / "performer"
 const FIXED_ID = FIXED ? decodeURIComponent(location.pathname.split("/").pop()) : null;
 const PREFS_KEY = FIXED ? "library-prefs-in-person" : "library-prefs";
 const REMEMBERED_IN_PERSON = ["sort", "direction", "per_page"];
-const state = { settings: null, studio: null, performer: null, tag: null, page: 1, seed: 1, data: null };
+const state = { settings: null, studio: null, performer: null, tag: null, page: 1, seed: 1, data: null,
+                similar: null, by: "content" }; // similar: galleries like this one (a gallery page's See all)
 let loadToken = 0;
 
 // ---------------------------------------------------------------- the URL and saved choices
 function toParams() {
   const p = new URLSearchParams();
+  if (state.similar) { // nothing else applies
+    p.set("similar", state.similar);
+    p.set("by", state.by);
+    p.set("per_page", $("per-page").value);
+    if (state.page > 1) p.set("page", state.page);
+    return p;
+  }
   const q = $("q").value.trim();
   if (q) p.set("q", q);
   for (const k of ["studio", "performer", "tag"]) {
@@ -29,6 +37,8 @@ function toParams() {
 }
 
 function fromParams(p) {
+  state.similar = FIXED ? null : p.get("similar") || null;
+  state.by = p.get("by") === "characters" ? "characters" : "content";
   $("q").value = p.get("q") || "";
   for (const k of ["studio", "performer", "tag"]) {
     state[k] = p.get(k) && k !== FIXED ? { id: p.get(k), name: p.get(`${k}_name`) || p.get(k) } : null;
@@ -41,6 +51,24 @@ function fromParams(p) {
   setDirection(p.get("direction") === "asc" ? "asc" : "desc");
   state.seed = parseInt(p.get("seed"), 10) || Math.floor(Math.random() * 1e6);
   state.page = Math.max(1, parseInt(p.get("page"), 10) || 1);
+  showSimilar();
+}
+
+// The "Galleries like this one" bar, and the filters hidden meanwhile.
+function showSimilar(of) {
+  if (!$("similar-bar")) return; // (a studio's, performer's or tag's page)
+  const on = !!state.similar;
+  $("similar-bar").hidden = !on;
+  document.querySelector(".lib-head").classList.toggle("similar-mode", on);
+  $("select-toggle").hidden = on || selection.on;
+  if (!on) return;
+  $("sim-link").href = $("sim-name").href = `/library/gallery/${state.similar}`;
+  if (of) {
+    $("sim-name").textContent = of.name || "this one";
+    $("sim-thumb").hidden = !of.cover_id;
+    if (of.cover_id) $("sim-thumb").src = imageUrl(of.cover_id, "thumbnail");
+  }
+  for (const b of $("sim-by").children) b.classList.toggle("on", b.dataset.value === state.by);
 }
 
 // Any search or filter set (on a studio's or performer's page, its own one doesn't count).
@@ -61,12 +89,14 @@ async function load({ push = false } = {}) {
   const url = `${location.pathname}?${params}`;
   if (push) history.pushState(null, "", url); else history.replaceState(null, "", url);
   $("clear-filters").hidden = !filtered();
-  localStorage.setItem(PREFS_KEY, FIXED
-    ? new URLSearchParams([...params].filter(([k]) => REMEMBERED_IN_PERSON.includes(k))).toString() : params.toString());
+  if (!state.similar) { // (a "like this one" list isn't what the next visit should open on)
+    localStorage.setItem(PREFS_KEY, FIXED
+      ? new URLSearchParams([...params].filter(([k]) => REMEMBERED_IN_PERSON.includes(k))).toString() : params.toString());
+  }
   if (FIXED) params.set(FIXED, FIXED_ID);
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
-  if ($("status").value || $("pending").value || ["read", "time", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
+  if (state.similar || $("status").value || $("pending").value || ["read", "time", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
   let data;
   try {
     data = await api("/api/library/galleries?" + params);
@@ -77,6 +107,7 @@ async function load({ push = false } = {}) {
   if (token !== loadToken) return;
   state.data = data;
   state.page = data.page;
+  if (state.similar) showSimilar(data.similar_to);
   history.replaceState(null, "", `${location.pathname}?${toParams()}`);
   render();
   return data;
@@ -92,7 +123,8 @@ function restart() {
 // ---------------------------------------------------------------- rendering
 function card(g) {
   // Ordered by read time: that time leads the line under the name.
-  const meta = $("sort").value === "time" && g.progress?.seconds
+  const meta = g.score != null ? [`${Math.round(g.score * 100)}% alike`, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].join(" · ")
+    : $("sort").value === "time" && g.progress?.seconds
     ? [`⏱ ${readTime(g.progress.seconds)}`, g.circle || g.studio?.name, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].filter(Boolean).join(" · ")
     : undefined;
   const c = galleryCard(g, { ratingSystem: state.settings?.rating_system, meta });
@@ -110,7 +142,7 @@ const selection = { on: false, ids: new Set(), last: null };
 function showSelection() {
   const n = selection.ids.size;
   $("grid").classList.toggle("selecting", selection.on);
-  $("select-toggle").hidden = selection.on;
+  $("select-toggle").hidden = selection.on || !!state.similar;
   $("bulk-bar").hidden = !selection.on;
   const here = new Set((state.data?.items || []).map((g) => g.id));
   const away = [...selection.ids].filter((i) => !here.has(i)).length;
@@ -163,9 +195,14 @@ function render() {
   $("grid").classList.remove("loading");
   $("grid").replaceChildren(...d.items.map(card));
   showSelection();
-  $("summary").textContent = `${fmt(d.count)} ${d.count === 1 ? "gallery" : "galleries"}`;
+  $("summary").textContent = `${state.similar && d.count >= 600 ? "600+" : fmt(d.count)} ${d.count === 1 ? "gallery" : "galleries"}${state.similar ? " like this one" : ""}`;
   $("empty").hidden = d.items.length > 0;
-  $("empty").textContent = "No gallery matches these filters.";
+  $("empty").textContent = !state.similar ? "No gallery matches these filters." : {
+    building: "Getting ready: the similarity index is being built (the first time takes a few minutes). Try again shortly.",
+    nothing: "Nothing to go on yet: no tags or performers on this gallery or its pages, and the model hasn't looked at them.",
+    no_characters: "No characters were recognised in this gallery: try Similar content.",
+    no_tags: "Not enough was recognised in this gallery to go on.",
+  }[d.state] || "No gallery is alike enough.";
   renderPagers();
 }
 
@@ -216,6 +253,9 @@ async function init() {
     showSelection();
     load({ push: true });
   };
+  for (const b of $("sim-by").children) {
+    b.onclick = () => { state.by = b.dataset.value; state.page = 1; showSimilar(); load({ push: true }); };
+  }
   $("grid").addEventListener("click", pick, true);
   $("select-toggle").onclick = () => selecting(true);
   $("bulk-done").onclick = () => selecting(false);

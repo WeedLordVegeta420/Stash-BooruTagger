@@ -18,6 +18,15 @@ breaking changes; they'll be called out here.
     and meta tags are left out.
   - **DanbooruTagQuery L/16 and B/16**: DINOv3 models with 11,424 tags, series included. L/16 scores
     above WD EVA02 Large in its author's tests; B/16 is smaller and faster. They give no rating tags.
+- **See all similar galleries**: the similar galleries lists on a gallery page (and at the end of
+  the reader) link to the Galleries view, listing every gallery like that one, most alike first,
+  with a switch between same characters and similar content.
+- **↗ on a gallery's pages**: opens that image's own page, as on Images (clicking the page still
+  reads from it).
+
+### Changed
+
+- The **See all ›** links on the similar lists sit right after the list's name and count.
 
 ### Removed
 

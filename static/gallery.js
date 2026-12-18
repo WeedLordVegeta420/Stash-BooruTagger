@@ -117,10 +117,14 @@ function renderPages(more = false) {
   const next = list.slice(shown, shown + SHOW_STEP);
   $("pages").append(...next.map((pg, i) => {
     const n = shown + i;
-    return el("a", { class: "gal-page" + (inProgress(g.progress) && n === g.position ? " current" : ""),
-                     href: readUrl(n), "data-id": pg.id, title: `Page ${n + 1}` + (pg.clip ? " (clip)" : "") },
-      el("img", { src: imageUrl(pg.id, "thumbnail"), alt: "", loading: "lazy" }),
+    // A box rather than a link: the picture reads from this page, and ↗ (as on Images) opens the
+    // image's own page.
+    return el("div", { class: "gal-page" + (inProgress(g.progress) && n === g.position ? " current" : ""), "data-id": pg.id },
+      el("a", { class: "gal-page-read", href: readUrl(n), title: `Read from page ${n + 1}` + (pg.clip ? " (clip)" : "") },
+        el("img", { src: imageUrl(pg.id, "thumbnail"), alt: "", loading: "lazy" })),
       el("span", { class: "gal-page-n" }, pg.clip ? `▶ ${n + 1}` : String(n + 1)),
+      el("a", { class: "img-open", href: `/library/image/${pg.id}`, title: "Open the image's page",
+                "aria-label": `Open the page of page ${n + 1}` }, "↗"),
       oBadge(pg.id), pageHeart(pg.id));
   }));
   shown += next.length;

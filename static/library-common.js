@@ -167,8 +167,9 @@ const SIMILAR_KINDS = [["characters", "Same characters and series"], ["content",
 async function similarRows(box, { kind, id, limit = 12, ratingSystem, wait, link } = {}) {
   const blocks = SIMILAR_KINDS.map(([by, label]) => {
     const count = el("span", { class: "muted small" }, " …");
-    const all = kind === "image" ? el("a", { class: "small sim-all", href: `/library/images?${new URLSearchParams({ similar: id, by })}`, hidden: true,
-      title: "All the images like this one, in the Images view" }, "See all ›") : null;
+    const all = el("a", { class: "small sim-all", hidden: true, ...(kind === "image"
+      ? { href: `/library/images?${new URLSearchParams({ similar: id, by })}`, title: "All the images like this one, in the Images view" }
+      : { href: `/library?${new URLSearchParams({ similar: id, by })}`, title: "All the galleries like this one, in the Galleries view" }) }, "See all ›");
     const row = el("div", { class: kind === "image" ? "sim-row" : "lib-grid-row sim-gal-row" });
     const block = el("div", { class: "sim-block" }, el("div", { class: "sim-head" }, el("h4", { class: "sim-h" }, label, count), all), row);
     return { by, count, all, row, block };
@@ -194,7 +195,7 @@ async function similarRows(box, { kind, id, limit = 12, ratingSystem, wait, link
       no_tags: "Not enough recognised to go on.",
     }[r.state] || (r.items.length ? null : `Nothing alike enough${of}.`);
     b.count.textContent = r.state === "ok" && r.count ? ` (${r.count >= 600 ? "600+" : fmt(r.count)})` : "";
-    if (b.all) b.all.hidden = !r.items.length;
+    b.all.hidden = !r.items.length;
     if (note) { b.row.replaceChildren(el("p", { class: "muted small" }, note)); return; }
     b.row.replaceChildren(...r.items.map((it) => kind === "image"
       ? el("a", { class: "sim-img", href: `/library/image/${it.id}`, title: `${it.title} · ${Math.round(it.score * 100)}% alike` },

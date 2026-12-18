@@ -208,6 +208,19 @@ def test_routes_and_the_images_view(index, monkeypatch):
     assert api.get("/api/library/images/count?similar=4&by=content").json()["count"] == len(similar.similar_images(index, "4", "content", 0, 600)["ids"])
 
 
+def test_the_galleries_view_lists_galleries_like_one(index, monkeypatch):
+    monkeypatch.setattr("app.main.stash", lambda: index)
+    monkeypatch.setattr(library, "cards_of", lambda client, i, s=None: [{"id": x, "score": y} for x, y in zip(i, s or [])])
+    api = TestClient(app)
+    whole = similar.similar_galleries(index, "10", "characters", 0, 600)
+    page = api.get("/api/library/galleries?similar=10&by=characters&per_page=30").json()
+    assert page["state"] == "ok" and page["similar_to"]["id"] == "10"
+    assert [g["id"] for g in page["items"]] == whole["ids"] and page["count"] == whole["count"] and page["pages"] == 1
+    assert api.get("/api/library/galleries?similar=10&by=content&page=9").json()["page"] == 1  # (past the end)
+    assert api.get("/api/library/galleries?similar=10&by=nonsense").status_code == 400
+    assert api.get("/api/library/galleries?similar=99999&by=content").json()["state"] == "nothing"
+
+
 def results(client):
     return {(i, k): (r["ids"], r["scores"]) for i in ("1", "3", "4", "20", "6")
             for k in similar.KINDS for r in [similar.similar_images(client, i, k, 0, 20)]} | {
