@@ -80,11 +80,11 @@ def settings():
 
 
 # ---- fake Stash -------------------------------------------------------------------------
-def make_image(image_id, tags=(), performers=(), md5=None, clip=False, rating100=None) -> dict:
+def make_image(image_id, tags=(), performers=(), md5=None, clip=False, rating100=None, galleries=()) -> dict:
     """An image as the fake Stash stores it (tags/performers by id)."""
     return {
         "id": str(image_id), "title": "", "organized": False, "rating100": rating100,
-        "tag_ids": list(tags), "performer_ids": list(performers),
+        "tag_ids": list(tags), "performer_ids": list(performers), "gallery_ids": [str(g) for g in galleries],
         "file": {"__typename": "VideoFile" if clip else "ImageFile", "path": f"/lib/{image_id}.png",
                  "width": 100, "height": 100, "size": 1000, "mod_time": "2026-01-01",
                  "fingerprints": [{"type": "md5", "value": md5 or f"md5-{image_id}"}]},
@@ -173,6 +173,7 @@ class FakeStash(StashClient):
             "performers": [{"id": p, "name": self.performers[p]["name"],
                             "disambiguation": self.performers[p]["disambiguation"]} for p in img["performer_ids"]],
             "visual_files": [copy.deepcopy(img["file"])],
+            "galleries": [{"id": g} for g in img.get("gallery_ids") or []],
         }
 
     def _filtered(self, f: dict, i: dict) -> list[dict]:
@@ -183,6 +184,8 @@ class FakeStash(StashClient):
             out = [im for im in out if im["organized"] == i["organized"]]
         if "performer_count" in i:
             out = [im for im in out if len(im["performer_ids"]) == i["performer_count"]["value"]]
+        if "galleries" in i:
+            out = [im for im in out if set(i["galleries"]["value"]) & set(im.get("gallery_ids") or [])]
         for key, field in (("tags", "tag_ids"), ("performers", "performer_ids")):
             if key in i:
                 wanted = set(i[key]["value"])
@@ -349,7 +352,7 @@ class FakeStash(StashClient):
                 f, i = v.get("f") or {}, v.get("i") or {}
                 found = self._filtered(f, i)
                 per_page, page = f.get("per_page", 25), f.get("page", 1)
-                chunk = found[(page - 1) * per_page: page * per_page]
+                chunk = found if per_page == -1 else found[(page - 1) * per_page: page * per_page]
                 out = {"images": [self._render(im) for im in chunk]}
                 if re.search(r"\bcount\b", query):  # only when asked: counting is what's slow in Stash
                     self.counted += 1

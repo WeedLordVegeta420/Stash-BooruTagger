@@ -58,8 +58,10 @@
           <label>Queue if fewer confident tags than <input name="review_min_confident" type="number" min="0" step="1"></label>
           <label class="inline"><input name="review_new" type="checkbox"> Queue when a confident tag or likely performer doesn't exist in Stash</label>
           <label class="inline"><input name="review_uncertain_characters" type="checkbox"> Queue when a character is likely but below the auto threshold</label>
-          <label class="inline" title="For a second job with a model that knows newer characters: its general and rating tags are left alone"><input name="characters_only" type="checkbox"> Only characters and series <span class="hint">(the model's other tags are ignored: not applied, queued or counted)</span></label>
-          <label class="inline" id="no-marker"><input name="no_marker" type="checkbox"> <span id="no-marker-text">Don't add the marker tag</span> <span class="hint">(so a later job using "Without the marker tag" still includes these images)</span></label>
+          <label class="inline" title="For a second job with a model that knows newer characters: its general and rating tags are left alone"><input name="characters_only" type="checkbox"> <span>Only characters and series <span class="hint">(the model's other tags are ignored: not applied, queued or counted)</span></span></label>
+          <label class="inline"><input name="gallery_performers" type="checkbox"> <span>Accept a performer most of the image's gallery has <span class="hint">(75% of its other pages, even below the auto threshold)</span></span></label>
+          <label>…if the model gave it at least <input name="gallery_performer_threshold" type="number" step="0.01" min="0" max="1" placeholder="character threshold"></label>
+          <label class="inline" id="no-marker"><input name="no_marker" type="checkbox"> <span><span id="no-marker-text">Don't add the marker tag</span> <span class="hint">(so a later job using "Without the marker tag" still includes these images)</span></span></label>
         </div>
       </details>
       </div>

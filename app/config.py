@@ -41,6 +41,8 @@ class Settings:
     batch_review_min_confident: int = 3
     batch_review_new: bool = True
     batch_review_uncertain_characters: bool = True
+    batch_gallery_performers: bool = True  # accept a performer most of the image's gallery has
+    batch_gallery_performer_threshold: str = ""  # ...scored at least this (blank: the character threshold)
     # Character tags from the model are matched to (or created as) Stash performers.
     include_characters: bool = True
     create_missing_performers: bool = True

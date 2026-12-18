@@ -14,7 +14,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields, replace
 
-from . import danbooru, db, feedback, gallerytags, media, ownertags, taggers, taggroups
+from . import danbooru, db, feedback, gallerytags, media, ownertags, pending, taggers, taggroups
 from .config import Settings, get_settings
 from .matching import find_tag, fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
@@ -42,6 +42,11 @@ class Rules:
     # applied, queued or counted), e.g. a second job with a model that knows newer characters.
     characters_only: bool = False
     no_marker: bool = False  # don't add the marker tag (Settings) to the images the job writes or checks
+    # Accept a performer below auto-apply when most of the image's gallery has it (GALLERY_SHARE of
+    # its other pages), if the model gave it at least gallery_performer_threshold (None: the
+    # Settings character threshold). For the stragglers of a gallery whose other pages have it.
+    gallery_performers: bool = True
+    gallery_performer_threshold: float | None = None
 
     @classmethod
     def defaults(cls, s: Settings | None = None) -> "Rules":
@@ -51,7 +56,9 @@ class Rules:
                    auto_character_threshold=_score(s.batch_auto_character_threshold),
                    auto_create_threshold=_score(s.batch_auto_create_threshold),
                    review_min_confident=s.batch_review_min_confident, review_new=s.batch_review_new,
-                   review_uncertain_characters=s.batch_review_uncertain_characters)
+                   review_uncertain_characters=s.batch_review_uncertain_characters,
+                   gallery_performers=s.batch_gallery_performers,
+                   gallery_performer_threshold=_score(s.batch_gallery_performer_threshold))
 
     @classmethod
     def from_dict(cls, data: dict, base: "Rules | None" = None) -> "Rules":
@@ -61,7 +68,7 @@ class Rules:
             if f.name not in data:
                 continue
             v = data[f.name]
-            if f.name in OPTIONAL:
+            if f.name in BLANKABLE:
                 v = None if v is None or str(v).strip() == "" else float(v)
             elif isinstance(getattr(r, f.name), bool):
                 v = bool(v)
@@ -74,6 +81,9 @@ class Rules:
 
 
 OPTIONAL = ("auto_threshold", "auto_character_threshold", "auto_create_threshold")  # blank: never
+BLANKABLE = OPTIONAL + ("gallery_performer_threshold",)  # (blank: the character threshold)
+GALLERY_SHARE = 0.75     # the share of a gallery's other pages that must have the performer
+GALLERY_MIN_OTHERS = 3   # ...of at least this many other pages
 
 
 def is_character(item: dict) -> bool:
@@ -94,11 +104,15 @@ def _pct(x: float) -> str:
     return f"{x * 100:.0f}%"
 
 
-def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
-    """What the rules do with one image's matched suggestions (see matching.match_predictions)."""
+def decide(items: list[dict], rules: Rules, s: Settings, gallery: dict[str, float] | None = None) -> dict:
+    """What the rules do with one image's matched suggestions (see matching.match_predictions).
+    gallery: {performer id: share} for the performers most of the image's gallery has (see
+    gallery_support); with the gallery_performers rule they're applied below auto-apply."""
     plan = {"tags": [], "new_tags": [], "performers": [], "new_performers": [], "reasons": [], "missing": []}
     confident = 0
     create = rules.auto_create_threshold
+    accepted = {it["name"]: gallery[it["match_id"]] for it in items if gallery and gallery_candidate(it, rules, s)
+                and it["match_id"] in gallery}  # model tag -> share: characters accepted for their gallery
     for it in items:
         score, name = it["score"], it["display"]
         if rules.characters_only and not is_character(it):
@@ -125,6 +139,9 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
             if it["match_id"]:
                 if score >= need:
                     plan["performers"].append({"id": it["match_id"], "name": name, "score": score})
+                elif it["name"] in accepted:
+                    plan["performers"].append({"id": it["match_id"], "name": name, "score": score,
+                                               "gallery": round(accepted[it["name"]], 3)})
                 elif score >= review_at and rules.review_uncertain_characters:
                     plan["reasons"].append(f"Uncertain character: {name} ({_pct(score)})")
             elif s.create_missing_performers:
@@ -139,6 +156,8 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
             if it["match_id"]:
                 if score >= need:
                     plan["tags"].append({"id": it["match_id"], "name": name, "score": score})
+                elif series and accepted and set(it.get("via") or []) & set(accepted):  # (its character's)
+                    plan["tags"].append({"id": it["match_id"], "name": name, "score": score, "gallery": True})
             elif s.create_missing_tags:
                 if create is not None and score >= max(create, need):
                     plan["new_tags"].append({"name": name, "series": series, "score": score, "booru": it["name"]})
@@ -151,6 +170,50 @@ def decide(items: list[dict], rules: Rules, s: Settings) -> dict:
         plan["reasons"].append(f"Only {confident} confident tag{'s' if confident != 1 else ''}")
     plan["added"] = added
     return plan
+
+
+def gallery_candidate(it: dict, rules: Rules, s: Settings) -> bool:
+    """A performer that its gallery could get accepted: existing, not on the image, below
+    auto-apply, and scored at least the rule's threshold."""
+    if not rules.gallery_performers or it["kind"] != "performer" or not it["match_id"] or it["on_image"]:
+        return False
+    if it.get("no_auto"):  # (never auto-apply, from Accuracy)
+        return False
+    need = float("inf") if rules.auto_character_threshold is None else rules.auto_character_threshold
+    least = rules.gallery_performer_threshold
+    least = s.character_threshold if least is None else least
+    if it.get("own_threshold") is not None:
+        least = max(least, it["own_threshold"])
+    return least <= it["score"] < need
+
+
+def gallery_support(client: StashClient, image_ids: list[str], planned: dict[str, set[str]]) -> dict[str, dict[str, float]]:
+    """{image id: {performer id: share}}: the performers at least GALLERY_SHARE of the other pages of
+    one of its galleries have (galleries of at least GALLERY_MIN_OTHERS other pages). Counted as the
+    galleries are now in Stash, plus planned: what this page of the job is adding ({image id:
+    performer ids})."""
+    galleries_of = pending._galleries_of(client, image_ids)
+    out: dict[str, dict[str, float]] = {}
+    pages: dict[str, dict[str, set[str]]] = {}  # gallery -> {image id: performer ids}
+    for image_id in image_ids:
+        for g in galleries_of.get(image_id) or []:
+            if g not in pages:
+                data = client.gql(GALLERY_PERFORMERS_Q, {"f": {"per_page": -1},
+                                                         "i": {"galleries": {"value": [g], "modifier": "INCLUDES"}}})["findImages"]["images"]
+                pages[g] = {img["id"]: {p["id"] for p in img.get("performers") or []} | planned.get(img["id"], set())
+                            for img in data}
+            others = [perfs for i, perfs in pages[g].items() if i != image_id]
+            if len(others) < GALLERY_MIN_OTHERS:
+                continue
+            for pid, n in Counter(p for perfs in others for p in perfs).items():
+                share = n / len(others)
+                if share >= GALLERY_SHARE and share > out.setdefault(image_id, {}).get(pid, 0):
+                    out[image_id][pid] = share
+    return out
+
+
+GALLERY_PERFORMERS_Q = """query($f: FindFilterType, $i: ImageFilterType) {
+  findImages(filter: $f, image_filter: $i) { images { id performers { id } } } }"""
 
 
 def status_for(plan: dict, mode: str) -> str:
@@ -825,7 +888,23 @@ class Runner:
             feedback.annotate(items, row["model"], s, with_history=False)
             plan = decide(items, rules, s)
             results.append({"image_id": image_id, "status": status_for(plan, row["mode"]),
-                            "reasons": plan["reasons"], "plan": plan})
+                            "reasons": plan["reasons"], "plan": plan, "items": items})
+        # Performers below auto-apply that most of the image's gallery has (counting what this page
+        # is adding too): decided again with the gallery's support.
+        waiting = [r["image_id"] for r in results if "items" in r
+                   and any(gallery_candidate(it, rules, s) for it in r["items"])]
+        if waiting:
+            planned = {r["image_id"]: {p["id"] for p in r["plan"]["performers"]} for r in results if "plan" in r}
+            try:
+                support = gallery_support(client, waiting, planned)
+            except StashError:
+                support = {}  # (Stash couldn't say: decided without it)
+            for r in results:
+                if support.get(r["image_id"]):
+                    plan = decide(r["items"], rules, s, support[r["image_id"]])
+                    r.update(status=status_for(plan, row["mode"]), reasons=plan["reasons"], plan=plan)
+        for r in results:
+            r.pop("items", None)
         timing = (f"download wait {t_wait:.1f}s, inference {infer_time:.1f}s, "
                   f"matching {time.time() - t1:.1f}s")
         return results, timing
@@ -969,6 +1048,9 @@ class Runner:
                 if r["status"] == "applied":
                     for t in plan.get("tags", []) + plan.get("new_tags", []):
                         ctx.top[t["name"]] += 1
+                    n = sum(1 for p in plan.get("performers", []) if p.get("gallery"))
+                    if n:  # performers accepted because most of their gallery has them
+                        ctx.stats["gallery_performers"] = ctx.stats.get("gallery_performers", 0) + n
                 if ctx.recheck:
                     ctx.recheck["counts"]["gone" if r.get("gone") else r["status"]] += 1
                     continue  # the queue's reasons are recounted when the re-check ends

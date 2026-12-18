@@ -662,13 +662,15 @@ def write_settings(data: dict):
             except (TypeError, ValueError):
                 raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
     for name in ("threshold", "character_threshold", "batch_auto_threshold", "batch_auto_character_threshold",
-                 "batch_auto_create_threshold"):
-        if name in data and not (name.startswith("batch_auto") and str(data[name]).strip() == ""):
+                 "batch_auto_create_threshold", "batch_gallery_performer_threshold"):
+        if name in data and not (name.startswith("batch_") and str(data[name]).strip() == ""):
             try:
                 if not 0 <= float(data[name]) <= 1:
                     raise ValueError
             except (TypeError, ValueError):
-                raise HTTPException(400, f"{name} must be a score from 0 to 1" + (" (or blank: never)" if name.startswith("batch_auto") else ""))
+                blank = (" (or blank: the character threshold)" if name == "batch_gallery_performer_threshold"
+                         else " (or blank: never)" if name.startswith("batch_auto") else "")
+                raise HTTPException(400, f"{name} must be a score from 0 to 1{blank}")
     if "batch_mode" in data and data["batch_mode"] not in batch.MODES:
         raise HTTPException(400, f"batch_mode must be one of {', '.join(batch.MODES)}")
     if "batch_limit" in data:
@@ -1703,14 +1705,15 @@ def jobs():
 
 @app.post("/api/jobs")
 def create_job(body: JobRequest):
-    for name in batch.OPTIONAL:
+    for name in batch.BLANKABLE:
         v = body.rules.get(name)
         if v is not None and str(v).strip() != "":
             try:
                 if not 0 <= float(v) <= 1:
                     raise ValueError
             except (TypeError, ValueError):
-                raise HTTPException(400, f"{name} must be a score from 0 to 1, or blank for never")
+                raise HTTPException(400, f"{name} must be a score from 0 to 1, or blank for "
+                                         + ("the character threshold" if name not in batch.OPTIONAL else "never"))
     try:
         job_id = batch.create_job(body.mode, body.filter_mode, body.q.strip(), body.model or get_settings().model,
                                   body.rules, body.max_images)

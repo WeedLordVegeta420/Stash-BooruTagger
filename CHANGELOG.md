@@ -9,6 +9,12 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Accept a performer most of the gallery has**: a Tag images job rule (on by default, its default
+  in Settings) that applies a performer scored below the auto-apply threshold when at least 75% of
+  the other pages of one of the image's galleries have them. The model must still have given it at
+  least the rule's threshold (blank: the character threshold), and the series comes along. It also
+  applies when re-checking a review queue, older jobs' included, so a gallery's stragglers clear once
+  its other pages have the performer.
 - **Don't add the marker tag**: a Tag images job option (off by default) that leaves the marker
   tag off the images the job writes to or checks, for example on a characters-only job, so a later
   job over *Without the marker tag* still includes them. Re-checking such a job, and saving its

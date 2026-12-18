@@ -57,6 +57,14 @@
     series as ordinary tags, so such a job keeps only the series of the characters they recognise.)
     Unlike other jobs, it leaves images waiting in older jobs' review queues there: re-check those jobs
     to drop the images whose only reason was a character it has since added.</p>
+  <p><b>Accept a performer most of the image's gallery has</b> (on by default) catches a gallery's
+    stragglers: an image whose character scored below the auto-apply threshold gets that performer
+    anyway when at least 75% of the other pages of one of its galleries have them (galleries of at
+    least 4 pages). The model must still have given it at least the rule's own threshold (blank: the
+    Settings character threshold), and the character's series comes along. Pages the same job is
+    tagging count as they're tagged, and <b>Re-check queue</b> applies it too, so after a gallery's
+    other pages get their performer (from a job, or by hand), re-checking clears its stragglers. A job's
+    page says how many performers were accepted this way.</p>
   <p>The marker tag, if set, goes on every image a job writes to or finds nothing to add to (not on
     images left for review), so the next job can skip them. Tick <b>Don't add the marker tag</b> to leave
     it off, for example on a characters-only job, so that a later full job using <i>Without the marker

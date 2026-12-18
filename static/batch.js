@@ -506,6 +506,7 @@ function renderJob() {
     r.auto_character_threshold != null ? `performers ≥ ${r.auto_character_threshold}` : "never apply performers",
     r.auto_create_threshold != null ? `create missing ≥ ${r.auto_create_threshold}` : "never create",
     r.review_min_confident && !r.characters_only ? `queue if < ${r.review_min_confident} confident` : null,
+    r.gallery_performers ? `performers most of the gallery has${r.gallery_performer_threshold != null ? ` (≥ ${r.gallery_performer_threshold})` : ""}` : null,
     r.no_marker ? "no marker tag" : null,
   ].filter(Boolean).join(" · ");
 
@@ -544,6 +545,8 @@ function renderJob() {
       barList("Most common missing tags / performers", missing, null,
         (k) => { const [kind, ...rest] = k.split(":"); return `${rest.join(":")} (${kind})`; }, 15),
       barList(isDry(j) ? "Tags that would be auto-applied most" : "Most auto-applied tags", top, j.processed)),
+    stats.gallery_performers ? el("p", { class: "muted small" },
+      `${fmt(stats.gallery_performers)} performers ${isDry(j) ? "would be" : "were"} accepted below the auto threshold because most of their gallery has them.`) : null,
     createdCard(j),
     galleryOffer(j),
     missing.length ? el("p", { class: "muted small" },
