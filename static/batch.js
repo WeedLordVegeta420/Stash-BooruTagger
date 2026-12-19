@@ -168,8 +168,11 @@ function picker(box, label, search) {
     }
     const input = el("input", { type: "search", list: "pick-options", placeholder: `${label}…`, class: "picker-input" });
     const pick = () => matches.find((m) => m.name.toLowerCase() === input.value.trim().toLowerCase());
-    input.addEventListener("input", () => {
-      if (pick()) { current = pick(); render(); updateEstimate(); return; }
+    input.addEventListener("input", (e) => {
+      // Taken at once only when picked from the list, not while typing (a name can start with
+      // another's): Enter takes an exact match typed in full.
+      const chosen = !e.inputType || e.inputType === "insertReplacementText";
+      if (chosen && pick()) { current = pick(); render(); updateEstimate(); return; }
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const q = input.value.trim();
@@ -179,6 +182,9 @@ function picker(box, label, search) {
       }, 200);
     });
     input.addEventListener("focus", () => $("pick-options").replaceChildren());
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && pick()) { e.preventDefault(); current = pick(); render(); updateEstimate(); }
+    });
     box.replaceChildren(input);
   };
   render();

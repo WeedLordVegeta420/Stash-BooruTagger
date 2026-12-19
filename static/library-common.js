@@ -73,6 +73,11 @@ function progressText(p) {
 // Where reading goes on from: a first read under way, or a reread of a finished gallery.
 const inProgress = (p) => !!p && (!p.finished || p.rereading);
 
+// Whether an input event put a whole suggestion in the box (picked from the list), not typing: an
+// exact match is taken at once only then, so "Cum on Back" can be typed past the tag "Cum" (Enter
+// takes what's typed). Browsers mark a picked suggestion as replacement text, or not at all.
+const chosen = (e) => !e.inputType || e.inputType === "insertReplacementText";
+
 // A box to pick one studio, performer or tag by typing (searching Stash), shown as a removable chip
 // once picked. onChange(value) with {id, name} or null.
 function entityPicker(box, { label, search, value, onChange }) {
@@ -89,8 +94,8 @@ function entityPicker(box, { label, search, value, onChange }) {
     }
     const input = el("input", { type: "search", list: "pick-options", placeholder: `${label}…`, class: "picker-input" });
     const pick = () => matches.find((m) => m.name.toLowerCase() === input.value.trim().toLowerCase());
-    input.addEventListener("input", () => {
-      const found = pick();
+    input.addEventListener("input", (e) => {
+      const found = chosen(e) && pick();
       if (found) { current = found; render(); onChange(found); return; }
       clearTimeout(timer);
       timer = setTimeout(async () => {
@@ -130,8 +135,8 @@ function tagChips(box, { value, onChange }) {
       changed();
       box.querySelector(".picker-input")?.focus();
     };
-    input.addEventListener("input", () => {
-      const found = pick();
+    input.addEventListener("input", (e) => {
+      const found = chosen(e) && pick();
       if (found) { add(found); return; }
       clearTimeout(timer);
       timer = setTimeout(async () => {

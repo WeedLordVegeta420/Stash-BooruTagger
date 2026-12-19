@@ -22,6 +22,9 @@ breaking changes; they'll be called out here.
 
 ### Fixed
 
+- **A tag, studio or performer filter no longer jumps to a shorter name while you type.** Typing
+  "Cum on Back" stopped at "Cum", because that is a tag too. A name is now taken when you pick it
+  from the suggestions or press Enter (in the Library's filters and on the Batch jobs page).
 - **Tools → Overview no longer swamps Stash on a large library.** Its cards asked Stash for every
   tag with its image count several times over, all at once, and again each time the page came back
   into view (about 100 seconds of Stash's time on 6 million images). The tag list is now asked for
