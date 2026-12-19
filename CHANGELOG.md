@@ -22,6 +22,10 @@ breaking changes; they'll be called out here.
 
 ### Fixed
 
+- **A page that's also in other galleries is in its right place in the reader.** An identical file
+  in several zips (a scanlator's credit page, say) is one image in Stash with a file in each, and
+  the reader sorted it by whichever file came first, often another gallery's. It could jump to the
+  front, where, being wide, it also threw two-page spreads off by one.
 - **A job's image count is taken again when it starts (and when it resumes).** It was counted when
   the job was made, so a job queued behind another on the same images (say, one for images with
   no performers behind one that gives them performers) finished well short of its count, though it

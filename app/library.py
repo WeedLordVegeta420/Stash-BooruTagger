@@ -338,6 +338,18 @@ def _natural(path: str) -> list:
     return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", path.lower())]
 
 
+def _own_file(files: list[dict], gallery_path: str) -> dict:
+    """The image's file inside this gallery: an image whose file is the same in several galleries
+    (a scanlator's credit page, say) is one image with a file in each, listed in any order."""
+    if gallery_path:
+        inside = gallery_path.lower().rstrip("\\/")
+        for f in files:
+            p = (f.get("path") or "").lower()
+            if p.startswith(inside) and p[len(inside):len(inside) + 1] in ("\\", "/"):
+                return f
+    return (files or [{}])[0]
+
+
 def pages_of(client: StashClient, gallery_id: str) -> list[dict]:
     """The gallery's images in reading order: file names in natural order (2.jpg before 10.jpg)."""
     with _lock:
@@ -345,13 +357,15 @@ def pages_of(client: StashClient, gallery_id: str) -> list[dict]:
         if hit and time.time() - hit[0] < PAGES_SECONDS:
             return hit[1]
     data = client.gql(
-        """query($g: [ID!]) { findImages(filter: {per_page: -1, sort: "path", direction: ASC},
+        """query($g: [ID!], $id: ID!) { findGallery(id: $id) { files { path } folder { path } }
+             findImages(filter: {per_page: -1, sort: "path", direction: ASC},
              image_filter: {galleries: {value: $g, modifier: INCLUDES}}) {
              images { id visual_files { __typename ... on ImageFile { path width height } ... on VideoFile { path width height } } } } }""",
-        {"g": [gallery_id]})
+        {"g": [gallery_id], "id": gallery_id})
+    own = path_of(data.get("findGallery") or {})
     pages = []
     for img in data["findImages"]["images"]:
-        f = (img.get("visual_files") or [{}])[0]
+        f = _own_file(img.get("visual_files") or [], own)
         pages.append({"id": img["id"], "w": f.get("width") or 0, "h": f.get("height") or 0,
                       "clip": f.get("__typename") == "VideoFile", "_path": f.get("path") or ""})
     pages.sort(key=lambda p: _natural(p["_path"]))

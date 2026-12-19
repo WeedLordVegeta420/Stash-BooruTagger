@@ -34,10 +34,14 @@ class Galleries:
             if kind in query and 'sort: "o_counter"' in query:  # the most 💦: none here
                 return {kind: {key: []}}
         if "findImages" in query:
-            rows = self.pages.get(v["g"][0], [])
-            return {"findImages": {"images": [
-                {"id": i, "visual_files": [{"__typename": "VideoFile" if clip else "ImageFile", "path": p, "width": w, "height": h}]}
+            rows = self.pages.get(v["g"][0], [])  # (a path list: the image has a file in each)
+            out = {"findImages": {"images": [
+                {"id": i, "visual_files": [{"__typename": "VideoFile" if clip else "ImageFile", "path": f, "width": w, "height": h}
+                                           for f in (p if isinstance(p, list) else [p])]}
                 for i, p, w, h, clip in rows]}}
+            if "findGallery(" in query:
+                out["findGallery"] = next((g for g in self.galleries if g["id"] == v["id"]), None)
+            return out
         if "findGallery(" in query:
             return {"findGallery": next((g for g in self.galleries if g["id"] == v["id"]), None)}
         if "ids:" in query:
@@ -68,6 +72,14 @@ def test_pages_read_in_natural_file_order_and_clips_are_marked():
         ("i10", r"a.zip\10.jpg", 800, 1200, False), ("i2", r"a.zip\2.jpg", 800, 1200, False),
         ("i1", r"a.zip\1.jpg", 800, 1200, False), ("v", r"a.zip\11.mp4", 1920, 1080, True)]})
     assert [(p["id"], p["clip"]) for p in library.pages_of(client, "1")] == [("i1", False), ("i2", False), ("i10", False), ("v", True)]
+
+
+def test_a_page_shared_with_other_galleries_sorts_by_its_file_in_this_one():
+    # The same credit page in three zips is one image with three files; the first listed is another zip's.
+    client = Galleries([gallery("2", r"Z:\M\Mizu.zip")], {"2": [
+        ("i1", r"Z:\M\Mizu.zip\01.jpg", 800, 1200, False), ("i2", r"Z:\M\Mizu.zip\02.jpg", 800, 1200, False),
+        ("credit", [r"Z:\M\Hagu.zip\29.png", r"Z:\M\Mizu.zip.old\1.png", r"Z:\M\Mizu.zip\36.png"], 490, 272, False)]})
+    assert [p["id"] for p in library.pages_of(client, "2")] == ["i1", "i2", "credit"]
 
 
 def test_a_sitting_counts_reading_time_and_pages_but_not_long_pauses(stash):
