@@ -10,47 +10,36 @@ It has mostly been tested with anime-style content, but works with photorealisti
 
 ## Features
 
-- **Tagging**: approve suggested tags one image at a time, or for several images at once. Tags the
-  model is confident about can be ticked for you.
-- **Batch jobs**: tag a whole list of images in the background. Confident tags are applied, and
-  the rest wait in a review queue. A gallery job copies the tags and performers most of a gallery's
-  images share up to the gallery. Every job can be undone.
-- **Missing tags**: create, alias or hide the tags, series and performers the model wanted that
-  aren't in Stash yet, ranked by how many waiting images each holds up.
-- **Accuracy**: learns from what you keep and drop, and recommends per-tag thresholds.
-- **Tag details, Tag hierarchy, Duplicates**: fill in descriptions and images from the Danbooru wiki
-  and your own library, organize tags under parents from Danbooru's implications and tag groups,
-  and merge duplicate tags and performers.
-- **Library** (the home page): browse galleries by studio, performer, tag, rating and reading
-  status, and read them in the app (one or two pages, manga order, or webtoon). Your place is kept,
-  and a Dashboard shows what to continue and how much you read. Browse images on their own too, each
-  with a page of its own, and find similar images and galleries by their characters and content.
-  Studios, performers and tags each have a list and a page of their own, with your reading of their
-  galleries.
+- **Image/Gallery Library**: Browse your Stash library in a Gallery and Image focused interface.
+- **Manga/Comic Reading Features**: A custom reader that allows for viewing Galleries
+  in a manga/comic format (single page, two pages side-by-side, or webtoon) and both western and manga
+  page turn direction. Reading progress is tracked and your reading stats are presented in
+  a library dashboard.
+- **Suggested Similar Images/Galleries** - Quickly find similar images and galleries in your library.
+  Once you finish reading one Gallery, similar galleries are suggested for you to instantly jump to.
+- **AI Suported Tagging**: Use AI models to automatically apply or suggest Danbooru tags and performers.
+- **Batch jobs**: Highly configurable batch jobs allow large libraries to be tagged while requiring minimal manual
+  intervention.
+- **Tag Cleanup Tools**: Tools are included to help you with tasks like cleaning up duplicate tags and adding
+  missing tag descriptions and images.
 
 ## Screenshots
 
-**Tagging:** suggestions for one image, with their confidence, ready to tick and save.
+**Tagging:** The primary tagging interface allows you to consider AI tag suggestions on each image
+while fine-tuning which suggestions are applied or ignored.
 
 ![The tagging page](docs/screenshots/tagging.png)
 
-**Batch jobs:** how many images a job tagged or queued, why, and the most common missing and applied tags.
+**Batch Jobs:** Configure and launch batch jobs that can automatically apply tags and performers
+that AI is highly confident about while queuing up less confident tags for your review.
 
 ![A batch job](docs/screenshots/batch-job.png)
 
-**Missing tags:** what the model wanted that isn't in Stash, ready to create, alias or hide.
-
-![The missing tags page](docs/screenshots/missing-tags.png)
-
-**Tag details:** a description from the Danbooru wiki and a picture from your library, previewed as cropped.
+**Tag Details:** Download tag descriptions from Danbooru and select tag images from your library.
 
 ![The tag details page](docs/screenshots/tag-details.png)
 
-**Tag hierarchy:** tags placed under parents from Danbooru's implications (Cat Ears under Animal Ears).
-
-![The tag hierarchy page](docs/screenshots/tag-hierarchy.png)
-
-**Library:** your galleries, with your place in each.
+**Library:** A full featured Image and Gallery focused library experience.
 
 ![The Library's Galleries tab](docs/screenshots/library.png)
 
@@ -61,7 +50,7 @@ It has mostly been tested with anime-style content, but works with photorealisti
   versions may not work fully.
 - Windows for the `run.ps1` / `test.ps1` scripts. Elsewhere, use the manual setup below or
   [Docker](#docker).
-- Optional: an NVIDIA GPU for much faster tagging (see [Models](#models)).
+- Optional: an NVIDIA GPU for faster tagging (see [Models](#models)).
 
 ## Quick start (Windows)
 
