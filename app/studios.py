@@ -331,8 +331,7 @@ class ImageWriter:
         for _ in range(SETTLE_TRIES):
             self.sleep(SETTLE_SECONDS)
             try:
-                found = self.client.gql("query($i: [ID!]) { findImages(ids: $i, filter: {per_page: -1}) { images { id studio { id } } } }",
-                                        {"i": left})["findImages"]["images"]
+                found = self.client.get_images(left, fields="id studio { id }")  # (leaves out deleted ones)
             except StashError:
                 continue
             now = {img["id"]: (img.get("studio") or {}).get("id") for img in found}

@@ -248,10 +248,11 @@ class SlowStash(Stash):
                 self.slow -= 1
                 super().gql(q, v)
                 raise StashError("Cannot reach Stash at http://x: timed out")
-        if "findImages(ids:" in q:
-            return {"findImages": {"images": [{"id": i, "studio": {"id": self.images[i]["studio"]} if self.images[i]["studio"] else None}
-                                              for i in v["i"]]}}
         return super().gql(q, v)
+
+    def get_images(self, ids, fields=""):
+        return [{"id": i, "studio": {"id": self.images[i]["studio"]} if self.images[i]["studio"] else None}
+                for i in ids if i in self.images]
 
 
 def test_writing_images_survives_stash_timing_out():

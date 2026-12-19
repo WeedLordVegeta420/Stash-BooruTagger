@@ -351,11 +351,17 @@ class FakeStash(StashClient):
                     return {"findPerformer": {"scene_count": 0, "image_count": used, "gallery_count": 0,
                                               "group_count": 0}}
                 return {"findPerformer": {**p, "details": None, "image_path": None}}
+            if re.match(r"query\(\$i0: ID!", query):  # existing_images: findImage per id, null if gone
+                return {f"a{n}": ({"id": v[f"i{n}"]} if v[f"i{n}"] in self.images else None)
+                        for n in range(len(v))}
             if "findImage(" in query:
                 img = self.images.get(v["id"])
                 return {"findImage": self._render(img) if img else None}
             if "findImages(ids:" in query:
-                return {"findImages": {"images": [self._render(self.images[x]) for x in v["ids"] if x in self.images]}}
+                for x in v["ids"]:  # (as Stash: one missing id fails the whole request)
+                    if x not in self.images:
+                        raise StashError(f"image with id {x} not found")
+                return {"findImages": {"images": [self._render(self.images[x]) for x in v["ids"]]}}
             if "findImages(filter:" in query:
                 f, i = v.get("f") or {}, v.get("i") or {}
                 found = self._filtered(f, i)

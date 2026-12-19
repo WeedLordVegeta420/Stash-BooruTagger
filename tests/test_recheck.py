@@ -329,3 +329,14 @@ def test_recheck_all_starts_each_job_with_images_of_its_own(stash, model):
     stash.add_tag("dog ears")
     assert run_all() == {"started": [first, second], "images": 2, "skipped": []}
     assert batch.review_page(None, 1, 10)[0] == 0
+
+
+def test_get_images_leaves_out_deleted_ones_in_one_extra_lookup(stash):
+    from conftest import make_image
+    stash.images.update({str(i): make_image(i) for i in (1, 2, 3)})
+    asked = []
+    real = stash.gql
+    stash.gql = lambda q, v=None: (asked.append(q), real(q, v))[1]
+    assert [i["id"] for i in stash.get_images(["3", "9", "1", "8"])] == ["3", "1"]
+    assert len(asked) == 3  # the failed request, which still exist, then those
+    assert stash.get_images(["9"]) == []

@@ -22,6 +22,11 @@ breaking changes; they'll be called out here.
 
 ### Fixed
 
+- **Deleting an image no longer stops a job's re-check.** Stash refuses a whole request for
+  several images if one of them is gone, so the re-check paused on "Couldn't read images from
+  Stash" every time. Deleted images are now left out (and counted as no longer in Stash). The same
+  fix covers the other places that read images by id, like the Similar lists, copying tags to
+  galleries, studios and performers, and checking a studio write after Stash times out.
 - **A tag, studio or performer filter no longer jumps to a shorter name while you type.** Typing
   "Cum on Back" stopped at "Cum", because that is a tag too. A name is now taken when you pick it
   from the suggestions or press Enter (in the Library's filters and on the Batch jobs page).

@@ -346,10 +346,30 @@ class StashClient:
         """Several images by id, in the order given (deleted ones are left out)."""
         if not ids:
             return []
-        data = self.gql(f"query($ids: [ID!]) {{ findImages(ids: $ids, filter: {{per_page: -1}}) {{ images {{ {fields} }} }} }}",
-                        {"ids": ids})
+        query = f"query($ids: [ID!]) {{ findImages(ids: $ids, filter: {{per_page: -1}}) {{ images {{ {fields} }} }} }}"
+        try:
+            data = self.gql(query, {"ids": ids})
+        except StashError as e:
+            # Stash fails the whole request if one id is gone ("image with id 5 not found"): ask
+            # which are still there (findImage gives null for a missing one), then for those.
+            if "not found" not in str(e):
+                raise
+            there = self.existing_images(ids)
+            if len(there) == len(set(ids)):
+                raise
+            if not there:
+                return []
+            data = self.gql(query, {"ids": [i for i in ids if i in there]})
         found = {img["id"]: img for img in data["findImages"]["images"]}
         return [found[i] for i in ids if i in found]
+
+    def existing_images(self, ids: list[str]) -> set[str]:
+        """Which of these image ids are still in Stash (one query)."""
+        ids = list(dict.fromkeys(ids))
+        params = ", ".join(f"$i{n}: ID!" for n in range(len(ids)))
+        body = " ".join(f"a{n}: findImage(id: $i{n}) {{ id }}" for n in range(len(ids)))
+        data = self.gql(f"query({params}) {{ {body} }}", {f"i{n}": i for n, i in enumerate(ids)})
+        return {img["id"] for img in data.values() if img}
 
     def get_image(self, image_id: str, fields: str = IMAGE_FIELDS) -> dict:
         data = self.gql(
