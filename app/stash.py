@@ -145,6 +145,17 @@ class StashClient:
                         {"i": image_filter})
         return data["findImages"]["count"]
 
+    def count_images_after(self, after_id: int, mode: str, query: str, exclude_tag_id: str | None = None,
+                           upto_id: int | None = None) -> int:
+        """How many images find_images_after would still list from after_id (to upto_id)."""
+        image_filter = self.image_filter(mode, exclude_tag_id)
+        image_filter["id"] = ({"value": after_id + 1, "value2": upto_id, "modifier": "BETWEEN"} if upto_id is not None
+                              else {"value": after_id, "modifier": "GREATER_THAN"})
+        filt = {"per_page": 0, **({"q": query} if query else {})}
+        data = self.gql("query($f: FindFilterType, $i: ImageFilterType) { findImages(filter: $f, image_filter: $i) { count } }",
+                        {"f": filt, "i": image_filter})
+        return data["findImages"]["count"]
+
     def find_images_after(self, after_id: int, per_page: int, mode: str, query: str,
                           exclude_tag_id: str | None = None) -> list[dict]:
         """Next images by ascending id (keyset paging: resumable, and unaffected by

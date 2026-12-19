@@ -22,6 +22,10 @@ breaking changes; they'll be called out here.
 
 ### Fixed
 
+- **A job's image count is taken again when it starts (and when it resumes).** It was counted when
+  the job was made, so a job queued behind another on the same images (say, one for images with
+  no performers behind one that gives them performers) finished well short of its count, though it
+  had done every image still matching.
 - **Deleting an image no longer stops a job's re-check.** Stash refuses a whole request for
   several images if one of them is gone, so the re-check paused on "Couldn't read images from
   Stash" every time. Deleted images are now left out (and counted as no longer in Stash). The same

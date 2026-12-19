@@ -331,3 +331,24 @@ def test_delete_job(library):
     pending = batch.create_job("dry_run", "all", "", M, LOOSE, None)
     with pytest.raises(ValueError, match="Pause or cancel"):
         batch.delete_job(pending)
+
+
+def test_a_job_counts_its_images_again_when_it_starts(library, stash):
+    # Made while another job is queued: by the time it runs, that job has tagged one of its images.
+    job_id = batch.create_job("auto_review", "untagged", "", M, dict(LOOSE), None)
+    assert batch.job_row(job_id)["total_estimate"] == 2
+    stash.images["2"]["tag_ids"] = [library["long hair"]]
+    stash.add_image(4)
+    stash.add_image(5)
+    stash.images["5"]["tag_ids"] = [library["smile"]]
+    batch.runner._run(job_id)
+    job = batch.job_row(job_id)
+    assert job["total_estimate"] == 2 and job["processed"] == 2  # images 3 and 4
+
+
+def test_a_resumed_job_counts_what_it_did_and_what_is_left(library, stash):
+    job_id = batch.create_job("auto_review", "all", "", M, dict(LOOSE), None)
+    batch._update(job_id, processed=1, cursor_last_id=1)  # (as if paused after image 1)
+    stash.add_image(4)
+    batch.runner._run(job_id)
+    assert batch.job_row(job_id)["total_estimate"] == 4

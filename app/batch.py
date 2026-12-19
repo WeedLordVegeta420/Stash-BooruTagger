@@ -694,6 +694,17 @@ class Runner:
                 "Retrying failed images" if ctx.retry else "Started")
         self._say(f"{what}: job #{job_id} ({row['mode'].replace('_', ' ')}, model {row['model']})")
 
+        if not ctx.recheck and not ctx.retry:
+            # Counted again now, not when the job was made: jobs queued before it (or your own
+            # changes) may have taken images out of its filter, or added some, meanwhile.
+            self._set_phase("counting images")
+            try:
+                exclude = _marker_id(client, s) if filt["mode"] == "unmarked" else None
+                left = client.count_images_after(ctx.cursor, filt["mode"], filt["q"], exclude, filt.get("upto"))
+                _update(job_id, total_estimate=ctx.counts["processed"] + left)
+            except StashError:
+                pass  # (the count from when it was made stands)
+
         self._set_phase("loading model")
         tagger = taggers.get_tagger(row["model"])
         self._say(f"Model on {tagger.device}")
