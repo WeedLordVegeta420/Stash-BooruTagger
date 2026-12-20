@@ -75,6 +75,9 @@ breaking changes; they'll be called out here.
 
 ### Fixed
 
+- **Batch jobs: the Activity log stays open** while a job runs, instead of closing at every
+  refresh. It also keeps its place, or follows the newest lines when it's scrolled to the end.
+
 - **A page that's also in other galleries is in its right place in the reader.** An identical file
   in several zips (a scanlator's credit page, say) is one image in Stash with a file in each, and
   the reader sorted it by whichever file came first, often another gallery's. It could jump to the

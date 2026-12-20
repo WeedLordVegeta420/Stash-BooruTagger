@@ -550,6 +550,24 @@ async function action(what) {
   }
 }
 
+// A job's Activity log. The job view is redrawn every couple of seconds while it runs: the log
+// stays open once opened (for any job, until closed), and keeps its place, or follows the end
+// when that's where it was.
+let logOpen = false;
+function activityLog(j) {
+  if (!j.log?.length) return null;
+  const old = document.querySelector("#job-view .log");
+  const atEnd = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 4;
+  const top = old ? old.scrollTop : 0;
+  const pre = el("pre", { class: "log" }, j.log.join("\n"));
+  const box = el("details", { class: "card", open: logOpen, ontoggle: () => {
+    logOpen = box.open;
+    if (box.open) pre.scrollTop = pre.scrollHeight;
+  } }, el("summary", {}, "Activity log"), pre);
+  requestAnimationFrame(() => { pre.scrollTop = atEnd ? pre.scrollHeight : top; });
+  return box;
+}
+
 function statBlock(label, value, sub, cls = "") {
   return el("div", { class: "stat " + cls }, el("div", { class: "stat-value" }, value), el("div", { class: "stat-label" }, label),
     sub ? el("div", { class: "muted small" }, sub) : null);
@@ -638,8 +656,7 @@ function renderJob() {
       "Missing tags are queued instead of created. ",
       j.waiting ? el("a", { href: `/missing?job=${j.id}` }, "Manage this job's missing tags") : "Manage them on the Missing tags page",
       ": create them in Stash, alias them to existing tags, or hide them. Or set an auto-create threshold.") : null,
-    j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
-      el("pre", { class: "log" }, j.log.join("\n"))) : null,
+    activityLog(j),
     renderResults(j));
 }
 
@@ -704,8 +721,7 @@ function renderGalleryJob() {
       perfJob(j) ? null : barList(isDry(j) ? `Tags ${noun} would get most` : "Tags added most", sorted(stats.top), j.applied),
       galleries && r.performers ? barList(isDry(j) ? "Performers galleries would get most" : "Performers added most", sorted(stats.top_performers), j.applied) : null,
       stats.top_removed ? barList(isDry(j) ? "Never-copy tags that would come off most" : "Never-copy tags taken off most", sorted(stats.top_removed), j.applied) : null),
-    j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
-      el("pre", { class: "log" }, j.log.join("\n"))) : null,
+    activityLog(j),
     renderResults(j));
 }
 
@@ -923,8 +939,7 @@ function renderRatingJob() {
       statBlock(labels.skipped, fmt(j.skipped), pct(j.skipped, j.processed)),
       statBlock(labels.failed, fmt(j.failed), pct(j.failed, j.processed), j.failed ? "bad" : "")),
     Object.keys(by).length ? el("div", { class: "card" }, el("ul", { class: "rating-kinds" }, ["galleries", "performers", "studios"].map(kindLine))) : null,
-    j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
-      el("pre", { class: "log" }, j.log.join("\n"))) : null,
+    activityLog(j),
     renderResults(j));
 }
 
