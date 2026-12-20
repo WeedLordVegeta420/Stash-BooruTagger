@@ -1,6 +1,6 @@
 # Runs the tests, then builds the Docker images and publishes them to the GitHub Container Registry
-# (ghcr.io/<owner>/stash-boorutagger) when a version tag such as v0.10.0 is pushed:
-#   CPU: latest, 0.10.0, 0.10      NVIDIA GPU: latest-gpu, 0.10.0-gpu, 0.10-gpu
+# (ghcr.io/<owner>/stash-boorutagger) when a version tag such as v0.11.0 is pushed:
+#   CPU: latest, 0.11.0, 0.11      NVIDIA GPU: latest-gpu, 0.11.0-gpu, 0.11-gpu
 # Can also be run by hand (Actions -> Docker image -> Run workflow), which publishes the branch's
 # name as the tag, e.g. main and main-gpu.
 name: Docker image

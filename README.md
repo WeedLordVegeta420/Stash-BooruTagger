@@ -125,7 +125,7 @@ To move an existing install in, stop the container and `docker cp` your `config.
 `data/boorutagger.db` into `boorutagger:/data/`.
 
 **Updating:** `docker compose pull`, then `docker compose up -d` (with the `-f` files for the GPU
-image). To stay on one version, use a tag such as `:0.10.0` (or `:0.10.0-gpu`) instead of `:latest`.
+image). To stay on one version, use a tag such as `:0.11.0` (or `:0.11.0-gpu`) instead of `:latest`.
 To build the image yourself, swap the `image:` line for the `build:` line and use `docker compose up -d --build`.
 
 ## Configuration
