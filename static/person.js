@@ -94,7 +94,7 @@
     ];
     entityEditor({ form: $("edit-form"), view: $("view"), picture: $("picture"), fields: common,
       save: (body) => api(`/api/library/${kind}/${id}/edit`, { method: "POST", body }),
-      done: (r) => { const before = person.tags; person = r; render(); loadFromImages(); offerNeverCopy(plural, before, r.tags); } });
+      done: (r) => { const before = person.tags; person = r; render(); loadFromImages(); offerNeverCopy(plural, before, r.tags, loadFromImages); } });
   }
 
   async function edit(body) {

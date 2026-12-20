@@ -802,8 +802,9 @@ const checkedValues = (box) => [...box.querySelectorAll("input:checked:not(:disa
 
 // After an edit took tags off a gallery, studio or performer: offer to add those to its never-copy
 // list (Settings → Copying tags up), so copy jobs don't put them back. Tags already covered by the
-// lists (or child tags of the second list's) aren't asked about.
-async function offerNeverCopy(kind, before, after) {
+// lists (or child tags of the second list's) aren't asked about. Calls then() once any are added,
+// so the page can redraw what the list hides (its "From its images").
+async function offerNeverCopy(kind, before, after, then = () => {}) {
   const now = new Set((after || []).map((t) => t.id));
   const removed = (before || []).filter((t) => !now.has(t.id)).map((t) => t.name);
   if (!removed.length) return;
@@ -822,6 +823,7 @@ async function offerNeverCopy(kind, before, after) {
   try {
     const r = await api("/api/never-copy/add", { method: "POST", body: { kind, names } });
     toast(`Added ${r.added.length ? r.added.join(", ") : "nothing new"} to ${list}`);
+    if (r.added.length) then();
   } catch (e) { toast(e.message, true); }
 }
 

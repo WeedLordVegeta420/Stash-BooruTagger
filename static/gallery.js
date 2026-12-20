@@ -212,7 +212,7 @@ async function saveEdit() {
   delete r.made;
   const before = g.tags;
   g = r;
-  offerNeverCopy("galleries", before, r.tags);
+  offerNeverCopy("galleries", before, r.tags, loadFromImages);
   stopEdit(true);
   render();
   loadFromImages();

@@ -19,7 +19,8 @@ breaking changes; they'll be called out here.
   how many images and galleries lose it. Its name and aliases go on Never suggest at the same time
   (each can be unticked), so tagging doesn't bring it back.
 - **Taking tags off a gallery, studio or performer in ✎ Edit** offers to add them to its never-copy
-  list, if they aren't on it yet, so copy jobs don't put them back.
+  list, if they aren't on it yet, so copy jobs don't put them back (and drops them from the page's
+  From its images).
 
 - **Images on a performer's or studio's page**: a row of a random dozen of its images, as on a
   tag's page, with **See all** (and its image count) opening them all in the Images view.
