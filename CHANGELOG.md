@@ -9,6 +9,9 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Rating ribbons on a gallery's pages**: a rated page shows its rating across its top left corner,
+  as other cards do.
+
 - **Delete a tag or performer from its page** (**Delete…**): it's deleted in Stash, after a popup shows
   how many images and galleries lose it. Its name and aliases go on Never suggest at the same time
   (each can be unticked), so tagging doesn't bring it back.

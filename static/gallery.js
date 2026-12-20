@@ -262,6 +262,19 @@ function pageHeart(id) {
   return b;
 }
 
+// Each page's rating, as a ribbon like other cards' (asked once the pages are shown).
+let pageRatings = null;
+async function loadPageRatings() {
+  try {
+    pageRatings = (await api(`/api/library/gallery/${galleryId}/page-ratings`)).ratings;
+  } catch { return; }
+  for (const a of $("pages").querySelectorAll(".gal-page")) {
+    a.querySelector(".rating-banner")?.remove();
+    const b = ratingBanner(pageRatings[a.dataset.id], settings.rating_system);
+    if (b) a.querySelector(".gal-page-read").after(b);
+  }
+}
+
 async function loadFavImages() {
   try {
     favImages = new Set((await api(`/api/library/gallery/${galleryId}/favorite-images`)).images);
@@ -286,7 +299,7 @@ function renderPages(more = false) {
       el("span", { class: "gal-page-n" }, pg.clip ? `▶ ${n + 1}` : String(n + 1)),
       el("a", { class: "img-open", href: `/library/image/${pg.id}`, title: "Open the image's page",
                 "aria-label": `Open the page of page ${n + 1}` }, "↗"),
-      oBadge(pg.id), pageHeart(pg.id));
+      ratingBanner(pageRatings?.[pg.id], settings.rating_system), oBadge(pg.id), pageHeart(pg.id));
   }));
   shown += next.length;
   $("more").hidden = shown >= list.length;
@@ -408,6 +421,7 @@ async function init() {
   loadFromImages();
   loadOCounts();
   loadFavImages();
+  loadPageRatings();
   loadStudioTip();
   $("similar-section").hidden = false;
   similarRows($("similar"), { kind: "gallery", id: galleryId, limit: 12, ratingSystem: settings.rating_system });

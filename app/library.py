@@ -163,6 +163,14 @@ def favorite_images(client: StashClient, gallery_id: str) -> list[str]:
     return [i["id"] for i in data["findImages"]["images"]]
 
 
+def page_ratings(client: StashClient, gallery_id: str) -> dict[str, int]:
+    """A gallery's rated images: id -> rating100 (asked fresh: ratings change while it's open)."""
+    data = client.gql("""query($g: [ID!]) { findImages(filter: {per_page: -1}, image_filter: {
+        galleries: {value: $g, modifier: INCLUDES}, rating100: {value: 0, modifier: NOT_NULL}}) { images { id rating100 } } }""",
+                      {"g": [gallery_id]})
+    return {i["id"]: i["rating100"] for i in data["findImages"]["images"] if i.get("rating100") is not None}
+
+
 # ---- listing ----------------------------------------------------------------------------------
 def _gallery_filter(q: dict) -> dict:
     f: dict = {}

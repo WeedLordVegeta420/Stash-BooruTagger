@@ -988,7 +988,8 @@ body.iv-open .toast { z-index: 110; }
   text-align: center; font-size: 12px; font-weight: 700; line-height: 20px; color: #fff; letter-spacing: .02em;
   background: var(--rc, #939393); text-shadow: 0 1px 2px #0008; box-shadow: 0 1px 4px #0009; pointer-events: none; transition: opacity .15s; }
 .rating-banner.top { background: linear-gradient(90deg, #6a1b9a, #c2185b); text-shadow: 0 0 6px #fff8; }
-.lib-card:hover .rating-banner, .lib-card:focus-within .rating-banner, .img-card:hover .rating-banner { opacity: 0; }
+.lib-card:hover .rating-banner, .lib-card:focus-within .rating-banner, .img-card:hover .rating-banner,
+.gal-page:hover .rating-banner, .gal-page:focus-within .rating-banner, .choosing-cover .gal-page .rating-banner { opacity: 0; }
 /* Finished / All read: always in the lower right (the top left is the rating's), above a tag's
    "N child tags" badge when it has one. */
 .lib-badge.done { top: auto; left: auto; right: 6px; bottom: 10px; }

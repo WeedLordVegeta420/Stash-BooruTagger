@@ -439,6 +439,11 @@ def gallery_favorite_images(gallery_id: str):
     return {"images": library.favorite_images(stash(), gallery_id)}
 
 
+@app.get("/api/library/gallery/{gallery_id}/page-ratings")
+def gallery_page_ratings(gallery_id: str):
+    return {"ratings": library.page_ratings(stash(), gallery_id)}
+
+
 class ReadingPosition(BaseModel):
     session: str
     page: int
