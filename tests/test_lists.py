@@ -130,3 +130,15 @@ def test_collections_ordered_or_not_and_the_galleries_filter(monkeypatch):
     assert [g["id"] for g in got["items"]] == ["4", "3", "2", "1"] and got["count"] == 4
     lists.add(lists.want_id(create=True), ["3", "9"])
     assert [g["id"] for g in library.galleries(None, {"collection": c["id"], "want": True})["items"]] == ["3"]
+
+
+def test_galleries_asked_for_twice_go_to_stash_once():
+    asked = []
+
+    class Stash:
+        def gql(self, query, variables):
+            asked.append(variables["i"])
+            return {"findGalleries": {"galleries": [{"id": i} for i in variables["i"]]}}
+
+    assert [g["id"] for g in library._by_ids(Stash(), ["5", "3", "5"])] == ["5", "3", "5"]
+    assert asked == [["5", "3"]]

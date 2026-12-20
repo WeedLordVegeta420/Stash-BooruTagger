@@ -239,8 +239,9 @@ def forget_o_totals() -> None:
 def _by_ids(client: StashClient, ids: list[str]) -> list[dict]:
     if not ids:
         return []
+    # (Stash refuses an id given twice, as when two collections share a cover: ask for each once.)
     data = client.gql(f"query($i: [ID!]) {{ findGalleries(ids: $i, filter: {{per_page: -1}}) {{ galleries {{ {GALLERY_FIELDS} }} }} }}",
-                      {"i": ids})
+                      {"i": list(dict.fromkeys(ids))})
     by_id = {g["id"]: g for g in data["findGalleries"]["galleries"]}
     return [by_id[i] for i in ids if i in by_id]
 

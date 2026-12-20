@@ -409,24 +409,65 @@ async function toggleWant(g, show) {
   }
 }
 
-// Collections (app/lists.py): add galleries to one, picked or made by name here. Returns its
-// {id, name}, or null when cancelled.
-async function addToCollection(galleryIds, title = "Add to a collection") {
-  const box = el("div", { class: "entry-editor" });
-  const picker = entryEditor(box, { items: [], search: "/api/lists/search?kind=collection", kind: "collection", single: true });
-  const go = await askDialog(title, [
-    el("label", { class: "series-field" }, "Collection ", el("span", { class: "muted small" }, "(type to find one, or a new name to make it)"), box),
+// Collections (app/lists.py): add galleries to one, picked from the list (the box narrows it) or
+// made by typing a new name. already: ids of collections they're in (shown, greyed out). Returns
+// the collection's {id, name}, or null when cancelled.
+async function addToCollection(galleryIds, title = "Add to a collection", already = []) {
+  let all;
+  try { all = await api("/api/lists?kind=collection"); } catch (e) { toast(e.message, true); return null; }
+  all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const inIt = new Set(already.map(String));
+  const q = el("input", { type: "search", placeholder: all.length ? "Search collections, or type a new name…" : "Name the first collection…",
+    autocomplete: "off", "aria-label": "Search collections" });
+  const box = el("div", { class: "coll-pick", role: "listbox", "aria-label": "Collections" });
+  let pick = null;  // {id, name} or {name, new: true}
+  const choose = (p, row) => {
+    pick = p;
+    for (const r of box.children) r.classList.toggle("on", r === row);
+    row?.setAttribute("aria-selected", "true");
+  };
+  const addNow = () => box.closest("dialog")?.querySelector("button.primary")?.click();
+  const draw = () => {
+    const text = q.value.trim(), low = text.toLocaleLowerCase();
+    const shown = all.filter((c) => !low || c.name.toLocaleLowerCase().includes(low));
+    const exact = all.some((c) => c.name.toLocaleLowerCase() === low);
+    const rows = shown.map((c) => {
+      const there = inIt.has(String(c.id));
+      const row = el("div", { class: "coll-row" + (there ? " there" : ""), role: "option", "aria-disabled": String(there),
+        title: there ? "It's in this one already" : "",
+        onclick: () => { if (!there) choose({ id: c.id, name: c.name }, row); },
+        ondblclick: () => { if (!there) { choose({ id: c.id, name: c.name }, row); addNow(); } } },
+        el("span", { class: "coll-mark" }, c.ordered ? "☰" : "▦"), el("span", { class: "coll-name" }, c.name),
+        el("span", { class: "muted small" }, there ? "already in it" : `${fmt(c.count)} ${c.count === 1 ? "gallery" : "galleries"}`));
+      return row;
+    });
+    const make = text && !exact ? el("div", { class: "coll-row coll-new", role: "option",
+      onclick: () => choose({ name: text, new: true }, make), ondblclick: () => { choose({ name: text, new: true }, make); addNow(); } },
+      el("span", { class: "coll-mark" }, "+"), el("span", { class: "coll-name" }, `New collection “${text}”`)) : null;
+    box.replaceChildren(...rows, ...(make ? [make] : []));
+    if (!rows.length && !make) box.append(el("p", { class: "muted small" }, all.length ? "No collection by that name." : "No collections yet: type a name to make one."));
+    // Keep the pick if it's still shown; else pick the first one that can be.
+    const keep = pick && [...box.children].find((r) => r.querySelector(".coll-name")?.textContent === (pick.new ? `New collection “${pick.name}”` : pick.name));
+    const first = keep || [...box.children].find((r) => r.classList.contains("coll-row") && !r.classList.contains("there"));
+    if (first) choose(first.classList.contains("coll-new") ? { name: text, new: true }
+      : all.filter((c) => c.name === first.querySelector(".coll-name").textContent).map((c) => ({ id: c.id, name: c.name }))[0], first);
+    else pick = null;
+  };
+  q.addEventListener("input", draw);
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (pick) addNow(); } });
+  draw();
+  setTimeout(() => q.focus());
+  const go = await askDialog(title, [q, box,
     galleryIds.length > 1 ? el("p", { class: "muted small" }, `${fmt(galleryIds.length)} galleries; those already in it stay where they are.`) : null]
     .filter(Boolean), [{ label: "Add", value: "add", class: "primary" }, { label: "Cancel", value: null }]);
-  const pick = picker.get()[0];
   if (go !== "add" || !pick) return null;
   try {
-    if (!pick.id) {
+    if (pick.new) {
       const made = await api("/api/lists", { method: "POST", body: { kind: "collection", name: pick.name, ordered: false } });
-      pick.id = made.id;
+      pick = { id: made.id, name: made.name };
     }
     await api(`/api/lists/${pick.id}/add?items=false`, { method: "POST", body: { gallery_ids: galleryIds, skip_existing: true } });
-    return { id: pick.id, name: pick.name };
+    return pick;
   } catch (e) { toast(e.message, true); return null; }
 }
 

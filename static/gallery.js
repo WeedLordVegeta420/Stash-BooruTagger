@@ -87,7 +87,7 @@ async function loadCollectionsLine() {
   try { got = await api(`/api/library/gallery/${galleryId}/collections`); } catch { return; }
   const box = $("collections-line");
   const add = el("button", { type: "button", class: "chip-add", title: "Add it to a collection (or make one)", onclick: async () => {
-    const c = await addToCollection([galleryId]);
+    const c = await addToCollection([galleryId], "Add to a collection", got.map((x) => x.id));
     if (c) { toast(`Added to ${c.name}`); loadCollectionsLine(); }
   } }, "+ Collection");
   box.replaceChildren(el("span", { class: "muted" }, "▦ Collections:"),
