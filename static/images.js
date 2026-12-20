@@ -143,6 +143,7 @@ function card(img, n) {
   } });
   showFavorite(heart, img.favorite);
   return el("div", { class: "img-card", "data-id": img.id }, hit,
+    ratingBanner(img.rating100, state.settings?.rating_system),
     img.clip ? el("span", { class: "img-clip", title: "A clip" }, "▶") : null,
     img.o_counter ? el("span", { class: "gal-page-o", title: `O count: ${img.o_counter}` }, `💦 ${fmt(img.o_counter)}`) : null,
     el("a", { class: "img-open", href: `/library/image/${img.id}`, title: "Open the image's page", "aria-label": `Open the page of ${img.title || "this image"}` }, "↗"),

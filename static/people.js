@@ -85,7 +85,7 @@ function render() {
   const d = state.data;
   $("grid").classList.remove("loading");
   const byTime = $("sort").value === "time";
-  $("grid").replaceChildren(...d.items.map((p) => personCard(p, { onFavorite: toggleFavorite,
+  $("grid").replaceChildren(...d.items.map((p) => personCard(p, { onFavorite: toggleFavorite, ratingSystem: state.settings?.rating_system,
     extra: byTime && p.reading?.seconds ? `⏱ ${readTime(p.reading.seconds)} · ${fmt(p.galleries)} ${p.galleries === 1 ? "gallery" : "galleries"}` : undefined })));
   $("summary").textContent = `${fmt(d.count)} ${d.count === 1 ? KIND : PLURAL}`;
   $("empty-list").hidden = d.items.length > 0;

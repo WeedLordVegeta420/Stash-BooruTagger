@@ -980,3 +980,13 @@ body.iv-open .toast { z-index: 110; }
 .crop-frame { position: absolute; cursor: move; outline: 2px solid #fff; box-shadow: 0 0 0 9999px #000a; }
 .crop-handle { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; background: #fff; border-radius: 3px; cursor: nwse-resize; }
 .crop-buttons { gap: 8px; align-items: center; }
+
+/* A card's rating: a ribbon across its top left corner, hidden while the card is hovered. */
+.rating-banner { position: absolute; z-index: 2; top: 14px; left: -34px; width: 120px; transform: rotate(-45deg);
+  text-align: center; font-size: 12px; font-weight: 700; line-height: 20px; color: #fff; letter-spacing: .02em;
+  background: hsl(var(--rh, 60) 62% 36%); box-shadow: 0 1px 4px #0009; pointer-events: none; transition: opacity .15s; }
+.lib-card:hover .rating-banner, .lib-card:focus-within .rating-banner, .img-card:hover .rating-banner { opacity: 0; }
+/* Finished / All read: always in the lower right (the top left is the rating's), above a tag's
+   "N child tags" badge when it has one. */
+.lib-badge.done { top: auto; left: auto; right: 6px; bottom: 10px; }
+.lib-cover:has(.lib-children) .lib-badge.done { bottom: 34px; }

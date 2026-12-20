@@ -58,7 +58,7 @@
 
     const chars = p.characters || [];
     $("characters-section").hidden = !chars.length;
-    $("characters").replaceChildren(...chars.map((ch) => personCard(ch, {
+    $("characters").replaceChildren(...chars.map((ch) => personCard(ch, { ratingSystem: settings.rating_system,
       extra: `in ${fmt(ch.here)} of ${fmt(p.galleries)} ${p.galleries === 1 ? "gallery" : "galleries"}` })));
     $("top").hidden = false;
   }

@@ -50,6 +50,14 @@ function ratingText(r100, system) {
   if (system === "stars10") return `${Math.round(r100 / 10)}/10 ★`;
   return `${(r100 / 10).toFixed(1)} ★`;
 }
+// The decimal rating as a ribbon across a card's top left corner, coloured from red (low) to green (high).
+// Hovering the card hides it, to see the picture whole.
+function ratingBanner(r100, system) {
+  if (r100 == null) return null;
+  // Always the decimal rating (out of 10), whatever the rating system; the tooltip has it the system's way.
+  return el("span", { class: "rating-banner", style: `--rh: ${Math.round(r100 * 1.3)}`, title: `Rating: ${ratingText(r100, system)}` },
+    (r100 / 10).toFixed(1));
+}
 function ratingChoices(system) {
   if (system === "stars5") return [1, 2, 3, 4, 5].map((n) => [n * 20, "★".repeat(n)]);
   if (system === "stars10") return [...Array(10)].map((_, i) => [(i + 1) * 10, `${i + 1}/10`]);
@@ -299,6 +307,7 @@ function galleryCard(g, { ratingSystem, meta, href, coverHref, corner } = {}) {
   const page = href || `/library/gallery/${g.id}`;
   const cover = el("div", { class: "lib-cover" },
     g.cover_id ? el("img", { src: imageUrl(g.cover_id, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No cover"),
+    ratingBanner(g.rating100, ratingSystem),
     p?.finished ? el("span", { class: "lib-badge done", title: progressText(p) },
       p.reads > 1 ? `✓ Finished ×${p.reads}` : "✓ Finished") : null,
     favoriteButton(Object.assign(g, { kind: "gallery" })),
@@ -307,7 +316,7 @@ function galleryCard(g, { ratingSystem, meta, href, coverHref, corner } = {}) {
     share != null ? el("div", { class: "lib-progress", title: progressText(p) }, el("div", { style: `width:${share * 100}%` })) : null);
   const lines = [el("div", { class: "lib-card-name" }, g.name),
     el("div", { class: "lib-card-meta muted small" }, meta ??
-      [by, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`, ratingText(g.rating100, ratingSystem)].filter(Boolean).join(" · "))];
+      [by, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].filter(Boolean).join(" · "))];
   if (!coverHref) return el("a", { class: "lib-card", href: page, title: g.full }, cover, ...lines);
   // The cover and the name go to different places: two links in one card.
   return el("div", { class: "lib-card", title: g.full },
@@ -315,7 +324,7 @@ function galleryCard(g, { ratingSystem, meta, href, coverHref, corner } = {}) {
     el("a", { class: "lib-card-link", href: page }, ...lines));
 }
 
-function personCard(p, { onFavorite, extra } = {}) {
+function personCard(p, { onFavorite, extra, ratingSystem } = {}) {
   const pic = p.picture
     ? el("img", { src: p.picture, alt: "", loading: "lazy" })
     : p.stand_in ? el("img", { src: imageUrl(p.stand_in, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No picture");
@@ -324,6 +333,7 @@ function personCard(p, { onFavorite, extra } = {}) {
   return el("a", { class: "lib-card", href: `/library/${p.kind}/${p.id}`, title: [name, ...p.aliases].join("\n") },
     el("div", { class: "lib-cover" },
       pic,
+      ratingBanner(p.rating100, ratingSystem),
       !p.picture && p.stand_in ? el("span", { class: "lib-standin", title: "No picture of its own: the cover of its first gallery" }, "🖼") : null,
       allRead ? el("span", { class: "lib-badge done" }, "✓ All read") : null,
       onFavorite ? favoriteButton(p) : null),

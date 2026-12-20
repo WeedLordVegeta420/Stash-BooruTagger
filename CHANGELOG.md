@@ -34,6 +34,12 @@ breaking changes; they'll be called out here.
   job over *Without the marker tag* still includes them. Re-checking such a job, and saving its
   images in review (with the model menu on *Each image's job model*), leave it off too.
 
+### Changed
+
+- **Ratings show on the cards**: a ribbon across the top left corner of each rated gallery, image,
+  studio and performer card, with the rating out of 10 and coloured red to green. Hovering the card
+  hides it, to see the picture whole. The rating is no longer in the gallery card's line of text.
+
 ### Fixed
 
 - **A page that's also in other galleries is in its right place in the reader.** An identical file
