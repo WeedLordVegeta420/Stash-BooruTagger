@@ -777,3 +777,75 @@ async function cropPicture(src, shape = CARD_SHAPE) {
     use.focus();
   });
 }
+
+// ---- popups that ask before something lasting -------------------------------------------------
+// A small modal dialog: a title, a body, and buttons; resolves with the clicked button's value
+// (or null on Esc). The body's checkboxes are read by the caller before it closes.
+function askDialog(title, body, buttons) {
+  return new Promise((resolve) => {
+    const d = el("dialog", { class: "ask-dialog" });
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    d.append(el("form", { method: "dialog", onsubmit: (e) => e.preventDefault() },
+      el("h2", {}, title), ...[body].flat(),
+      el("div", { class: "row" }, buttons.map((b) => el("button", { type: "button", class: b.class || "",
+        onclick: () => done(b.value) }, b.label)))));
+    d.addEventListener("cancel", () => { d.remove(); resolve(null); });
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+const checkList = (items) => el("div", { class: "ask-checks" }, items.map((it) =>
+  el("label", { class: "inline" }, el("input", { type: "checkbox", value: it.value, checked: it.checked !== false,
+    disabled: !!it.disabled }), " ", it.label, it.note ? el("span", { class: "muted small" }, ` ${it.note}`) : null)));
+const checkedValues = (box) => [...box.querySelectorAll("input:checked:not(:disabled)")].map((i) => i.value);
+
+// After an edit took tags off a gallery, studio or performer: offer to add those to its never-copy
+// list (Settings → Copying tags up), so copy jobs don't put them back. Tags already covered by the
+// lists (or child tags of the second list's) aren't asked about.
+async function offerNeverCopy(kind, before, after) {
+  const now = new Set((after || []).map((t) => t.id));
+  const removed = (before || []).filter((t) => !now.has(t.id)).map((t) => t.name);
+  if (!removed.length) return;
+  let missing;
+  try { ({ missing } = await api("/api/never-copy/check", { method: "POST", body: { kind, names: removed } })); } catch { return; }
+  if (!missing.length) return;
+  const list = kind === "performers" ? "Never copy to performers" : "Never copy to galleries or studios";
+  const one = { galleries: "gallery", studios: "studio", performers: "performer" }[kind];
+  const box = checkList(missing.map((n) => ({ value: n, label: n })));
+  const go = await askDialog(`Keep ${missing.length === 1 ? "it" : "them"} off?`, [
+    el("p", {}, `You took ${missing.length === 1 ? "this tag" : "these tags"} off this ${one}. Add ${missing.length === 1 ? "it" : "them"} to `,
+      el("b", {}, list), ` (Settings → Copying tags up), so copy jobs don't put ${missing.length === 1 ? "it" : "them"} back on any ${one}?`),
+    box], [{ label: "Add to the list", value: "add", class: "primary" }, { label: "Not now", value: null }]);
+  const names = go === "add" ? checkedValues(box) : [];
+  if (!names.length) return;
+  try {
+    const r = await api("/api/never-copy/add", { method: "POST", body: { kind, names } });
+    toast(`Added ${r.added.length ? r.added.join(", ") : "nothing new"} to ${list}`);
+  } catch (e) { toast(e.message, true); }
+}
+
+// Delete a tag or performer in Stash from its page, putting its names on Never suggest (Settings)
+// first so tagging doesn't bring it back. Shows what loses it, since deleting can't be undone.
+async function deleteAndHide(kind, id, thenGo) {
+  let p;
+  try { p = await api(`/api/delete-hide/${kind}/${id}`); } catch (e) { toast(e.message, true); return; }
+  const loses = [p.images && `${fmt(p.images)} image${p.images === 1 ? "" : "s"}`,
+    p.galleries && `${fmt(p.galleries)} galler${p.galleries === 1 ? "y" : "ies"}`,
+    p.performers && `${fmt(p.performers)} performer${p.performers === 1 ? "" : "s"}`].filter(Boolean);
+  const box = checkList(p.names.map((n) => ({ value: n.name, label: n.name, checked: true, disabled: n.hidden,
+    note: n.hidden ? "(already there)" : "" })));
+  const go = await askDialog(`Delete “${p.name}”?`, [
+    el("p", {}, `This deletes the ${kind} in Stash` + (loses.length ? `: ${loses.join(", ")} lose it` : "") +
+      (p.children ? `, and its ${fmt(p.children)} child tag${p.children === 1 ? "" : "s"} lose their parent` : "") +
+      ". It can't be undone."),
+    el("p", {}, "Never suggest these names again ", el("span", { class: "muted small" },
+      "(Settings → Suggestions → Never suggest: the models' tags by these names are left out of tagging)")),
+    box], [{ label: `Delete ${kind}`, value: "delete", class: "danger" }, { label: "Cancel", value: null }]);
+  if (go !== "delete") return;
+  try {
+    const r = await api(`/api/delete-hide/${kind}/${id}`, { method: "POST", body: { hide: checkedValues(box) } });
+    toast(`Deleted “${p.name}”` + (r.hidden.length ? `; never suggesting ${r.hidden.join(", ")}` : ""));
+    setTimeout(() => { location.href = thenGo; }, 900);
+  } catch (e) { toast(e.message, true); }
+}

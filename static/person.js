@@ -94,7 +94,7 @@
     ];
     entityEditor({ form: $("edit-form"), view: $("view"), picture: $("picture"), fields: common,
       save: (body) => api(`/api/library/${kind}/${id}/edit`, { method: "POST", body }),
-      done: (r) => { person = r; render(); loadFromImages(); } });
+      done: (r) => { const before = person.tags; person = r; render(); loadFromImages(); offerNeverCopy(plural, before, r.tags); } });
   }
 
   async function edit(body) {
@@ -120,6 +120,11 @@
     render();
     $("ent-favorite").onchange = () => edit({ favorite: $("ent-favorite").checked });
     $("edit").onclick = startEdit;
+    if (kind === "performer") {
+      $("delete").hidden = false;
+      $("delete").title = "Delete this performer in Stash, and keep it out of tagging";
+      $("delete").onclick = () => deleteAndHide("performer", id, "/library/performers");
+    }
     $("edit").title = `Change its name, aliases, ${kind === "studio" ? "parent studio" : "gender, birthdate and more"}, tags, links, details or picture`;
     loadFromImages();
     loadImages();

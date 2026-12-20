@@ -110,6 +110,26 @@ def frozen_never(s: Settings, kind: str = "galleries") -> dict:
     return {"never": list(lists[0]), "never_tree": list(lists[1]), "remove": s.gallery_remove_never}
 
 
+def not_listed(client: StashClient, kind: str, names: list[str]) -> list[str]:
+    """Of these tag names, those the never-copy lists for this kind (galleries, studios or
+    performers) don't already cover: listed, or a child of a tag on the second list."""
+    covered = never_keys(get_settings(), client, kind)
+    return [n for n in dict.fromkeys(names) if key(n) not in covered]
+
+
+def add_never(kind: str, names: list[str]) -> list[str]:
+    """Add these tag names to the first never-copy list for this kind (galleries and studios share
+    one); returns those added."""
+    from .config import save_settings
+    s = get_settings()
+    field = "performer_never_copy" if kind == "performers" else "gallery_never_copy"
+    have = {key(n) for n in getattr(s, field)}
+    new = [n for n in dict.fromkeys(" ".join(str(n).split()) for n in names) if n and key(n) not in have]
+    if new:
+        save_settings({field: list(getattr(s, field)) + new})
+    return new
+
+
 def added_by_jobs(kind: str, item_id: str) -> set[str]:
     """The tags copy jobs of this kind put on this item and are still theirs: added by a job that
     wrote (not a dry run, not undone), and not taken off by a later one."""

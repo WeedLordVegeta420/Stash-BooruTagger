@@ -1869,6 +1869,52 @@ def create_rating_job(body: RatingJobRequest):
     return batch.job_row(job_id)
 
 
+class DeleteHide(BaseModel):
+    hide: list[str] = []   # names to put on Never suggest first
+
+
+@app.get("/api/delete-hide/{kind}/{entity_id}")
+def delete_hide_preview(kind: str, entity_id: str):
+    """What deleting a tag or performer would mean (its page asks first)."""
+    if kind not in ("tag", "performer"):
+        raise HTTPException(400, "kind must be tag or performer")
+    got = entityedit.delete_preview(stash(), kind, entity_id)
+    if got is None:
+        raise HTTPException(404, f"No such {kind}")
+    return got
+
+
+@app.post("/api/delete-hide/{kind}/{entity_id}")
+def delete_hide(kind: str, entity_id: str, body: DeleteHide):
+    """Delete a tag or performer in Stash, putting its names on Never suggest first."""
+    if kind not in ("tag", "performer"):
+        raise HTTPException(400, "kind must be tag or performer")
+    try:
+        return entityedit.delete(stash(), kind, entity_id, body.hide)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+class NeverCopy(BaseModel):
+    kind: str            # galleries | studios | performers
+    names: list[str]
+
+
+@app.post("/api/never-copy/check")
+def never_copy_check(body: NeverCopy):
+    """Of these tag names, those the kind's never-copy lists don't cover yet."""
+    if body.kind not in ("galleries", "studios", "performers"):
+        raise HTTPException(400, "kind must be galleries, studios or performers")
+    return {"missing": gallerytags.not_listed(stash(), body.kind, body.names)}
+
+
+@app.post("/api/never-copy/add")
+def never_copy_add(body: NeverCopy):
+    if body.kind not in ("galleries", "studios", "performers"):
+        raise HTTPException(400, "kind must be galleries, studios or performers")
+    return {"added": gallerytags.add_never(body.kind, body.names)}
+
+
 @app.get("/api/ratings/status")
 def ratings_status():
     return autorate.status()

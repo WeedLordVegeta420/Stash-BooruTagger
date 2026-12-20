@@ -133,6 +133,9 @@
     render();
     $("ent-favorite").onchange = () => edit({ favorite: $("ent-favorite").checked });
     $("edit").onclick = startEdit;
+    $("delete").hidden = false;
+    $("delete").title = "Delete this tag in Stash, and keep it out of tagging";
+    $("delete").onclick = () => deleteAndHide("tag", id, "/library/tags");
     $("edit").title = "Change its name, aliases, description, parent and child tags, or picture";
     loadImages();
     loadPeople("performers");

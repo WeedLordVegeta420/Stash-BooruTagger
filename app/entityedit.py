@@ -142,3 +142,62 @@ def _forget(client: StashClient, kind: str) -> None:
     elif kind == "performer":
         with client._tags_lock:
             client._perf_index = None
+
+
+# ---- deleting a tag or performer, and keeping it out of tagging ---------------------------------
+# A tag or performer deleted in Stash would only come back as a "missing" suggestion, so its names
+# (name and aliases, in the models' form: lower case, underscores) can go on Never suggest (the
+# Settings blacklist) at the same time. Deleting can't be undone: the page shows what loses it first.
+_DELETE_Q = {
+    "tag": "query($id: ID!) { findTag(id: $id) { id name aliases image_count gallery_count performer_count "
+           "children { id } } }",
+    "performer": "query($id: ID!) { findPerformer(id: $id) { id name disambiguation alias_list image_count "
+                 "gallery_count } }",
+}
+
+
+def model_name(name: str) -> str:
+    """A name as the models write tags: lower case, underscores for spaces."""
+    return "_".join(str(name).strip().lower().split())
+
+
+def _found(client: StashClient, kind: str, entity_id: str) -> dict | None:
+    data = client.gql(_DELETE_Q[kind], {"id": entity_id})
+    return data["findTag" if kind == "tag" else "findPerformer"]
+
+
+def delete_preview(client: StashClient, kind: str, entity_id: str) -> dict | None:
+    """What deleting it means: its counts, and the names Never suggest would get (and which it has)."""
+    from .config import get_settings
+    e = _found(client, kind, entity_id)
+    if e is None:
+        return None
+    names = [e["name"]] + list(e.get("aliases") or e.get("alias_list") or [])
+    hidden = {model_name(b) for b in get_settings().blacklist}
+    out, seen = [], set()
+    for n in names:
+        m = model_name(n)
+        if m and m not in seen:
+            seen.add(m)
+            out.append({"name": m, "hidden": m in hidden})
+    return {"id": e["id"], "name": e["name"], "images": e.get("image_count") or 0,
+            "galleries": e.get("gallery_count") or 0, "performers": e.get("performer_count") or 0,
+            "children": len(e.get("children") or []), "names": out}
+
+
+def delete(client: StashClient, kind: str, entity_id: str, hide: list[str]) -> dict:
+    """Put these names on Never suggest, then delete it in Stash."""
+    from .config import get_settings, save_settings
+    from . import gallerytags
+    if _found(client, kind, entity_id) is None:
+        raise LookupError(f"No such {kind}")
+    s = get_settings()
+    have = {model_name(b) for b in s.blacklist}
+    new = [m for m in dict.fromkeys(model_name(n) for n in hide or []) if m and m not in have]
+    if new:
+        save_settings({"blacklist": list(s.blacklist) + new})
+    op = "tagDestroy(input: {id: $id})" if kind == "tag" else "performerDestroy(input: {id: $id})"
+    client.gql(f"mutation($id: ID!) {{ {op} }}", {"id": entity_id})
+    tagview.forget()
+    gallerytags.forget_tag_tree()
+    return {"deleted": entity_id, "hidden": new}

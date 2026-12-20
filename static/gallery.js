@@ -210,7 +210,9 @@ async function saveEdit() {
   const made = Object.entries(r.made || {}).map(([k, xs]) =>
     `${xs.length === 1 ? `the ${k.slice(0, -1)}` : `${xs.length} ${k}`} ${xs.map((x) => `“${x.name}”`).join(", ")}`);
   delete r.made;
+  const before = g.tags;
   g = r;
+  offerNeverCopy("galleries", before, r.tags);
   stopEdit(true);
   render();
   loadFromImages();
