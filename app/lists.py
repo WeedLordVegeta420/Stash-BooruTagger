@@ -233,12 +233,22 @@ def _next_up(cards: list[dict]) -> dict | None:
     return None
 
 
-def page(client: StashClient, list_id: int) -> dict | None:
-    """A list with its galleries as cards (in order), pruning any deleted in Stash."""
+def page(client: StashClient, list_id: int, items: bool = True) -> dict | None:
+    """A list with its galleries as cards (in order), pruning any deleted in Stash. items=False:
+    only its size, reading progress and cover (an unordered collection pages through its galleries
+    with the Library's sorts instead)."""
     s = get(list_id)
     if s is None:
         return None
     ids = item_ids(list_id)
+    if not items:
+        marks = library.progress(ids)
+        cover_id = s["cover_id"] if s["cover_id"] in ids else (ids[0] if ids else None)
+        cover = (library.cards_of(client, [cover_id]) or [None])[0] if cover_id else None
+        return {**s, "items": None, "count": len(ids), "read": sum(1 for g in ids if g in marks),
+                "finished": sum(1 for g in ids if (marks.get(g) or {}).get("finished")),
+                "cover_gallery": cover["id"] if cover else None, "cover_image": cover.get("cover_id") if cover else None,
+                "continue": None}
     cards = library.cards_of(client, ids)
     if len(cards) < len(ids):
         prune(list_id, {c["id"] for c in cards})

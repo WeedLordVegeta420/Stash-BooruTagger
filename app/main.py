@@ -170,6 +170,8 @@ def gallery_page(gallery_id: str):
 
 @app.get("/library/series")
 @app.get("/library/series/{list_id}")
+@app.get("/library/collections")
+@app.get("/library/collections/{list_id}")
 def series_page(list_id: str = ""):
     return FileResponse(ROOT / "static" / "series.html")
 
@@ -198,7 +200,8 @@ def reader_page(gallery_id: str):
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
                       direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60,
-                      similar: str = "", by: str = "content", series_cards: bool = False, want: bool = False):
+                      similar: str = "", by: str = "content", series_cards: bool = False, want: bool = False,
+                      collection: int | None = None):
     if similar:  # galleries like this one, most alike first (no other filters then)
         return _similar_gallery_page(similar, _similar_kind(by), page, per_page)
     if sort not in (*library.SORTS, "read", "time", "o"):
@@ -206,6 +209,7 @@ def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: s
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
                                        "rating": rating, "status": status, "pending": pending,
                                        "favorites": favorites, "series_cards": series_cards, "want": want,
+                                       "collection": collection,
                                        "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})
 
@@ -456,8 +460,8 @@ def gallery_page_ratings(gallery_id: str):
 
 
 # ---- the app's own lists of galleries: series (and later collections, Want to Read) ----------
-def _list_or_404(list_id: int) -> dict:
-    got = lists.page(stash(), list_id)
+def _list_or_404(list_id: int, items: bool = True) -> dict:
+    got = lists.page(stash(), list_id, items)
     if got is None:
         raise HTTPException(404, "No such list")
     return got
@@ -499,8 +503,13 @@ def lists_create(body: ListNew):
 
 
 @app.get("/api/lists/{list_id}")
-def lists_one(list_id: int):
-    return _list_or_404(list_id)
+def lists_one(list_id: int, items: bool = True):
+    return _list_or_404(list_id, items)
+
+
+@app.get("/api/library/gallery/{gallery_id}/collections")
+def gallery_collections(gallery_id: str):
+    return [{"id": c["id"], "name": c["name"], "ordered": c["ordered"]} for c in lists.lists_of(gallery_id, "collection")]
 
 
 class ListEdit(BaseModel):
@@ -539,15 +548,20 @@ def lists_delete(list_id: int):
 class ListAdd(BaseModel):
     gallery_ids: list[str]
     at: int | None = None     # its place, from 0 (None: at the end)
+    skip_existing: bool = False  # those already in it keep their place
 
 
 @app.post("/api/lists/{list_id}/add")
-def lists_add(list_id: int, body: ListAdd):
+def lists_add(list_id: int, body: ListAdd, items: bool = True):
     try:
-        lists.add(list_id, body.gallery_ids, body.at)
+        ids = body.gallery_ids
+        if body.skip_existing:
+            have = set(lists.item_ids(list_id))
+            ids = [g for g in ids if str(g) not in have]
+        lists.add(list_id, ids, body.at)
     except LookupError:
         raise HTTPException(404, "No such list")
-    return _list_or_404(list_id)
+    return _list_or_404(list_id, items)
 
 
 class ListRemove(BaseModel):
@@ -555,11 +569,11 @@ class ListRemove(BaseModel):
 
 
 @app.post("/api/lists/{list_id}/remove")
-def lists_remove(list_id: int, body: ListRemove):
+def lists_remove(list_id: int, body: ListRemove, items: bool = True):
     if lists.get(list_id) is None:
         raise HTTPException(404, "No such list")
     lists.remove(list_id, body.gallery_ids)
-    return _list_or_404(list_id)
+    return _list_or_404(list_id, items)
 
 
 @app.get("/api/library/gallery/{gallery_id}/series")
@@ -588,11 +602,17 @@ def want_list():
 class WantIds(BaseModel):
     gallery_ids: list[str]
     at: int | None = None
+    skip_existing: bool = False  # those already queued keep their place
 
 
 @app.post("/api/want/add")
 def want_add(body: WantIds):
-    lists.add(lists.want_id(create=True), body.gallery_ids, body.at)
+    wid = lists.want_id(create=True)
+    ids = body.gallery_ids
+    if body.skip_existing:
+        have = set(lists.item_ids(wid))
+        ids = [g for g in ids if str(g) not in have]
+    lists.add(wid, ids, body.at)
     return {"ids": lists.want_ids()}
 
 

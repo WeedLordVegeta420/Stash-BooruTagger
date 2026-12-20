@@ -198,7 +198,7 @@ def _find_filter(q: dict, page: int, per_page: int) -> dict:
 
 def _all_ids(client: StashClient, q: dict) -> list[str]:
     """Every matching gallery's id in the chosen order (seconds on a big library: kept a while)."""
-    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards", "want")))
+    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards", "want", "collection")))
     with _lock:
         hit = _ids_cache.get(key)
         if hit and time.time() - hit[0] < IDS_SECONDS:
@@ -266,10 +266,14 @@ def galleries(client: StashClient, q: dict) -> dict:
     if q.get("series_cards"):
         from . import lists
         in_series = lists.series_ids() or None
-    want_only = None
-    if q.get("want"):  # only those in Want to Read
+    want_only = None  # only those in Want to Read, and/or in a collection
+    if q.get("want") or q.get("collection"):
         from . import lists
-        want_only = set(lists.want_ids())
+        if q.get("want"):
+            want_only = set(lists.want_ids())
+        if q.get("collection"):
+            inside = set(lists.item_ids(int(q["collection"])))
+            want_only = inside if want_only is None else want_only & inside
         if not want_only:
             return {"count": 0, "page": 1, "pages": 1, "per_page": per_page, "items": []}
     if status or waiting or in_series or want_only or q.get("sort") in ("read", "time", "o"):

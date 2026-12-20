@@ -800,6 +800,11 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .lib-series-card .lib-cover { box-shadow: 4px 4px 0 -1px var(--panel-2), 4px 4px 0 0 var(--border); }  /* (a stack) */
 .lib-views button { padding-inline: 12px; }
 .series-line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+#collections-line { gap: 6px; }
+#collections-line .chip { display: inline-flex; align-items: center; gap: 2px; }
+.chip-x { border: 0; background: none; padding: 0 2px; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; }
+.chip-x:hover { color: var(--text); }
+.chip-add { font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 .series-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
 .series-part { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .series-part.dragging { opacity: .4; }

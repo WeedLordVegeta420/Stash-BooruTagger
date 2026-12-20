@@ -8,7 +8,7 @@
   const LIBRARY = [
     { path: "/library/dashboard", id: "dashboard", label: "Dashboard", title: "Your reading, 💦 and what to read next" },
     // (A gallery's page and the reader belong to Galleries.)
-    { path: "/library", id: "galleries", label: "Galleries", title: "Browse and read your galleries", also: ["/library/gallery/", "/read/", "/library/series", "/library/want"] },
+    { path: "/library", id: "galleries", label: "Galleries", title: "Browse and read your galleries", also: ["/library/gallery/", "/read/", "/library/series", "/library/collections", "/library/want"] },
     { path: "/library/images", id: "images", label: "Images", title: "Browse images from every gallery", also: ["/library/image/"] },
     { path: "/library/studios", id: "studios", label: "Studios", title: "Browse studios", also: ["/library/studio/"] },
     { path: "/library/performers", id: "performers", label: "Performers", title: "Browse performers", also: ["/library/performer/"] },

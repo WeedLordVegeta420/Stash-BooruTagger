@@ -9,6 +9,9 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Collections**: your own shelves of galleries, in your order or sorted like the Galleries list
+  (a choice per collection). Add from a gallery's page (+ Collection), from ☑ Select (with
+  🔖 Want to read beside it), or in a collection's ✎ Edit; a collection filter in Galleries.
 - **Want to Read**: one queue of galleries to read next, in your order. 🔖 on a gallery's card or page
   adds it (a series part offers the series' other unfinished parts too); Galleries → 🔖 Want to Read
   shows it with ⇅ Reorder; a Dashboard shelf and a Galleries filter. Finishing a gallery takes it off

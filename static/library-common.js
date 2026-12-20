@@ -409,6 +409,27 @@ async function toggleWant(g, show) {
   }
 }
 
+// Collections (app/lists.py): add galleries to one, picked or made by name here. Returns its
+// {id, name}, or null when cancelled.
+async function addToCollection(galleryIds, title = "Add to a collection") {
+  const box = el("div", { class: "entry-editor" });
+  const picker = entryEditor(box, { items: [], search: "/api/lists/search?kind=collection", kind: "collection", single: true });
+  const go = await askDialog(title, [
+    el("label", { class: "series-field" }, "Collection ", el("span", { class: "muted small" }, "(type to find one, or a new name to make it)"), box),
+    galleryIds.length > 1 ? el("p", { class: "muted small" }, `${fmt(galleryIds.length)} galleries; those already in it stay where they are.`) : null]
+    .filter(Boolean), [{ label: "Add", value: "add", class: "primary" }, { label: "Cancel", value: null }]);
+  const pick = picker.get()[0];
+  if (go !== "add" || !pick) return null;
+  try {
+    if (!pick.id) {
+      const made = await api("/api/lists", { method: "POST", body: { kind: "collection", name: pick.name, ordered: false } });
+      pick.id = made.id;
+    }
+    await api(`/api/lists/${pick.id}/add?items=false`, { method: "POST", body: { gallery_ids: galleryIds, skip_existing: true } });
+    return { id: pick.id, name: pick.name };
+  } catch (e) { toast(e.message, true); return null; }
+}
+
 // The rating control, as on the Tagging page: stars (5 or 10) or a 0.0-10.0 box, by the Settings'
 // Ratings choice. Saved as soon as it's changed: onChange(rating100 or null to clear).
 // Beside a gallery's, performer's or studio's rating: "auto" when the app worked it out (and it
@@ -505,7 +526,7 @@ function entryEditor(box, { items = [], search, kind, single = false, onChange =
     if (!q) { options = []; close(); return; }
     timer = setTimeout(async () => {
       const mine = ++seq;
-      const found = await api(`${search}?` + new URLSearchParams({ q, limit: 12 })).catch(() => []);
+      const found = await api(`${search}${search.includes("?") ? "&" : "?"}` + new URLSearchParams({ q, limit: 12 })).catch(() => []);
       if (mine !== seq || input.value.trim() !== q) return;
       const exact = found.find((m) => m.name.toLowerCase() === q.toLowerCase());
       options = [...(exact ? [exact] : []), ...found.filter((m) => m !== exact)]
@@ -1004,6 +1025,21 @@ async function mergeDialog(kind, self) {
 
 // A series' card (the Series view, and the Galleries list's "One card per series"): its cover,
 // how many parts, and how far you've read; it goes to the series' page.
+// A collection's card: its cover, size and reading progress (no "finished" badge: it's a shelf).
+function collectionCard(s) {
+  const n = s.count ?? 0;
+  const cover = el("div", { class: "lib-cover" },
+    s.cover_image ? el("img", { src: imageUrl(s.cover_image, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "Empty"),
+    el("span", { class: "lib-series-badge", title: s.ordered ? "A collection, in its own order" : "A collection" },
+      `${s.ordered ? "☰" : "▦"} ${fmt(n)}`),
+    n && s.finished ? el("div", { class: "lib-progress", title: `${fmt(s.finished)} of ${fmt(n)} finished` },
+      el("div", { style: `width:${(s.finished / n) * 100}%` })) : null);
+  return el("a", { class: "lib-card lib-series-card", href: `/library/collections/${s.id}`, title: s.name }, cover,
+    el("div", { class: "lib-card-name" }, s.name),
+    el("div", { class: "lib-card-meta muted small" }, [`${fmt(n)} ${n === 1 ? "gallery" : "galleries"}`,
+      s.ordered ? "ordered" : null, s.read ? `${fmt(s.read)} read` : null].filter(Boolean).join(" · ")));
+}
+
 function seriesCard(s) {
   const parts = s.parts ?? s.count ?? 0;
   const done = parts && s.finished >= parts;

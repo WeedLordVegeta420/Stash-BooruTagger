@@ -1,4 +1,4 @@
-"""The app's lists of galleries (app/lists.py): series now; collections and Want to Read later."""
+"""The app's lists of galleries (app/lists.py): series, collections and Want to Read."""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -93,3 +93,40 @@ def test_want_to_read_is_one_queue_that_finished_galleries_leave(settings, monke
     assert api.post(f"/api/want/series/{s['id']}").json() == {"added": ["2", "3"], "ids": ["8", "2", "3"]}
     assert api.post("/api/want/series/999").status_code == 404
     assert lists.want_id() == wid                                   # still the one queue
+
+
+def test_collections_ordered_or_not_and_the_galleries_filter(monkeypatch):
+    api = TestClient(main.app)
+    monkeypatch.setattr(main, "stash", lambda: None)
+    monkeypatch.setattr(library, "cards_of", _cards)
+    monkeypatch.setattr(library, "progress", lambda ids: {"2": {"finished": True}} if "2" in ids else {})
+    c = api.post("/api/lists", json={"kind": "collection", "name": "Shelf", "ordered": False,
+                                     "gallery_ids": ["1", "2", "3"]}).json()
+    assert not c["ordered"] and [g["id"] for g in c["items"]] == ["1", "2", "3"]
+    # A gallery is in any number of collections (unlike series).
+    other = lists.create("collection", "Other", ordered=True)
+    lists.add(other["id"], ["2"])
+    assert lists.item_ids(c["id"]) == ["1", "2", "3"]
+    assert [x["name"] for x in api.get("/api/library/gallery/2/collections").json()] == ["Other", "Shelf"]
+    # Adding with skip_existing leaves those already in it where they are.
+    api.post(f"/api/lists/{c['id']}/add?items=false", json={"gallery_ids": ["1", "4"], "skip_existing": True})
+    assert lists.item_ids(c["id"]) == ["1", "2", "3", "4"]
+    # items=false: only its size, progress and cover.
+    lean = api.get(f"/api/lists/{c['id']}?items=false").json()
+    assert lean["items"] is None and (lean["count"], lean["read"], lean["finished"], lean["cover_gallery"]) == (4, 1, 1, "1")
+    # The order can be switched on; a series can't be made unordered.
+    assert api.post(f"/api/lists/{c['id']}/edit", json={"ordered": True}).json()["ordered"]
+    s = lists.create("series", "S", ordered=False)
+    assert s["ordered"] and lists.update(s["id"], ordered=False)["ordered"]
+    assert [x["name"] for x in api.get("/api/lists/search?kind=collection&q=sh").json()] == ["Shelf"]
+    # The Galleries list, only those in a collection (and with Want to Read, in both).
+    monkeypatch.setattr(library, "_all_ids", lambda client, q: ["4", "3", "2", "1", "9"])
+    monkeypatch.setattr(library, "_by_ids", lambda client, ids: [{"id": i} for i in ids])
+    monkeypatch.setattr(library, "summary", lambda g, mark: {"id": g["id"]})
+    monkeypatch.setattr(library, "with_o", lambda client, cards: cards)
+    got = library.galleries(None, {"collection": other["id"]})
+    assert [g["id"] for g in got["items"]] == ["2"]
+    got = library.galleries(None, {"collection": c["id"]})
+    assert [g["id"] for g in got["items"]] == ["4", "3", "2", "1"] and got["count"] == 4
+    lists.add(lists.want_id(create=True), ["3", "9"])
+    assert [g["id"] for g in library.galleries(None, {"collection": c["id"], "want": True})["items"]] == ["3"]

@@ -16,6 +16,7 @@
   <span id="views" class="seg lib-views" role="group" aria-label="Show">
     <button type="button" class="on" aria-pressed="true" title="Every gallery">Galleries</button>
     <button type="button" data-href="/library/series" title="Galleries you've put in order as a series">Series</button>
+    <button type="button" data-href="/library/collections" title="Your own shelves of galleries">Collections</button>
     <button type="button" data-href="/library/want" title="Your queue of galleries to read next">🔖 Want to Read</button>
   </span>
   <h1 class="page-title" id="page-title">Galleries</h1>
@@ -55,6 +56,7 @@
       <select id="rating" title="Rating"></select>
       <label class="check" title="Only galleries with the Favorite tag"><input id="favorites" type="checkbox"> ♥ Favorites</label>
       <label class="check" title="Only galleries in your Want to Read queue"><input id="want" type="checkbox"> 🔖 Want to read</label>
+      <select id="collection" title="Only galleries in this collection" hidden><option value="">Any collection</option></select>
       <label class="check" title="A series shows once, as one card (where its first part would be), instead of every part"><input id="series-cards" type="checkbox"> One card per series</label>
       <button id="clear-filters" type="button" class="lib-clear" title="Clear the search and every filter (the order and page size stay)" hidden>✕ Clear</button>
       <div class="spacer"></div>
@@ -93,6 +95,8 @@
           <button id="bulk-none" type="button" title="Select none">None</button>
           <button id="bulk-read" type="button" title="Mark the selected galleries read">✓ Mark read</button>
           <button id="bulk-unread" type="button" title="Mark the selected galleries unread: forgets their place and read counts">Mark unread</button>
+          <button id="bulk-collection" type="button" title="Add the selected galleries to a collection (or a new one)">▦ Add to collection…</button>
+          <button id="bulk-want" type="button" title="Add the selected galleries to the end of Want to Read">🔖 Want to read</button>
           <button id="bulk-done" type="button" title="Stop selecting (Esc)">Done</button>
         </span>
       </div>

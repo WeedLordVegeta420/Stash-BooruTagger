@@ -1,127 +1,204 @@
-// Series: every series (/library/series, a view of the Galleries tab), or one series
-// (/library/series/{id}): its parts in order, Continue, and ✎ Edit (name, description, cover, parts
-// and their order). Series are the app's own (app/lists.py): Stash's Groups hold only scenes.
-const seriesId = (location.pathname.match(/^\/library\/series\/([^/]+)/) || [])[1] || null;
+// Series and Collections (views of the Galleries tab), both the app's own lists (app/lists.py):
+// Stash's Groups hold only scenes.
+//   /library/series, /library/collections: every series, or every collection.
+//   /library/series/{id}: one series: its parts in order, Continue, ✎ Edit (name, description, cover,
+//     parts and their order).
+//   /library/collections/{id}: one collection. An ordered one is like a series (#1, #2… in your
+//     order); an unordered one pages through its galleries with the Library's sorts.
+const KIND = location.pathname.startsWith("/library/collections") ? "collection" : "series";
+const K = KIND === "series"
+  ? { one: "series", many: "series", Many: "Series", base: "/library/series", items: "Parts", item: (n) => `Part ${n}`,
+      card: seriesCard }
+  : { one: "collection", many: "collections", Many: "Collections", base: "/library/collections", items: "Galleries",
+      item: (n) => `#${n}`, card: collectionCard };
+const listId = (location.pathname.match(/^\/library\/(?:series|collections)\/([^/]+)/) || [])[1] || null;
 let settings = {}, series = null;
+const ordered = () => KIND === "series" || !!series?.ordered;
+const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-// ---------------------------------------------------------------- every series
+// ---------------------------------------------------------------- every series / collection
 let searchTimer;
 async function loadList() {
   let all;
   try {
-    all = await api("/api/lists?" + new URLSearchParams({ kind: "series", q: $("q").value.trim() }));
+    all = await api("/api/lists?" + new URLSearchParams({ kind: KIND, q: $("q").value.trim() }));
   } catch (e) { toast(e.message, true); return; }
-  $("series-grid").replaceChildren(...all.map(seriesCard));
-  $("summary").textContent = all.length ? `${fmt(all.length)} series` : "";
+  $("series-grid").replaceChildren(...all.map(K.card));
+  $("summary").textContent = all.length ? plural(all.length, K.one, K.many) : "";
   $("list-empty").hidden = !!all.length;
-  $("list-empty").textContent = $("q").value.trim() ? "No series by that name."
-    : "No series yet. Start one with + New series, or from a gallery's page (✎ Edit → Series).";
+  $("list-empty").textContent = $("q").value.trim() ? `No ${K.many} by that name.`
+    : KIND === "series" ? "No series yet. Start one with + New series, or from a gallery's page (✎ Edit → Series)."
+    : "No collections yet. Start one with + New collection, from a gallery's page (+ Collection), or from Galleries → ☑ Select.";
 }
 
-async function newSeries() {
-  const name = el("input", { type: "text", placeholder: "e.g. the story's title" });
+async function newList() {
+  const name = el("input", { type: "text", placeholder: KIND === "series" ? "e.g. the story's title" : "e.g. Favourite artists, Summer reading" });
   const about = el("textarea", { rows: 3, placeholder: "What it's about (optional)" });
-  const go = await askDialog("New series", [
+  const keep = el("input", { type: "checkbox" });
+  const go = await askDialog(`New ${K.one}`, [
     el("label", { class: "series-field" }, "Name", name),
     el("label", { class: "series-field" }, "Description", about),
-    el("p", { class: "muted small" }, "Then add its parts, in order, with ✎ Edit, or from each gallery's page.")],
+    KIND === "collection" ? el("label", { class: "inline" }, keep, " Keep them in my own order ",
+      el("span", { class: "hint" }, "(off: sorted like the Galleries list)")) : null,
+    el("p", { class: "muted small" }, KIND === "series" ? "Then add its parts, in order, with ✎ Edit, or from each gallery's page."
+      : "Then add galleries with ✎ Edit, from a gallery's page, or many at once from Galleries → ☑ Select.")].filter(Boolean),
     [{ label: "Create", value: "make", class: "primary" }, { label: "Cancel", value: null }]);
   if (go !== "make") return;
   try {
-    const s = await api("/api/lists", { method: "POST", body: { kind: "series", name: name.value, description: about.value } });
-    location.href = `/library/series/${s.id}?edit=1`;
+    const s = await api("/api/lists", { method: "POST", body: { kind: KIND, name: name.value, description: about.value, ordered: keep.checked } });
+    location.href = `${K.base}/${s.id}?edit=1`;
   } catch (e) { toast(e.message, true); }
 }
 
-// ---------------------------------------------------------------- one series
+// ---------------------------------------------------------------- one series / collection
 function readHref(c) { return `/read/${c.id}`; }
 
 function render() {
   const s = series;
-  document.title = `${s.name} · Series · Stash BooruTagger`;
+  document.title = `${s.name} · ${KIND === "series" ? "Series" : "Collection"} · Stash BooruTagger`;
   $("title").textContent = s.name;
   $("name").textContent = s.name;
-  $("summary").textContent = "";
+  $("summary").textContent = KIND === "collection" ? (s.ordered ? "Collection · in your order" : "Collection") : "";
   $("cover").src = s.cover_image ? imageUrl(s.cover_image, "thumbnail") : "";
   $("cover").hidden = !s.cover_image;
-  const facts = [["Parts", fmt(s.count)],
+  const facts = [[K.items, fmt(s.count)],
     ["Read", s.count ? `${fmt(s.read)} of ${fmt(s.count)}` + (s.finished ? ` (${fmt(s.finished)} finished)` : "") : "—"]];
   $("facts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("details").textContent = s.description || "";
   $("details").hidden = !s.description;
-  const c = s.continue, first = s.items[0];
-  const go = c || first;
+  const c = s.continue, first = s.items?.[0];
+  const go = ordered() ? c || first : null;
   $("continue").hidden = !go;
+  $("cover-link").removeAttribute("href");
   if (go) {
     $("continue").href = readHref(go);
-    $("continue").textContent = c ? `${c.started ? "Continue" : s.read ? "Next" : "Start"} · Part ${c.part}` : "Read again · Part 1";
+    $("continue").textContent = c ? `${c.started ? "Continue" : s.read ? "Next" : "Start"} · ${K.item(c.part)}` : `Read again · ${K.item(1)}`;
     $("continue").title = go.name;
     $("cover-link").href = readHref(go);
+  } else if (s.cover_gallery) {
+    $("cover-link").href = `/library/gallery/${s.cover_gallery}`;
   }
+  $("parts-title").textContent = K.items;
   $("parts-count").textContent = s.count ? `(${fmt(s.count)})` : "";
-  $("parts").replaceChildren(...s.items.map((g) => galleryCard(g, { ratingSystem: settings.rating_system,
-    meta: [`Part ${g.part}`, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].join(" · ") })));
   $("parts-empty").hidden = !!s.count;
+  $("parts-empty").textContent = KIND === "series"
+    ? "No parts yet: ✎ Edit adds galleries, or add one from its own page (✎ Edit → Series)."
+    : "Nothing in it yet: ✎ Edit adds galleries, as do + Collection on a gallery's page and Galleries → ☑ Select.";
+  $("sorting").hidden = ordered() || !s.count;
+  if (ordered()) {
+    $("pager-top").hidden = $("pager-bottom").hidden = true;
+    $("parts").replaceChildren(...s.items.map((g) => galleryCard(g, { ratingSystem: settings.rating_system,
+      meta: [K.item(g.part), plural(g.pages, "page", "pages")].join(" · ") })));
+  } else {
+    $("in-galleries").href = `/library?collection=${s.id}`;
+    if (s.count) loadPage(1); else $("parts").replaceChildren();
+  }
   $("top").hidden = false;
   $("parts-section").hidden = false;
 }
 
+// An unordered collection: its galleries a page at a time, in the Library's sorts.
+const SORT_KEY = "collection-sort";
+let pagers = null, pageToken = 0;
+async function loadPage(n) {
+  const token = ++pageToken;  // (only the newest request is shown, however they come back)
+  const [sort, direction] = [$("sort").value, $("direction").dataset.dir || "desc"];
+  localStorage.setItem(SORT_KEY, JSON.stringify({ sort, direction }));
+  $("parts").classList.add("loading");  // (a sort's first use lists the whole library: a few seconds)
+  let d;
+  try {
+    d = await api("/api/library/galleries?" + new URLSearchParams({ collection: series.id, sort, direction, page: n, per_page: 60,
+                                                                     seed: sessionSeed() }));
+  } catch (e) { if (token === pageToken) { $("parts").classList.remove("loading"); toast(e.message, true); } return; }
+  if (token !== pageToken) return;
+  $("parts").classList.remove("loading");
+  $("parts").replaceChildren(...d.items.map((g) => galleryCard(g, { ratingSystem: settings.rating_system })));
+  $("pager-top").hidden = false;
+  $("pager-bottom").hidden = d.pages < 2;
+  pagers.render(d);
+}
+function sessionSeed() {
+  let s = sessionStorage.getItem("collection-seed");
+  if (!s) sessionStorage.setItem("collection-seed", s = String(1 + Math.floor(Math.random() * 1e6)));
+  return s;
+}
+function showDirection(dir) {
+  $("direction").dataset.dir = dir;
+  $("direction").textContent = dir === "asc" ? "↑" : "↓";
+  $("direction").title = dir === "asc" ? "Ascending" : "Descending";
+}
+
 async function loadSeries() {
   try {
-    series = await api(`/api/lists/${seriesId}`);
+    series = await api(`/api/lists/${listId}?items=${KIND === "series" ? "true" : "false"}`);
+    if (series.kind === "collection" && series.ordered) series = await api(`/api/lists/${listId}`);
   } catch (e) {
-    $("error").textContent = e.message.includes("404") || /No such/.test(e.message) ? "This series no longer exists." : e.message;
+    $("error").textContent = e.message.includes("404") || /No such/.test(e.message) ? `This ${K.one} no longer exists.` : e.message;
     $("error").hidden = false;
     return;
   }
-  if (series.kind !== "series") { location.replace("/library/series"); return; }
+  if (series.kind !== KIND) {
+    location.replace(series.kind === "series" ? `/library/series/${series.id}` : series.kind === "collection" ? `/library/collections/${series.id}` : K.base);
+    return;
+  }
   render();
 }
 
-// ✎ Edit: name, description, and the parts (drag or ↑↓ to order, × to take out, Cover to show it,
-// and a search to add galleries at the end). One Save writes it all.
-function startEdit() {
+// ✎ Edit: name, description, (a collection: in your order or not) and the galleries (drag or ↑↓
+// to order them, × to take one out, Cover to show it, and a search to add more at the end). One
+// Save writes it all.
+async function startEdit() {
+  if (!series.items) {  // (an unordered collection's page has only its size: fetch the galleries)
+    try { series = await api(`/api/lists/${series.id}`); } catch (e) { toast(e.message, true); return; }
+  }
   const s = series;
   let rows = s.items.map((g) => ({ id: g.id, name: g.name, cover: g.cover_id, pages: g.pages }));
   let cover = s.cover_id && rows.some((r) => r.id === s.cover_id) ? s.cover_id : null;
   const name = el("input", { type: "text", value: s.name });
   const about = el("textarea", { rows: 3 });
   about.value = s.description || "";
+  const keep = el("input", { type: "checkbox", onchange: () => draw() });
+  keep.checked = !!s.ordered;
+  const inOrder = () => KIND === "series" || keep.checked;
   const list = el("ol", { class: "series-parts" });
   const addBox = el("div", { class: "entry-editor" });
   let dragged = null;
   const draw = () => {
+    const sorted = inOrder();
     list.replaceChildren(...rows.map((r, i) => {
-      const li = el("li", { class: "series-part", draggable: "true",
+      const li = el("li", { class: "series-part", draggable: String(sorted),
         ondragstart: (e) => { dragged = r; li.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; },
         ondragend: () => { dragged = null; draw(); },
         ondragover: (e) => {
           e.preventDefault();
           if (!dragged || dragged === r) return;
+          // (Takes the place of the row it's over: before it going up, after it going down.)
           const from = rows.indexOf(dragged), to = rows.indexOf(r);
           rows.splice(from, 1);
           rows.splice(to, 0, dragged);
           draw();
           list.children[rows.indexOf(dragged)]?.classList.add("dragging");
         } },
-        el("span", { class: "grip", title: "Drag to move" }, "⋮⋮"),
-        el("span", { class: "muted small" }, `Part ${i + 1}`),
+        ...[sorted ? el("span", { class: "grip", title: "Drag to move" }, "⋮⋮") : null,
+        sorted ? el("span", { class: "muted small" }, K.item(i + 1)) : null,
         r.cover ? el("img", { src: imageUrl(r.cover, "thumbnail"), alt: "" }) : el("img", { alt: "" }),
         el("span", { class: "name", title: r.name }, r.name, r.new ? el("span", { class: "muted small" }, " (new)") : null),
-        el("label", { class: "inline small", title: "Show this part's cover for the series" },
+        el("label", { class: "inline small", title: `Show this gallery's cover for the ${K.one}` },
           el("input", { type: "radio", name: "series-cover", checked: cover === r.id || (!cover && i === 0),
             onchange: () => { cover = r.id; } }), " Cover"),
-        el("button", { type: "button", title: "Move up", disabled: i === 0, onclick: () => { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); draw(); } }, "↑"),
-        el("button", { type: "button", title: "Move down", disabled: i === rows.length - 1, onclick: () => { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); draw(); } }, "↓"),
-        el("button", { type: "button", title: "Take it out of the series (it stays in Stash)", onclick: () => {
+        sorted ? el("button", { type: "button", title: "Move up", disabled: i === 0, onclick: () => { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); draw(); } }, "↑") : null,
+        sorted ? el("button", { type: "button", title: "Move down", disabled: i === rows.length - 1, onclick: () => { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); draw(); } }, "↓") : null,
+        el("button", { type: "button", title: `Take it out of the ${K.one} (it stays in Stash)`, onclick: () => {
           rows = rows.filter((x) => x !== r);
           if (cover === r.id) cover = null;
           draw();
-        } }, "×"));
+        } }, "×")].filter(Boolean));
       return li;
     }));
+    hint.textContent = KIND === "series" ? "(drag or ↑↓ to put them in order)" : sorted ? "(in your order: drag or ↑↓)" : "(sorted on the page with the Library's sorts)";
     makeAdder();
   };
+  const hint = el("span", { class: "muted small" });
   const makeAdder = () => {
     const picker = entryEditor(addBox, { items: [], search: "/api/galleries/search", kind: "gallery", create: false,
       exclude: rows.map((r) => r.id), onChange: () => {
@@ -133,34 +210,39 @@ function startEdit() {
   const save = el("button", { type: "button", class: "primary" }, "Save");
   const cancel = el("button", { type: "button" }, "Cancel");
   const stop = () => { $("edit-form").hidden = true; $("edit-form").replaceChildren(); $("view").hidden = false; $("parts-section").hidden = false; };
-  cancel.onclick = stop;
+  cancel.onclick = () => { stop(); render(); };
   save.onclick = async () => {
     save.disabled = true;
     try {
       const fresh = rows.filter((r) => r.new).map((r) => r.id);
       if (fresh.length) {
-        const moving = [];
-        for (const id of fresh) {
-          const at = await api(`/api/library/gallery/${id}/series`).catch(() => null);
-          if (at && String(at.id) !== String(s.id)) moving.push(`${rows.find((r) => r.id === id).name} (now in ${at.name})`);
+        if (KIND === "series") {
+          const moving = [];
+          for (const id of fresh) {
+            const at = await api(`/api/library/gallery/${id}/series`).catch(() => null);
+            if (at && String(at.id) !== String(s.id)) moving.push(`${rows.find((r) => r.id === id).name} (now in ${at.name})`);
+          }
+          if (moving.length && !confirm(`A gallery is in one series at a time. Move these here?\n\n${moving.join("\n")}`)) { save.disabled = false; return; }
         }
-        if (moving.length && !confirm(`A gallery is in one series at a time. Move these here?\n\n${moving.join("\n")}`)) { save.disabled = false; return; }
-        await api(`/api/lists/${s.id}/add`, { method: "POST", body: { gallery_ids: fresh } });
+        await api(`/api/lists/${s.id}/add?items=false`, { method: "POST", body: { gallery_ids: fresh } });
       }
       series = await api(`/api/lists/${s.id}/edit`, { method: "POST", body: {
         name: name.value, description: about.value, order: rows.map((r) => r.id),
+        ...(KIND === "collection" ? { ordered: keep.checked } : {}),
         ...(cover && rows.some((r) => r.id === cover) ? { cover_id: cover } : { clear_cover: true }) } });
       stop();
       render();
       toast("Saved");
     } catch (e) { save.disabled = false; toast(e.message, true); }
   };
-  $("edit-form").replaceChildren(
+  $("edit-form").replaceChildren(...[
     el("label", { class: "series-field" }, "Name", name),
     el("label", { class: "series-field" }, "Description", about),
-    el("div", { class: "series-field" }, el("span", {}, "Parts ", el("span", { class: "muted small" }, "(drag or ↑↓ to put them in order)")), list),
+    KIND === "collection" ? el("label", { class: "inline" }, keep, " Keep them in my own order ",
+      el("span", { class: "hint" }, "(off: sorted like the Galleries list, with its sorts)")) : null,
+    el("div", { class: "series-field" }, el("span", {}, `${K.items} `, hint), list),
     el("label", { class: "series-field" }, "Add a gallery ", el("span", { class: "muted small" }, "(search by title or file name; it goes at the end)"), addBox),
-    el("div", { class: "row" }, save, cancel));
+    el("div", { class: "row" }, save, cancel)].filter(Boolean));
   draw();
   $("view").hidden = true;
   $("parts-section").hidden = true;
@@ -169,21 +251,30 @@ function startEdit() {
 }
 
 async function deleteSeries() {
-  if (!confirm(`Delete the series “${series.name}”?\n\nIts ${fmt(series.count)} galleries stay in Stash and in the Library; only the series goes.`)) return;
+  if (!confirm(`Delete the ${K.one} “${series.name}”?\n\nIts ${plural(series.count, "gallery stays", "galleries stay")} in Stash and in the Library; only the ${K.one} goes.`)) return;
   try {
     await api(`/api/lists/${series.id}`, { method: "DELETE" });
-    location.href = "/library/series";
+    location.href = K.base;
   } catch (e) { toast(e.message, true); }
 }
 
 // ---------------------------------------------------------------- wiring
 async function init() {
   settings = await loadSettings().catch(() => ({}));
-  for (const b of $("views").querySelectorAll("button[data-href]")) b.onclick = () => { location.href = b.dataset.href; };
-  if (!seriesId) {
+  for (const b of $("views").querySelectorAll("button[data-href]")) {
+    if (b.dataset.href === K.base) { b.classList.add("on"); b.setAttribute("aria-pressed", "true"); continue; }
+    b.onclick = () => { location.href = b.dataset.href; };
+  }
+  $("title").textContent = K.Many;
+  document.title = `${K.Many} · Stash BooruTagger`;
+  $("back").textContent = `← ${K.Many}`;
+  $("back").href = K.base;
+  $("new").textContent = `+ New ${K.one}`;
+  $("q").placeholder = `Search ${K.many}…`;
+  if (!listId) {
     $("list-view").hidden = false;
     $("new").hidden = false;
-    $("new").onclick = newSeries;
+    $("new").onclick = newList;
     sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("series-grid"),
                  storageKey: "library-cover-size", fallback: 170 });
     $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadList, 250); });
@@ -194,6 +285,14 @@ async function init() {
   $("back").hidden = false;
   sizeSlider({ slider: $("pzoom"), smaller: $("pzoom-out"), larger: $("pzoom-in"), grid: $("parts"),
                storageKey: "library-cover-size", fallback: 170 });
+  if (KIND === "collection") {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY) || "{}");
+    if ([...$("sort").options].some((o) => o.value === saved.sort)) $("sort").value = saved.sort;
+    showDirection(saved.direction === "asc" ? "asc" : "desc");
+    $("sort").onchange = () => loadPage(1);
+    $("direction").onclick = () => { showDirection($("direction").dataset.dir === "asc" ? "desc" : "asc"); loadPage(1); };
+    pagers = pagerPair([$("pager-top"), $("pager-bottom")], (n) => { loadPage(n); $("parts-section").scrollIntoView(); });
+  }
   $("edit").hidden = $("delete").hidden = false;
   $("edit").onclick = startEdit;
   $("delete").onclick = deleteSeries;

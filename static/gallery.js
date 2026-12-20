@@ -81,6 +81,32 @@ async function loadSeriesLine() {
       title: "An earlier part you haven't finished" }, `(Part ${s.first_unread.part} isn't finished)`) : null].filter(Boolean));
 }
 
+// Its collections, as chips (× takes it out), and + Collection to add it to one (or a new one).
+async function loadCollectionsLine() {
+  let got;
+  try { got = await api(`/api/library/gallery/${galleryId}/collections`); } catch { return; }
+  const box = $("collections-line");
+  const add = el("button", { type: "button", class: "chip-add", title: "Add it to a collection (or make one)", onclick: async () => {
+    const c = await addToCollection([galleryId]);
+    if (c) { toast(`Added to ${c.name}`); loadCollectionsLine(); }
+  } }, "+ Collection");
+  box.replaceChildren(el("span", { class: "muted" }, "▦ Collections:"),
+    ...got.map((c) => el("span", { class: "chip" },
+      el("a", { href: `/library/collections/${c.id}` }, c.name),
+      el("button", { type: "button", class: "chip-x", title: `Take it out of ${c.name}`, "aria-label": `Take it out of ${c.name}`,
+        onclick: async () => {
+          try { await api(`/api/lists/${c.id}/remove?items=false`, { method: "POST", body: { gallery_ids: [galleryId] } }); }
+          catch (e) { toast(e.message, true); return; }
+          loadCollectionsLine();
+          toast(`Taken out of ${c.name}`, false, { label: "Undo", run: async () => {
+            await api(`/api/lists/${c.id}/add?items=false`, { method: "POST", body: { gallery_ids: [galleryId] } }).catch((e) => toast(e.message, true));
+            loadCollectionsLine();
+          } });
+        } }, "×"))),
+    add);
+  box.hidden = false;
+}
+
 // The series part of the Edit form: one series at a time, and its place in it (blank: at the end,
 // or where it is). A new name makes a series.
 async function saveSeries() {
@@ -483,6 +509,7 @@ async function init() {
   loadPageRatings();
   loadStudioTip();
   loadSeriesLine();
+  loadCollectionsLine();
   $("similar-section").hidden = false;
   similarRows($("similar"), { kind: "gallery", id: galleryId, limit: 12, ratingSystem: settings.rating_system });
   $("more").onclick = () => renderPages(true);
