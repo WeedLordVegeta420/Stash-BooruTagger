@@ -551,6 +551,16 @@ function entityEditor({ form, view, picture, fields, save, done }) {
               toast("There's no image on the clipboard", true);
             } catch (e) { toast("Couldn't read the clipboard: " + e.message, true); } } }, "Paste"),
           el("button", { type: "button", class: "small", onclick: () => setPicture("") }, "Clear"),
+          el("button", { type: "button", class: "small", title: "Crop it to the shape the cards show (2:3)", onclick: async () => {
+            // What's shown: the new picture, its own, or (with none) its first gallery's cover in full.
+            const shown = pic !== undefined ? pic : original.querySelector("img")?.getAttribute("src") || "";
+            if (!shown) { toast("There's no picture to crop", true); return; }
+            if (/^https?:/i.test(shown)) { toast("A picture from a web address can be cropped once it's saved", true); return; }
+            try {
+              const cropped = await cropPicture(shown.replace("kind=thumbnail", "kind=image"));
+              if (cropped) setPicture(cropped);
+            } catch (e) { toast("Couldn't crop it: " + e.message, true); }
+          } }, "Crop…"),
           keep, note, file, url, useUrl,
           el("span", { class: "muted small pic-hint" }, "You can also paste an image (Ctrl+V) at any time while editing."));
       }
@@ -635,4 +645,100 @@ function entityEditor({ form, view, picture, fields, save, done }) {
   view.hidden = true;
   form.hidden = false;
   form.querySelector("input, textarea")?.focus();
+}
+
+// Crop a picture to a shape (width / height): the picture with a frame of that shape to drag, and
+// to resize by its corner or the mouse wheel. Resolves to the framed part as a data: URL, or null
+// if cancelled. src must be on this site or a data: URL (a canvas can't read other sites' pictures).
+const CARD_SHAPE = 2 / 3; // the cards' pictures (.lib-cover)
+async function cropPicture(src, shape = CARD_SHAPE) {
+  const blob = await (await fetch(src)).blob();
+  if (!blob.type.startsWith("image/")) throw new Error("That isn't a picture");
+  const url = URL.createObjectURL(blob);
+  const img = el("img", { src: url, alt: "", class: "crop-img", draggable: false });
+  await img.decode();
+  return new Promise((resolve) => {
+    const frame = el("div", { class: "crop-frame" }, el("span", { class: "crop-handle", title: "Drag to resize" }));
+    const stage = el("div", { class: "crop-stage" }, img, frame);
+    const use = el("button", { type: "button", class: "primary" }, "Use this crop");
+    const cancel = el("button", { type: "button" }, "Cancel");
+    const size = el("span", { class: "muted small" });
+    const dialog = el("div", { class: "crop-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Crop the picture" },
+      el("div", { class: "crop-box" },
+        el("div", { class: "crop-head" }, el("b", {}, "Crop to the cards' shape"),
+          el("span", { class: "muted small" }, "Drag the frame to move it; drag its corner, or scroll, to resize.")),
+        stage, el("div", { class: "row crop-buttons" }, use, cancel, size)));
+    document.body.append(dialog);
+    // The frame in the picture's own pixels: {x, y, w, h}, h = w / shape.
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const fit = (w) => Math.max(Math.min(w, W, H * shape), Math.min(40, W, H * shape));
+    let f = { w: fit(W) };
+    f.h = f.w / shape; f.x = (W - f.w) / 2; f.y = (H - f.h) / 2;
+    const clamp = () => {
+      f.w = fit(f.w); f.h = f.w / shape;
+      f.x = Math.min(Math.max(0, f.x), W - f.w); f.y = Math.min(Math.max(0, f.y), H - f.h);
+    };
+    const scale = () => img.clientWidth / W;
+    const draw = () => {
+      const s = scale();
+      Object.assign(frame.style, { left: `${f.x * s}px`, top: `${f.y * s}px`, width: `${f.w * s}px`, height: `${f.h * s}px` });
+      size.textContent = `${Math.round(f.w)} × ${Math.round(f.h)} pixels`;
+    };
+    let drag = null;
+    frame.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      frame.setPointerCapture(e.pointerId);
+      drag = { resize: e.target.classList.contains("crop-handle"), x: e.clientX, y: e.clientY, f: { ...f } };
+    });
+    frame.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const s = scale(), dx = (e.clientX - drag.x) / s, dy = (e.clientY - drag.y) / s;
+      if (drag.resize) {
+        f.w = Math.max(drag.f.w + dx, (drag.f.h + dy) * shape); // (the corner follows the pointer)
+        f.x = drag.f.x; f.y = drag.f.y;
+        f.w = Math.min(f.w, W - f.x, (H - f.y) * shape);
+        f.w = fit(f.w); f.h = f.w / shape;
+      } else {
+        f.x = drag.f.x + dx; f.y = drag.f.y + dy;
+        clamp();
+      }
+      draw();
+    });
+    frame.addEventListener("pointerup", () => { drag = null; });
+    stage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+      f.w *= e.deltaY > 0 ? 1.06 : 1 / 1.06;
+      clamp();
+      f.x = cx - f.w / 2; f.y = cy - f.h / 2;
+      clamp();
+      draw();
+    }, { passive: false });
+    const finish = (value) => {
+      dialog.remove();
+      URL.revokeObjectURL(url);
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("resize", draw);
+      resolve(value);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); use.click(); }
+    };
+    use.onclick = () => {
+      // Kept at the picture's own resolution, up to 1500 pixels tall.
+      const k = Math.min(1, 1500 / f.h);
+      const canvas = el("canvas", { width: Math.round(f.w * k), height: Math.round(f.h * k) });
+      canvas.getContext("2d").drawImage(img, f.x, f.y, f.w, f.h, 0, 0, canvas.width, canvas.height);
+      const keepsClear = /png|gif|webp/.test(blob.type); // (a logo's see-through parts stay so)
+      finish(canvas.toDataURL(keepsClear ? "image/png" : "image/jpeg", 0.92));
+    };
+    cancel.onclick = () => finish(null);
+    dialog.addEventListener("pointerdown", (e) => { if (e.target === dialog) finish(null); });
+    addEventListener("keydown", onKey, true);
+    addEventListener("resize", draw);
+    clamp();
+    draw();
+    use.focus();
+  });
 }

@@ -21,6 +21,8 @@ breaking changes; they'll be called out here.
   - Tags: name, aliases, description, parent and child tags.
   - The picture, as in Stash: from a file, a web address or the clipboard, or cleared; pasting an
     image at any time while editing sets it too. New tags and parent studios are offered to create.
+  - **Crop…** crops the picture to the 2:3 shape the cards show it in: a frame to drag and resize.
+    It works on a new picture, the current one, or (with none) the first gallery's cover.
 - **Accept a performer most of the gallery has**: a Tag images job rule (on by default, its default
   in Settings) that applies a performer scored below the auto-apply threshold when at least 75% of
   the other pages of one of the image's galleries have them. The model must still have given it at
