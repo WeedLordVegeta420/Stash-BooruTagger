@@ -9,6 +9,9 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Images on a performer's or studio's page**: a row of a random dozen of its images, as on a
+  tag's page, with **See all** (and its image count) opening them all in the Images view.
+
 - **Copy image performers to galleries**, a batch job of its own, with its own defaults
   (Settings → Copying tags up). A performer goes on a gallery when it's on at least 25% of its
   tagged images, rather than the tags' 50%. Copying tags to galleries now copies tags only.

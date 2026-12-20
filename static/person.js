@@ -10,6 +10,8 @@
   let person, settings;
 
   const tagLink = (t) => `/library/tag/${t.id}`;
+  const IMAGES_SHOWN = 12;
+  const imagesLink = (p) => `/library/images?${new URLSearchParams({ [kind]: p.id, [`${kind}_name`]: p.name })}`;
 
   function render() {
     const p = person;
@@ -35,7 +37,7 @@
       ...fact("Eyes", p.eye_color || null),
       ...fact("Height", p.height_cm ? `${p.height_cm} cm` : null),
       ...fact("Galleries", fmt(p.galleries)),
-      ...fact("Images", fmt(p.images)),
+      ...fact("Images", p.images ? el("a", { href: imagesLink(p) }, fmt(p.images)) : null),
       ...("o" in p ? fact(el("span", { title: `O count: Stash's total for images with this ${kind}` }, "💦"), fmt(p.o)) : []),
       ...fact("Reading", peopleReadingText(p.reading, p.galleries)),
       ...fact("Tags", list(p.tags, tagLink)),
@@ -120,6 +122,27 @@
     $("edit").onclick = startEdit;
     $("edit").title = `Change its name, aliases, ${kind === "studio" ? "parent studio" : "gender, birthdate and more"}, tags, links, details or picture`;
     loadFromImages();
+    loadImages();
+  }
+
+  // A row of its images, a random handful (the Images view has them all), as on a tag's page.
+  async function loadImages() {
+    $("images-section").hidden = !person.images;
+    if (!person.images) return;
+    $("images-count").textContent = `(${fmt(person.images)})`;
+    $("images-all").href = imagesLink(person);
+    let r;
+    try {
+      r = await api(`/api/library/images?${new URLSearchParams({ [kind]: person.id, sort: "random",
+        seed: Math.floor(Math.random() * 1e6), per_page: 60 })}`);
+    } catch (e) {
+      $("images").replaceChildren(el("p", { class: "muted small" }, e.message));
+      return;
+    }
+    $("images").replaceChildren(...r.items.slice(0, IMAGES_SHOWN).map((it) =>
+      el("a", { class: "sim-img", href: `/library/image/${it.id}`, title: it.title },
+        el("img", { src: imageUrl(it.id, "thumbnail"), alt: "", loading: "lazy" }),
+        it.clip ? el("span", { class: "img-clip" }, "▶") : null)));
   }
 
   // "From its images": the tags the studio/performer tag rule would add (Settings → Copying tags
