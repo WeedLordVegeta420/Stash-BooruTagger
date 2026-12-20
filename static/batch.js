@@ -269,6 +269,13 @@ function runAgain(j) {
   showForm(`Settings copied from job #${j.id} (${MODE_LABELS[j.mode]}). Change anything, then start.`);
 }
 
+// The New job form is a popup: + New job opens it, and starting a job (or Cancel, Esc) closes it.
+function openForm() {
+  const d = $("new-job-dialog");
+  if (!d.open) d.showModal();
+  updateEstimate();
+}
+
 // Open the New job form with a note on where its settings came from.
 function showForm(note) {
   const f = $("new-job");
@@ -276,8 +283,7 @@ function showForm(note) {
   setChildren($("based-on"), el("span", {}, note),
     el("button", { type: "button", class: "link", onclick: resetForm }, "Reset to defaults"));
   $("based-on").hidden = false;
-  $("sec-new").open = true;
-  $("sec-new").scrollIntoView({ behavior: "smooth", block: "start" });
+  openForm();
   f.classList.remove("flash");
   void f.offsetWidth; // restart the highlight animation
   f.classList.add("flash");
@@ -468,6 +474,7 @@ async function startJob(path, body, working) {
     const job = await api(path, { method: "POST", body });
     $("form-msg").textContent = "";
     $("based-on").hidden = true;
+    $("new-job-dialog").close();
     await loadJobs();
     selectJob(job.id);
   } catch (err) {
@@ -734,7 +741,7 @@ async function removeJob(j) {
   state.job = null;
   await loadJobs();
   if (state.jobs.length) selectJob(state.jobs[0].id);
-  else setChildren($("job-view"), el("div", { class: "empty" }, "No jobs yet. Start one on the left."));
+  else setChildren($("job-view"), el("div", { class: "empty" }, "No jobs yet. Start one with + New job."));
 }
 
 function recheckText(j, c, prefix) {
@@ -1023,23 +1030,9 @@ async function loadAutoStatus() {
 
 // ---------------------------------------------------------------- collapsible sections
 // The sidebar's sections fold away (click the heading); open/closed is remembered.
-const SECTIONS_KEY = "boorutagger.batchSections";
-
-function wireSections() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(SECTIONS_KEY) || "{}"); } catch { /* ignore */ }
-  for (const sec of document.querySelectorAll(".side-section")) {
-    if (typeof saved[sec.id] === "boolean") sec.open = saved[sec.id];
-    sec.addEventListener("toggle", () => {
-      saved[sec.id] = sec.open;
-      try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
-    });
-  }
-}
 
 // ---------------------------------------------------------------- init
 async function init() {
-  wireSections();
   const [settings, defaults, models, status] = await Promise.all([
     api("/api/settings"), api("/api/batch/defaults"), api("/api/models"), api("/api/status").catch(() => ({})),
   ]);
@@ -1062,6 +1055,13 @@ async function init() {
   f.addEventListener("submit", submitJob);
   for (const name of ["filter_mode", "q", "max_images", "g_q", "max_galleries", "o_min_tagged"]) f.elements[name].addEventListener("input", updateEstimate);
   f.kind.addEventListener("change", kindChanged);
+  $("new-job-open").addEventListener("click", () => openForm());
+  $("auto-open").addEventListener("click", () => $("auto-dialog").showModal());
+  $("auto-close").addEventListener("click", () => $("auto-dialog").close());
+  // Closed without saving (×, Esc): back to the saved values.
+  $("auto-dialog").addEventListener("close", () => fillAuto(state.settings));
+  $("new-job-close").addEventListener("click", () => $("new-job-dialog").close());
+  $("new-job-cancel").addEventListener("click", () => $("new-job-dialog").close());
   f.scope.addEventListener("change", showKind);
   addFolderButton(f.elements.q);
   updateEstimate();

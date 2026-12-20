@@ -56,6 +56,11 @@ breaking changes; they'll be called out here.
 
 ### Changed
 
+- **Batch jobs: New job and Automatic jobs are popups.** **+ New job** in the page bar opens the
+  form (as do Run again… and Dry run…), and **Automatic jobs** (showing On, Off or Paused) opens
+  Keep new images tagged. The sidebar is now just the job list. Start job and Cancel stay in view
+  while the form scrolls. The kind of job is picked from a dropdown.
+
 - **Ratings show on the cards**: a ribbon across the top left corner of each rated gallery, image,
   studio and performer card, with the rating out of 10, in Stash's rating colours (grey through
   gold and orange to red), with 10 in a colour of its own. Hovering the card

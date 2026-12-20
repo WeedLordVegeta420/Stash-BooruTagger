@@ -16,12 +16,25 @@
   <h1 class="page-title">Batch jobs</h1>
   <span id="device" class="status"></span>
   <span id="dbinfo" class="muted small"></span>
+  <span class="spacer"></span>
+  <button type="button" id="auto-open" title="Keep new images tagged: tag images as they're added to Stash">Automatic jobs <span class="muted small" id="auto-hint"></span></button>
+  <button type="button" class="primary" id="new-job-open">+ New job</button>
 </header>
 
 <div class="batch-layout">
   <aside class="batch-side">
-    <details class="card side-section" id="sec-new" open>
-    <summary><h2>New job</h2></summary>
+    <div class="side-head"><h2>Jobs</h2><span class="muted small" id="jobs-hint"></span></div>
+    <ul id="jobs" class="job-list"></ul>
+  </aside>
+
+  <main id="job-view" class="batch-main">
+    <div class="empty muted">Start a job, or pick one from the list.</div>
+  </main>
+</div>
+
+<dialog id="new-job-dialog" class="new-job-dialog" aria-labelledby="new-job-title">
+  <div class="dialog-head"><h2 id="new-job-title">New job</h2>
+    <button type="button" class="pick-x" id="new-job-close" title="Close (Esc)">×</button></div>
     <form id="new-job">
       <div id="based-on" class="based-on" hidden></div>
       <label>Kind of job
@@ -118,13 +131,15 @@
       <p id="estimate" class="muted small"></p>
       <div class="row">
         <button type="submit" class="primary" id="start-job">Start job</button>
+        <button type="button" id="new-job-cancel">Cancel</button>
         <span id="form-msg" class="muted small"></span>
       </div>
     </form>
-    </details>
+</dialog>
 
-    <details class="card side-section" id="sec-auto" open>
-      <summary><h2>Automatic jobs</h2><span class="sec-hint muted small" id="auto-hint"></span></summary>
+<dialog id="auto-dialog" class="auto-dialog" aria-labelledby="auto-title">
+  <div class="dialog-head"><h2 id="auto-title">Automatic jobs</h2>
+    <button type="button" class="pick-x" id="auto-close" title="Close (Esc)">×</button></div>
       <form id="auto-jobs" class="auto-jobs">
         <p class="muted small">Tag images as they're added to Stash: each scan's new images get a job of their own
           (marked <i>Automatic</i>), with the model in Settings and the batch rules' defaults, and then their
@@ -147,18 +162,7 @@
           <span id="auto-msg" class="muted small"></span>
         </div>
       </form>
-    </details>
-
-    <details class="card side-section" id="sec-jobs" open>
-      <summary><h2>Jobs</h2><span class="sec-hint muted small" id="jobs-hint"></span></summary>
-      <ul id="jobs" class="job-list"></ul>
-    </details>
-  </aside>
-
-  <main id="job-view" class="batch-main">
-    <div class="empty muted">Start a job, or pick one from the list.</div>
-  </main>
-</div>
+</dialog>
 
 <datalist id="pick-options"></datalist>
 <div id="toast" class="toast" hidden></div>

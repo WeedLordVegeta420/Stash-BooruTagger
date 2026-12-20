@@ -245,6 +245,18 @@ a.button:hover { border-color: var(--accent); }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
 .batch-side .card { background: var(--panel-2); }
 #new-job { display: flex; flex-direction: column; gap: 8px; }
+dialog.new-job-dialog { width: min(620px, 95vw); max-height: 90vh; }
+dialog.new-job-dialog[open], dialog.auto-dialog[open] { display: flex; flex-direction: column; }
+dialog.auto-dialog { width: min(560px, 95vw); max-height: 90vh; }
+.auto-dialog .auto-jobs { overflow-y: auto; }
+.new-job-dialog .dialog-head, .auto-dialog .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 0; }
+.new-job-dialog .dialog-head h2, .auto-dialog .dialog-head h2 { margin: 0; }
+.side-head { display: flex; align-items: baseline; gap: 8px; }
+.side-head h2 { margin: 0; }
+.side-head #jobs-hint { margin-left: auto; }
+.new-job-dialog #new-job { overflow-y: auto; padding: 12px 18px 0; }
+.new-job-dialog #new-job > .row:last-child { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0 14px;
+  border-top: 1px solid var(--border); margin-top: 4px; z-index: 1; }
 #new-job label:not(.inline) { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 #new-job label:not(.inline) > * { color: var(--text); font-size: 14px; }
 #new-job fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
@@ -314,15 +326,6 @@ a.button.primary { background: var(--accent); color: #fff; border-color: var(--a
 .pager #per-page { padding: 2px 4px; }
 
 /* batch sidebar: collapsible sections */
-.side-section > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; user-select: none; margin-top: 0; }
-.side-section > summary::-webkit-details-marker { display: none; }
-.side-section > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; display: inline-block; }
-.side-section[open] > summary::before { transform: rotate(90deg); }
-.side-section > summary h2 { margin: 0; }
-.side-section > summary:hover h2 { color: var(--text); }
-.side-section[open] > summary { margin-bottom: 10px; }
-.side-section[open] .sec-hint { display: none; }
-.sec-hint { margin-left: auto; }
 
 .based-on { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; padding: 6px 8px;
   border: 1px solid var(--accent); border-radius: 6px; color: var(--text); }
