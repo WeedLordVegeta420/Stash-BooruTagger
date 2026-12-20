@@ -32,6 +32,7 @@
 <main class="lib-main" id="lib-main">
   <!-- Every series -->
   <section id="list-view" hidden>
+    <div class="lib-head">
     <div class="row lib-filters">
       <input id="q" type="search" placeholder="Search series…" title="Searches series names">
       <div class="spacer"></div>
@@ -40,6 +41,7 @@
         <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
         <button id="zoom-in" type="button" title="Larger">+</button>
       </div>
+    </div>
     </div>
     <div id="series-grid" class="lib-grid" aria-live="polite"></div>
     <p id="list-empty" class="muted lib-empty" hidden></p>
@@ -61,7 +63,8 @@
     </div>
   </section>
   <section id="parts-section" hidden>
-    <div class="sim-head"><h3 class="gal-h">Parts <span id="parts-count" class="muted small"></span></h3>
+    <div class="gal-pages-head"><h3 class="gal-h">Parts <span id="parts-count" class="muted small"></span></h3>
+      <div class="spacer"></div>
       <div class="gal-zoom" title="Cover size">
         <button id="pzoom-out" type="button" title="Smaller">−</button>
         <input id="pzoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
