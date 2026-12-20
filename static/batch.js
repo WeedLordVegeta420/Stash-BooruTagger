@@ -75,7 +75,7 @@ function filterLabel(f, job) {
     return `${job.kind} with tagged images` + (by.length ? `, ${by.join(", ")}` : "") + (f.q ? ` matching “${f.q}”` : "");
   }
   if (f.upto != null) return `new images (ids ${fmt(f.after + 1)}–${fmt(f.upto)})`; // (keeping new images tagged)
-  return FILTER_LABELS[f.mode] + (f.q ? ` matching “${f.q}”` : "");
+  return FILTER_LABELS[f.mode] + (f.gallery ? ` in gallery “${f.gallery_name || f.gallery}”` : "") + (f.q ? ` matching “${f.q}”` : "");
 }
 // A job the app started itself (Settings → Keep new images tagged).
 const autoChip = (j) => j.origin === "auto" ? el("span", { class: "job-auto", title: "Started by Keep new images tagged" }, "Automatic") : null;
@@ -98,9 +98,20 @@ const STATUS_LABELS = (job) => isRating(job)
   : { applied: "Auto-applied", queued: "Queued for review", skipped: "Nothing to add", failed: "Failed", undone: "Undone" };
 
 // ---------------------------------------------------------------- new job form
+// A job started from a gallery's page covers only that gallery's images; Run again keeps it, and
+// the form says so (× to cover every matching image instead).
+function setFormGallery(g) {
+  state.formGallery = g;
+  const p = $("form-gallery");
+  p.hidden = !g;
+  if (g) p.replaceChildren("Only the images of gallery ", el("a", { href: `/library/gallery/${g.id}` }, `“${g.name}”`), " ",
+    el("button", { type: "button", class: "link", onclick: () => { setFormGallery(null); updateEstimate(); } }, "× every matching image"));
+}
+
 function fillForm() {
   const f = $("new-job");
   const params = new URLSearchParams(location.search);
+  setFormGallery(null);
   f.filter_mode.value = params.get("mode") || "untagged";
   f.q.value = params.get("q") || "";
   f.model.value = state.settings.model;
@@ -258,6 +269,7 @@ function runAgain(j) {
     return showForm(`Settings copied from job #${j.id} (${modeLabel(j)}). Change anything, then start.`);
   }
   f.kind.value = "images";
+  setFormGallery(j.filter.gallery ? { id: j.filter.gallery, name: j.filter.gallery_name || j.filter.gallery } : null);
   if (j.filter.mode === "unmarked" && !state.settings.marker_tag) {
     toast("That job used the marker-tag filter, but no marker tag is set in Settings now.", true);
   }
@@ -339,7 +351,7 @@ function updateEstimate() {
       return;
     }
     if (kind() !== "images") return galleryEstimate();
-    const params = new URLSearchParams({ mode: f.filter_mode.value, q: f.q.value.trim(), per_page: 1 });
+    const params = new URLSearchParams({ mode: f.filter_mode.value, q: f.q.value.trim(), per_page: 1, gallery: state.formGallery?.id || "" });
     try {
       const res = await api("/api/images?" + params);
       const limit = parseInt(f.max_images.value, 10);
@@ -448,14 +460,15 @@ async function submitJob(e) {
         : `Missing tags and performers at ≥ ${rules.auto_create_threshold} will be created.`);
     const marker = state.settings.marker_tag ? ` Checked images also get the "${state.settings.marker_tag}" tag.` : "";
     const what = rules.characters_only && never.length === 1
-      ? `it adds characters (as performers) and their series to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })}), and no other tags`
-      : never.length === 2 ? `it checks ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })}) and queues them for review instead of applying anything`
-      : `it adds tags and performers to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim() })})`;
+      ? `it adds characters (as performers) and their series to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim(), gallery: state.formGallery?.id, gallery_name: state.formGallery?.name })}), and no other tags`
+      : never.length === 2 ? `it checks ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim(), gallery: state.formGallery?.id, gallery_name: state.formGallery?.name })}) and queues them for review instead of applying anything`
+      : `it adds tags and performers to ${n} images (${filterLabel({ mode: f.filter_mode.value, q: f.q.value.trim(), gallery: state.formGallery?.id, gallery_name: state.formGallery?.name })})`;
     if (!confirm(`This job writes to Stash: ${what}. ${create}${marker}\n\nNothing is removed, and the job can be undone afterwards. Start it?`)) return;
   }
   const body = {
     mode: f.mode.value, filter_mode: f.filter_mode.value, q: f.q.value, model: f.model.value,
     rules, max_images: limit > 0 ? limit : null,
+    ...(state.formGallery ? { gallery: state.formGallery.id, gallery_name: state.formGallery.name } : {}),
   };
   return startJob("/api/jobs", body, "Counting matching images in Stash…");
 }

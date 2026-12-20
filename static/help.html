@@ -76,6 +76,18 @@
     <li><b>Retry failed</b> runs the failed images again. A job pauses itself if Stash refuses 10 writes
       in a row: fix Stash, then Retry failed and Resume.</li>
   </ul>
+  <h3>Tagging one gallery from its page</h3>
+  <ul>
+    <li>A gallery's page has a <b>Tagging</b> line: how many of its images have no tags yet, and <b>Tag them…</b>
+      (<b>Tag again…</b> once they all have tags). It starts a job on just that gallery's images, with your usual
+      rules and model, in the mode you pick (the one in Settings → Tag images jobs comes first), on the images with
+      no tags yet or all of them. It works for any gallery, a folder, a zip or one made in Stash.</li>
+    <li>While the job runs, the line shows how far it is (or that it's waiting for another job to finish). When it's
+      done, the page shows the review queue and <i>From its images</i> again, so the tags its pages now share can
+      go on the gallery with <b>Add these</b>.</li>
+    <li>On the Batch jobs page, the job says which gallery it covered, and <b>Run again…</b> keeps that gallery
+      (× in the form covers every matching image instead).</li>
+  </ul>
   <h3>Review queue</h3>
   <p>Pick <b>Review queue</b> in the Tagging page's list, or click <b>Review N waiting</b> on a job. Each
     image shows why it was queued; suggestions the job would have applied are marked <b>auto</b>. Saving

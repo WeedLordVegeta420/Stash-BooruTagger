@@ -352,3 +352,28 @@ def test_a_resumed_job_counts_what_it_did_and_what_is_left(library, stash):
     stash.add_image(4)
     batch.runner._run(job_id)
     assert batch.job_row(job_id)["total_estimate"] == 4
+
+
+# ---- a job on one gallery's images (started from its page) -------------------------
+def test_a_job_on_one_gallery_tags_only_its_images(stash, model, settings):
+    from fastapi.testclient import TestClient
+    from app import main
+    settings(marker_tag="AI Tagged")
+    stash.add_tag("long hair")
+    stash.add_image(1, galleries=["7"])
+    stash.add_image(2, galleries=["8"])
+    stash.add_image(3, galleries=["7", "8"])
+    for i in ("1", "2", "3"):
+        model.preds[i] = [pred("long_hair", 0.95)]
+    client = TestClient(main.app)
+    assert client.get("/api/library/gallery/7/tag-job").json() == {"job": None}
+    job = client.post("/api/jobs", json={"mode": "auto_only", "filter_mode": "all", "q": "", "model": M, "rules": LOOSE,
+                                         "gallery": "7", "gallery_name": "Seven"}).json()
+    assert job["filter"]["gallery"] == "7" and job["filter"]["gallery_name"] == "Seven" and job["total_estimate"] == 2
+    batch.runner._run(job["id"])
+    assert set(items(job["id"])) == {"1", "3"}                     # not image 2 (another gallery)
+    got = client.get("/api/library/gallery/7/tag-job").json()["job"]
+    assert got["id"] == job["id"] and got["status"] == "done" and got["applied"] == 2
+    assert client.get("/api/library/gallery/8/tag-job").json() == {"job": None}
+    # The count the job form shows covers the gallery too.
+    assert client.get("/api/images/count", params={"mode": "all", "gallery": "7"}).json()["count"] == 2

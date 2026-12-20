@@ -454,12 +454,115 @@ async function edit(body) {
   }
 }
 
+// ---- Tagging this gallery's images (a batch job on just them) ----------------------------------
+// The line says how many of its images have no tags yet and offers Tag them… (a job with your usual
+// rules: dry run, auto-apply + review, or auto-apply only). While its job runs, the line shows how
+// far it is; once it's done, the review queue and "From its images" are looked at again.
+const JOB_ACTIVE = new Set(["pending", "running", "paused"]);
+let tagJob = null, tagCounts = null, tagTimer = null;
+const TAG_MODES = [["auto_review", "Auto-apply + review", "write the confident tags, leave the rest for you to review"],
+  ["auto_only", "Auto-apply only", "write every image's confident tags, queue nothing"],
+  ["dry_run", "Dry run", "write nothing, show what would happen (on the Batch jobs page)"]];
+
+async function loadTagJob() {
+  try { tagJob = (await api(`/api/library/gallery/${galleryId}/tag-job`)).job; } catch { tagJob = null; }
+  showTagLine();
+  if (tagJob && JOB_ACTIVE.has(tagJob.status)) pollTagJob();
+}
+
+function pollTagJob() {
+  clearTimeout(tagTimer);
+  tagTimer = setTimeout(async () => {
+    let j;
+    try { j = await api(`/api/jobs/${tagJob.id}`); } catch { pollTagJob(); return; }
+    const wasActive = JOB_ACTIVE.has(tagJob.status);
+    tagJob = j;
+    showTagLine();
+    if (JOB_ACTIVE.has(j.status)) { pollTagJob(); return; }
+    if (wasActive) {  // just finished: its tags are on the pages now
+      try { g = await api(`/api/library/gallery/${galleryId}`); render(); } catch { /* keep what's shown */ }
+      loadFromImages();
+      if (j.status === "done") toast(j.mode === "dry_run" ? `Dry run done: job #${j.id}` : `Tagged: ${tagSummary(j)}`);
+    }
+  }, 2000);
+}
+
+function tagSummary(j) {
+  const waiting = j.waiting || 0;
+  return [j.mode === "dry_run" ? `${fmt(j.applied)} would get tags` : `${fmt(j.applied)} ${j.applied === 1 ? "image" : "images"} tagged`,
+    waiting ? `${fmt(waiting)} waiting for review` : null].filter(Boolean).join(", ");
+}
+
+function showTagLine() {
+  const line = $("tag-line"), j = tagJob;
+  if (!tagCounts && !j) { line.hidden = true; return; }
+  const jobLink = (text) => el("a", { href: `/batch?job=${j.id}` }, text);
+  const bar = $("tag-progress");
+  bar.hidden = true;
+  if (j && JOB_ACTIVE.has(j.status)) {
+    const target = j.target ?? j.total_estimate;
+    $("tag-text").replaceChildren(jobLink(`Job #${j.id}`), j.mode === "dry_run" ? " (dry run): " : ": ",
+      j.status === "pending" ? "waiting for its turn (another job runs first)"
+        : j.status === "paused" ? `paused at ${fmt(j.processed)}${target != null ? ` of ${fmt(target)}` : ""} images`
+        : `${fmt(j.processed)}${target != null ? ` of ${fmt(target)}` : ""} images${j.phase ? ` (${j.phase})` : ""}`);
+    $("tag-actions").replaceChildren();
+    if (j.status === "running" && target) {
+      bar.hidden = false;
+      bar.firstElementChild.style.width = `${Math.min(100, (j.processed / target) * 100)}%`;
+    }
+    line.hidden = false;
+    return;
+  }
+  const untagged = tagCounts ? tagCounts.images - tagCounts.tagged : null;
+  const parts = [];
+  if (j && ["done", "cancelled", "failed"].includes(j.status)) {
+    parts.push(jobLink(`Job #${j.id}`), j.mode === "dry_run" ? " (dry run)" : "", j.status === "done" ? `: ${tagSummary(j)}. ` : ` ${j.status}. `);
+  }
+  if (untagged != null) {
+    parts.push(untagged > 0 ? `${fmt(untagged)} of its ${fmt(tagCounts.images)} images have no tags yet.`
+      : tagCounts.images ? "Every image has tags." : "");
+  }
+  $("tag-text").replaceChildren(...parts);
+  $("tag-actions").replaceChildren(el("button", { type: "button", class: untagged > 0 ? "primary" : "",
+    onclick: startTagJob }, untagged > 0 ? "Tag them…" : "Tag again…"));
+  line.hidden = !tagCounts?.images && !j;
+}
+
+async function startTagJob() {
+  const untagged = tagCounts ? tagCounts.images - tagCounts.tagged : 0;
+  const def = TAG_MODES.some(([v]) => v === settings.batch_mode) ? settings.batch_mode : "auto_review";
+  const modes = el("fieldset", {}, el("legend", {}, "Mode"), ...TAG_MODES.map(([v, label, note]) =>
+    el("label", { class: "inline" }, el("input", { type: "radio", name: "tag-mode", value: v, checked: v === def }),
+      el("span", {}, `${label} `, el("span", { class: "muted" }, `· ${note}`)))));
+  const which = el("fieldset", {}, el("legend", {}, "Images"),
+    el("label", { class: "inline" }, el("input", { type: "radio", name: "tag-which", value: "untagged", checked: untagged > 0,
+      disabled: untagged <= 0 }), el("span", {}, `Those with no tags yet${tagCounts ? ` (${fmt(untagged)})` : ""}`)),
+    el("label", { class: "inline" }, el("input", { type: "radio", name: "tag-which", value: "all", checked: untagged <= 0 }),
+      el("span", {}, `All its images${tagCounts ? ` (${fmt(tagCounts.images)}; tags already on them stay)` : ""}`)));
+  const body = [el("p", { class: "muted small" }, "A batch job on just this gallery's images, with your usual rules and model ",
+      el("a", { href: "/settings#batch" }, "(Settings)"), ". It runs after any job already running; this line shows how far it is."),
+    modes, which];
+  const go = await askDialog(`Tag the images of “${g.name}”`, body, [
+    { label: "Start", value: "start", class: "primary" }, { label: "Cancel", value: null }]);
+  if (go !== "start") return;
+  const mode = modes.querySelector("input:checked").value, filter = which.querySelector("input:checked").value;
+  try {
+    tagJob = await api("/api/jobs", { method: "POST", body: { mode, filter_mode: filter, q: "", model: settings.model,
+      rules: {}, max_images: null, gallery: galleryId, gallery_name: g.name } });
+  } catch (e) { toast(e.message, true); return; }
+  toast(`Started job #${tagJob.id}`);
+  showTagLine();
+  pollTagJob();
+}
+
 // "From its images": what the gallery tag rule would add, with an Add these button (Undo in the toast).
 async function loadFromImages() {
   let p;
   try {
     p = await api(`/api/library/gallery/${galleryId}/image-tags`);
   } catch { return; }
+  tagCounts = { images: p.images, tagged: p.tagged };
+  showTagLine();
   const box = $("from-images");
   box.hidden = !p.tagged; // nothing tagged yet: nothing to say
   if (!p.tagged) return;
@@ -508,6 +611,7 @@ async function init() {
   render();
   renderPages();
   loadFromImages();
+  loadTagJob();
   loadOCounts();
   loadFavImages();
   loadPageRatings();

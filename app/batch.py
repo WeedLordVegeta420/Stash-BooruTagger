@@ -230,9 +230,11 @@ def _settings_snapshot() -> dict:
 
 
 def create_job(mode: str, filter_mode: str, query: str, model: str, rules: dict, max_images: int | None,
-               after: int = 0, upto: int | None = None, origin: str | None = None) -> int:
+               after: int = 0, upto: int | None = None, origin: str | None = None,
+               gallery: str | None = None, gallery_name: str | None = None) -> int:
     """A tagging job. after/upto limit it to images with ids in (after, upto] (keeping new images
-    tagged); origin "auto" marks a job the app started itself."""
+    tagged); origin "auto" marks a job the app started itself; gallery: only that gallery's images
+    (started from its page)."""
     if mode not in ENABLED_MODES:
         raise ValueError(f"Mode {mode!r} is not available yet")
     if filter_mode not in FILTER_MODES:
@@ -248,12 +250,13 @@ def create_job(mode: str, filter_mode: str, query: str, model: str, rules: dict,
         if upto is not None:
             total = client.count_images_between(filter_mode, exclude, after, upto)
         else:
-            total = client.find_images(1, 1, filter_mode, query, "id", "ASC", exclude)["count"]
+            total = client.find_images(1, 1, filter_mode, query, "id", "ASC", exclude, gallery=gallery)["count"]
     finally:
         client.close()
     now = time.time()
     frozen = {"rules": asdict(Rules.from_dict(rules, Rules.defaults())), "settings": _settings_snapshot()}
-    filt = {"mode": filter_mode, "q": query, **({"after": after, "upto": upto} if upto is not None else {})}
+    filt = {"mode": filter_mode, "q": query, **({"after": after, "upto": upto} if upto is not None else {}),
+            **({"gallery": str(gallery), "gallery_name": gallery_name or f"Gallery {gallery}"} if gallery else {})}
     cur = db.conn().execute(
         """INSERT INTO jobs (created, updated, status, mode, model, filter_json, rules_json, max_images, total_estimate,
            cursor_last_id, origin) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -270,6 +273,14 @@ def _marker_id(client: StashClient, s: Settings) -> str | None:
 
 def job_row(job_id: int) -> dict | None:
     row = db.conn().execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    return _job_dict(row) if row else None
+
+
+def gallery_job(gallery_id: str) -> dict | None:
+    """The latest tagging job started for one gallery (from its page), if any."""
+    row = db.conn().execute(
+        "SELECT * FROM jobs WHERE kind = 'images' AND json_extract(filter_json, '$.gallery') = ? ORDER BY id DESC LIMIT 1",
+        (str(gallery_id),)).fetchone()
     return _job_dict(row) if row else None
 
 
@@ -702,7 +713,8 @@ class Runner:
             self._set_phase("counting images")
             try:
                 exclude = _marker_id(client, s) if filt["mode"] == "unmarked" else None
-                left = client.count_images_after(ctx.cursor, filt["mode"], filt["q"], exclude, filt.get("upto"))
+                left = client.count_images_after(ctx.cursor, filt["mode"], filt["q"], exclude, filt.get("upto"),
+                                                 gallery=filt.get("gallery"))
                 _update(job_id, total_estimate=ctx.counts["processed"] + left)
             except StashError:
                 pass  # (the count from when it was made stands)
@@ -776,7 +788,7 @@ class Runner:
                 exhausted = True
                 return
             exclude = _marker_id(client, s) if filt["mode"] == "unmarked" else None
-            images = client.find_images_after(listed_cursor, limit, filt["mode"], filt["q"], exclude)
+            images = client.find_images_after(listed_cursor, limit, filt["mode"], filt["q"], exclude, gallery=filt.get("gallery"))
             if filt.get("upto") is not None:  # (a range of ids: keeping new images tagged)
                 within = [img for img in images if int(img["id"]) <= filt["upto"]]
                 if len(within) < len(images):

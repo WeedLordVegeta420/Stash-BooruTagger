@@ -119,8 +119,11 @@ class StashClient:
         return self.gql("{ version { version } }")["version"]["version"]
 
     @staticmethod
-    def image_filter(mode: str, exclude_tag_id: str | None = None) -> dict:
+    def image_filter(mode: str, exclude_tag_id: str | None = None, gallery: str | None = None) -> dict:
+        """The filter for a list mode (and only one gallery's images, when given)."""
         image_filter: dict = {}
+        if gallery:
+            image_filter["galleries"] = {"value": [str(gallery)], "modifier": "INCLUDES"}
         if mode == "untagged":
             image_filter["tag_count"] = {"value": 0, "modifier": "EQUALS"}
         elif mode == "unorganized":
@@ -146,9 +149,9 @@ class StashClient:
         return data["findImages"]["count"]
 
     def count_images_after(self, after_id: int, mode: str, query: str, exclude_tag_id: str | None = None,
-                           upto_id: int | None = None) -> int:
+                           upto_id: int | None = None, gallery: str | None = None) -> int:
         """How many images find_images_after would still list from after_id (to upto_id)."""
-        image_filter = self.image_filter(mode, exclude_tag_id)
+        image_filter = self.image_filter(mode, exclude_tag_id, gallery)
         image_filter["id"] = ({"value": after_id + 1, "value2": upto_id, "modifier": "BETWEEN"} if upto_id is not None
                               else {"value": after_id, "modifier": "GREATER_THAN"})
         filt = {"per_page": 0, **({"q": query} if query else {})}
@@ -157,10 +160,10 @@ class StashClient:
         return data["findImages"]["count"]
 
     def find_images_after(self, after_id: int, per_page: int, mode: str, query: str,
-                          exclude_tag_id: str | None = None) -> list[dict]:
+                          exclude_tag_id: str | None = None, gallery: str | None = None) -> list[dict]:
         """Next images by ascending id (keyset paging: resumable, and unaffected by
         images leaving the filter as they get tagged)."""
-        image_filter = self.image_filter(mode, exclude_tag_id)
+        image_filter = self.image_filter(mode, exclude_tag_id, gallery)
         image_filter["id"] = {"value": after_id, "modifier": "GREATER_THAN"}
         filt = {"page": 1, "per_page": per_page, "sort": "id", "direction": "ASC"}
         if query:
@@ -175,10 +178,10 @@ class StashClient:
 
     def find_images(self, page: int, per_page: int, mode: str, query: str, sort: str, direction: str,
                     exclude_tag_id: str | None = None, with_count: bool = True,
-                    fields: str = IMAGE_FIELDS) -> dict:
+                    fields: str = IMAGE_FIELDS, gallery: str | None = None) -> dict:
         """A page of images, and the total. Counting is the slow half on a big library (Stash
         counts every match), so with_count=False skips it: count is then None."""
-        image_filter = self.image_filter(mode, exclude_tag_id)
+        image_filter = self.image_filter(mode, exclude_tag_id, gallery)
         filt = {"page": page, "per_page": per_page, "sort": sort, "direction": direction}
         if query:
             filt["q"] = query
@@ -190,10 +193,10 @@ class StashClient:
         )["findImages"]
         return {"count": data.get("count"), "images": data["images"]}
 
-    def count_images(self, mode: str, query: str, exclude_tag_id: str | None = None) -> int:
+    def count_images(self, mode: str, query: str, exclude_tag_id: str | None = None, gallery: str | None = None) -> int:
         filt = {"per_page": 0, "q": query} if query else {"per_page": 0}
         return self.gql("query($f: FindFilterType, $i: ImageFilterType) { findImages(filter: $f, image_filter: $i) { count } }",
-                        {"f": filt, "i": self.image_filter(mode, exclude_tag_id)})["findImages"]["count"]
+                        {"f": filt, "i": self.image_filter(mode, exclude_tag_id, gallery)})["findImages"]["count"]
 
     # ---- library folders (the folder picker) -----------------------------------
     def library_roots(self) -> list[str]:

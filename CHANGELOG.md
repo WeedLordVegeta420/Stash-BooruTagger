@@ -9,6 +9,12 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Tag a gallery from its page**: a Tagging line on a gallery's page says how many of its images
+  have no tags yet, and Tag them… starts a batch job on just that gallery's images (dry run,
+  auto-apply + review, or auto-apply only, with your usual rules). The line shows how far the job
+  is; when it's done, the review queue and "From its images" are shown again, to put the tags its
+  pages share on the gallery. Works for every gallery, also those with no folder.
+
 - **Series ratings and favorites**: rate a series and mark it ♥ on its page or its card (kept in
   the app); the Series list sorts by rating too. Auto-rating rates series as well, from their parts
   (one vote each, with their parts' boosts), and never changes a series rating you set.

@@ -285,6 +285,12 @@ def library_gallery_form(gallery_id: str, body: GalleryForm):
     return {**_gallery_or_404(gallery_id), "made": made}
 
 
+@app.get("/api/library/gallery/{gallery_id}/tag-job")
+def library_gallery_tag_job(gallery_id: str):
+    """The latest tagging job started for this gallery from its page (null: none)."""
+    return {"job": batch.gallery_job(gallery_id)}
+
+
 @app.get("/api/library/gallery/{gallery_id}/image-tags")
 def library_gallery_image_tags(gallery_id: str):
     """The tags (and performers) the gallery's images have in common, by the gallery tag rule."""
@@ -1161,7 +1167,7 @@ def list_images(page: int = 1, per_page: int = 40, mode: str = "untagged", q: st
         count, ids = batch.review_page(job, page, per_page, _gallery_images(gallery))
         return {"count": count, "images": [image_summary(i) for i in stash().get_images(ids, IMAGE_FIELDS_UI)]}
     res = stash().find_images(page, per_page, mode, q, sort, direction, _marker_exclude(mode), with_count,
-                              IMAGE_FIELDS_UI)
+                              IMAGE_FIELDS_UI, gallery=gallery or None)
     return {"count": res["count"], "images": [image_summary(i) for i in res["images"]]}
 
 
@@ -1174,7 +1180,7 @@ def _gallery_images(gallery: str) -> list[str] | None:
 def count_images(mode: str = "untagged", q: str = "", job: int | None = None, gallery: str = ""):
     if mode == "review":
         return {"count": batch.review_page(job, 1, 0, _gallery_images(gallery))[0]}
-    return {"count": stash().count_images(mode, q, _marker_exclude(mode))}
+    return {"count": stash().count_images(mode, q, _marker_exclude(mode), gallery=gallery or None)}
 
 
 @app.get("/api/image/{image_id}")
@@ -1531,6 +1537,8 @@ class JobRequest(BaseModel):
     model: str | None = None
     rules: dict = {}
     max_images: int | None = None
+    gallery: str | None = None        # only this gallery's images (started from its page)
+    gallery_name: str | None = None
 
 
 @app.get("/api/batch/defaults")
@@ -2087,7 +2095,7 @@ def create_job(body: JobRequest):
                                          + ("the character threshold" if name not in batch.OPTIONAL else "never"))
     try:
         job_id = batch.create_job(body.mode, body.filter_mode, body.q.strip(), body.model or get_settings().model,
-                                  body.rules, body.max_images)
+                                  body.rules, body.max_images, gallery=body.gallery, gallery_name=body.gallery_name)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return batch.job_row(job_id)
