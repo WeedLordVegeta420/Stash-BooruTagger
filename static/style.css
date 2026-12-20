@@ -938,3 +938,34 @@ body.iv-open .toast { z-index: 110; }
 .sim-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0 10px; }
 .sim-thumb img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; display: block; border: 1px solid var(--border); }
 .lib-head.similar-mode .lib-filters > :not(#per-page):not(.gal-zoom):not(.spacer) { display: none; }
+
+/* The gallery Edit form */
+.gal-form { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; align-items: start; margin: 0; }
+.gal-form > label, .gal-form > .gal-form-label { color: var(--muted); padding-top: 5px; }
+.gal-form input[type=text], .gal-form textarea { width: 100%; }
+.gal-form textarea { min-height: 90px; resize: vertical; font: inherit; }
+.gal-form input.gal-date { width: 140px; }
+.gal-urls > button { align-self: flex-start; }
+.gal-form-buttons { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gal-urls { display: flex; flex-direction: column; gap: 6px; }
+.gal-url-row { display: flex; gap: 6px; }
+.gal-url-row input { flex: 1; }
+.gal-cover-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.entry-editor { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.entry-chips { display: contents; }
+.entry-add { position: relative; }
+.entry-input { width: 180px; }
+.entry-menu { position: absolute; z-index: 20; left: 0; top: calc(100% + 2px); min-width: 220px; max-height: 260px; overflow: auto;
+  list-style: none; margin: 0; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 6px 20px #0008; }
+.entry-menu li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.entry-menu li.on { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+.entry-menu li.create { color: var(--warn); }
+.choosing-cover .gal-page { cursor: pointer; }
+.choosing-cover .gal-page-read { pointer-events: none; }
+.gal-page.cover-pick { box-shadow: 0 0 0 3px var(--good); border-color: var(--good); }
+.gal-page-cover { position: absolute; left: 4px; top: 4px; font-size: 11px; padding: 0 6px; border-radius: 6px; background: var(--good); color: #fff; }
+.choosing-cover .img-open, .choosing-cover .gal-page-fav { display: none; }
+.gal-form > select { width: auto; min-width: 140px; justify-self: start; }
+.gal-form .pic-url { flex: 1 1 260px; }
+.pic-hint { flex-basis: 100%; }

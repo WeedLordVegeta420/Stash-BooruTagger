@@ -28,6 +28,12 @@
     $("facts").replaceChildren(
       ...fact("Parent studio", p.parent ? el("a", { href: `/library/studio/${p.parent.id}` }, p.parent.name) : null),
       ...fact("Sub-studios", list(p.children || [], (c) => `/library/studio/${c.id}`)),
+      ...fact("Gender", GENDERS[p.gender] || null),
+      ...fact("Born", p.birthdate || null),
+      ...fact("Country", p.country || null),
+      ...fact("Hair", p.hair_color || null),
+      ...fact("Eyes", p.eye_color || null),
+      ...fact("Height", p.height_cm ? `${p.height_cm} cm` : null),
       ...fact("Galleries", fmt(p.galleries)),
       ...fact("Images", fmt(p.images)),
       ...("o" in p ? fact(el("span", { title: `O count: Stash's total for images with this ${kind}` }, "💦"), fmt(p.o)) : []),
@@ -57,6 +63,37 @@
     $("top").hidden = false;
   }
 
+  const GENDERS = { MALE: "Male", FEMALE: "Female", TRANSGENDER_MALE: "Transgender male",
+    TRANSGENDER_FEMALE: "Transgender female", INTERSEX: "Intersex", NON_BINARY: "Non-binary" };
+
+  // ✎ Edit: the fields Stash has that this page shows, saved together (library-common.js).
+  function startEdit() {
+    const p = person;
+    const common = [
+      { key: "name", label: "Name", type: "name", value: p.name },
+      ...(kind === "performer" ? [{ key: "disambiguation", label: "Disambiguation", type: "line", value: p.disambiguation,
+                                    placeholder: "To tell apart performers with the same name" }] : []),
+      { key: "aliases", label: "Aliases", type: "names", value: p.aliases, add: "+ Add an alias" },
+      ...(kind === "studio" ? [{ key: "parent", label: "Parent studio", type: "entries", kind: "studio", single: true,
+                                 search: "/api/studios/search", value: p.parent ? [p.parent] : [] }] : []),
+      ...(kind === "performer" ? [
+        { key: "gender", label: "Gender", type: "select", value: p.gender,
+          options: [["", "—"], ...Object.entries(GENDERS)] },
+        { key: "birthdate", label: "Birthdate", type: "date", value: p.birthdate },
+        { key: "country", label: "Country", type: "line", value: p.country },
+        { key: "hair_color", label: "Hair color", type: "line", value: p.hair_color },
+        { key: "eye_color", label: "Eye color", type: "line", value: p.eye_color },
+        { key: "height_cm", label: "Height (cm)", type: "number", value: p.height_cm, min: 30, max: 300 }] : []),
+      { key: "tags", label: "Tags", type: "entries", kind: "tag", search: "/api/tags/search", value: p.tags },
+      { key: "urls", label: "Links", type: "urls", value: p.urls, add: "+ Add a link" },
+      { key: "details", label: "Details", type: "text", value: p.details },
+      { key: "picture", label: "Picture", type: "picture" },
+    ];
+    entityEditor({ form: $("edit-form"), view: $("view"), picture: $("picture"), fields: common,
+      save: (body) => api(`/api/library/${kind}/${id}/edit`, { method: "POST", body }),
+      done: (r) => { person = r; render(); loadFromImages(); } });
+  }
+
   async function edit(body) {
     try {
       person = await api(`/api/library/${kind}/${id}`, { method: "POST", body });
@@ -79,6 +116,8 @@
     }
     render();
     $("ent-favorite").onchange = () => edit({ favorite: $("ent-favorite").checked });
+    $("edit").onclick = startEdit;
+    $("edit").title = `Change its name, aliases, ${kind === "studio" ? "parent studio" : "gender, birthdate and more"}, tags, links, details or picture`;
     loadFromImages();
   }
 

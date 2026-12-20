@@ -23,6 +23,8 @@
     <div class="gal-info">
       <h2 id="name"></h2>
       <div id="full" class="muted small gal-full"></div>
+      <form id="edit-form" class="gal-form" hidden></form>
+      <div id="view" class="gal-info">
       <div id="labels" class="gal-labels"></div>
       <dl id="facts" class="gal-facts"></dl>
       <p id="details" class="gal-details" hidden></p>
@@ -38,6 +40,7 @@
         <label class="inline" title="Adds or removes the Favorite tag in Stash"><input id="favorite" type="checkbox"> ♥ Favorite</label>
         <label class="inline"><input id="organized" type="checkbox"> Organized</label>
         <div class="spacer"></div>
+        <button id="edit" type="button" title="Change its title, date, studio, performers, tags, details, links or cover">✎ Edit</button>
         <a id="tagging" class="button" title="List this gallery's images on the Tagging page">Tag these images</a>
         <a id="stash" class="button" target="_blank" rel="noopener">Stash ↗</a>
       </div>
@@ -53,6 +56,7 @@
           <button id="from-add" type="button" hidden>Add these</button>
         </div>
         <div id="from-chips" class="chips"></div>
+      </div>
       </div>
     </div>
   </section>

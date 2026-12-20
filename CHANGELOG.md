@@ -9,6 +9,18 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Edit a gallery on its page.** ✎ Edit turns its details into a form: title, date, studio,
+  performers, tags, links, details and the cover (click a page to make it the cover, or give the
+  choice back to Stash). One Save writes it all to Stash; Cancel drops it. Typing a studio,
+  performer or tag that isn't in Stash offers to create it, which happens when you save. The
+  gallery's links now show on its page too.
+- **Edit a studio, performer or tag on its page**, the same way: ✎ Edit, one Save, Cancel.
+  - Studios: name, aliases, parent studio, tags, links, details.
+  - Performers: name, disambiguation, aliases, gender, birthdate, country, hair and eye color,
+    height (now shown on the page too), tags, links, details.
+  - Tags: name, aliases, description, parent and child tags.
+  - The picture, as in Stash: from a file, a web address or the clipboard, or cleared; pasting an
+    image at any time while editing sets it too. New tags and parent studios are offered to create.
 - **Accept a performer most of the gallery has**: a Tag images job rule (on by default, its default
   in Settings) that applies a performer scored below the auto-apply threshold when at least 75% of
   the other pages of one of the image's galleries have them. The model must still have given it at

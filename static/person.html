@@ -23,6 +23,8 @@
     <div class="gal-cover person-picture" id="picture"></div>
     <div class="gal-info">
       <h2 id="name"></h2>
+      <form id="edit-form" class="gal-form" hidden></form>
+      <div id="view" class="gal-info">
       <div id="labels" class="gal-labels"></div>
       <dl id="facts" class="gal-facts"></dl>
       <p id="details" class="gal-details" hidden></p>
@@ -33,6 +35,7 @@
         <span class="lib-rating"><span class="muted">Rating</span> <span id="ent-rating" class="lib-rating-box"></span></span>
         <label class="check" title="Saved in Stash"><input id="ent-favorite" type="checkbox"> ♥ Favorite</label>
         <div class="spacer"></div>
+        <button id="edit" type="button">✎ Edit</button>
         <a id="stash" class="button" target="_blank" rel="noopener" title="Open in Stash">Stash ↗</a>
       </div>
       <div id="from-images" class="gal-from" hidden>
@@ -42,6 +45,7 @@
           <button id="from-add" type="button" hidden>Add these</button>
         </div>
         <div id="from-chips" class="chips"></div>
+      </div>
       </div>
     </div>
   </section>

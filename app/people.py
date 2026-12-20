@@ -29,7 +29,8 @@ FIELDS = {
 }
 DETAIL_FIELDS = {
     "studio": FIELDS["studio"] + " o_counter details urls tags { id name } parent_studio { id name } child_studios { id name gallery_count }",
-    "performer": FIELDS["performer"] + " o_counter details urls tags { id name }",
+    "performer": FIELDS["performer"] + " o_counter details urls tags { id name }"
+                 " gender birthdate country hair_color eye_color height_cm",
 }
 _GQL = {"studio": ("findStudios", "studios", "StudioFilterType", "studio_filter"),
         "performer": ("findPerformers", "performers", "PerformerFilterType", "performer_filter"),
@@ -255,6 +256,8 @@ def entity(client: StashClient, kind: str, entity_id: str) -> dict | None:
     out = {**card(e, kind, stats, stand_in), "details": e.get("details") or None, "urls": e.get("urls") or [],
            "tags": e.get("tags") or [], "parent": e.get("parent_studio"),
            "children": sorted(e.get("child_studios") or [], key=lambda c: c["name"].casefold()), "continue": None}
+    if kind == "performer":
+        out.update({k: e.get(k) or None for k in ("gender", "birthdate", "country", "hair_color", "eye_color", "height_cm")})
     if get_settings().o_counter:  # Stash's own total (images with this studio or performer)
         out["o"] = e.get("o_counter") or 0
     if stats and stats.get("continue"):

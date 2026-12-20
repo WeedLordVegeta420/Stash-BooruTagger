@@ -29,7 +29,8 @@ function render() {
     ...fact("Date", g.date),
     ...fact("Reading", progressText(g.progress)),
     ...(oCounts ? fact(el("span", { title: "O count: all its pages together" }, "💦"), fmt(oCounts.total)) : []),
-    ...fact("Tags", tagLinks(g.tags)));
+    ...fact("Tags", tagLinks(g.tags)),
+    ...fact("Links", (g.urls || []).map((u, i) => [i ? " · " : "", el("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, linkLabel(u))])));
   $("details").hidden = !g.details;
   $("details").textContent = g.details || "";
 
@@ -61,6 +62,162 @@ function render() {
   $("review-link").href = `/tagging?${new URLSearchParams({ mode: "review", gallery: galleryId, gallery_name: g.name })}`;
   $("top").hidden = false;
 }
+
+// A link shown by its site (and path, shortened): "example.com/works/123".
+function linkLabel(u) {
+  try {
+    const x = new URL(u);
+    const rest = (x.pathname + x.search).replace(/\/$/, "");
+    return x.host.replace(/^www\./, "") + (rest.length > 30 ? rest.slice(0, 29) + "…" : rest);
+  } catch { return u; }
+}
+
+// ---------------------------------------------------------------- the Edit form
+// Everything is written to Stash in one Save (new tags, performers and studios are made then);
+// Cancel drops it all. The cover is picked by clicking a page while the form is open.
+let form = null; // while editing: {editors, cover, dirty}
+
+function startEdit() {
+  const editors = {};
+  const box = $("edit-form");
+  const field = (label, control, id) => [
+    el("label", id ? { for: id } : { class: "gal-form-label" }, label), control];
+  const title = el("input", { type: "text", id: "f-title", value: g.title,
+    placeholder: g.title ? "" : `None (shown as “${g.name}”, from its file name)` });
+  const date = el("input", { type: "text", id: "f-date", class: "gal-date", value: g.date || "", placeholder: "YYYY-MM-DD",
+    pattern: "\\d{4}(-\\d{2}(-\\d{2})?)?", title: "YYYY-MM-DD (or just the year, or year and month)" });
+  const details = el("textarea", { id: "f-details" });
+  details.value = g.details || "";
+  const box3 = (kind) => el("div", { class: "entry-editor", "data-kind": kind });
+  const studioBox = box3("studio"), perfBox = box3("performer"), tagBox = box3("tag");
+  const dirty = () => { form.dirty = true; };
+  editors.studio = entryEditor(studioBox, { items: g.studio ? [g.studio] : [], search: "/api/studios/search", kind: "studio", single: true, onChange: dirty });
+  editors.performers = entryEditor(perfBox, { items: g.performers, search: "/api/performers/search", kind: "performer", onChange: dirty });
+  editors.tags = entryEditor(tagBox, { items: g.tags, search: "/api/tags/search", kind: "tag", onChange: dirty });
+  const urls = el("div", { class: "gal-urls" });
+  const urlRow = (value = "") => {
+    const row = el("div", { class: "gal-url-row" },
+      el("input", { type: "url", value, placeholder: "https://…", "aria-label": "Link" }),
+      el("button", { type: "button", title: "Remove this link", "aria-label": "Remove this link",
+                     onclick: () => { row.remove(); dirty(); } }, "×"));
+    return row;
+  };
+  urls.append(...(g.urls || []).map((u) => urlRow(u)),
+    el("button", { type: "button", class: "small", onclick: (e) => { e.target.before(urlRow()); e.target.previousSibling.querySelector("input").focus(); } },
+      "+ Add a link"));
+  const coverNote = el("span", { class: "muted small", id: "f-cover-note" });
+  const coverReset = el("button", { type: "button", class: "small", title: "Let Stash pick the cover again (its first image, or one named cover)",
+    onclick: () => { form.cover = ""; dirty(); showCoverPick(); } }, "Use Stash's own cover");
+  const coverKeep = el("button", { type: "button", class: "small", hidden: true,
+    onclick: () => { form.cover = undefined; showCoverPick(); } }, "Keep the current cover");
+  const status = el("span", { class: "muted small", id: "f-status" });
+  box.replaceChildren(
+    ...field("Title", title, "f-title"),
+    ...field("Date", date, "f-date"),
+    ...field("Studio", studioBox),
+    ...field("Performers", perfBox),
+    ...field("Tags", tagBox),
+    ...field("Links", urls),
+    ...field("Details", details, "f-details"),
+    ...field("Cover", el("div", { class: "gal-cover-pick" }, coverNote, coverReset, coverKeep)),
+    el("div", { class: "gal-form-buttons" },
+      el("button", { type: "submit", class: "primary", id: "f-save" }, "Save"),
+      el("button", { type: "button", id: "f-cancel", onclick: () => stopEdit() }, "Cancel"),
+      status));
+  box.oninput = dirty;
+  box.onsubmit = (e) => { e.preventDefault(); saveEdit(); };
+  form = { editors, cover: undefined, dirty: false, coverKeep, coverNote };
+  box.hidden = false;
+  $("view").hidden = true;
+  $("pages").classList.add("choosing-cover");
+  showCoverPick();
+  title.focus();
+}
+
+function stopEdit(force = false) {
+  if (!force && form?.dirty && !confirm("Drop your changes to this gallery?")) return;
+  form = null;
+  $("edit-form").hidden = true;
+  $("edit-form").replaceChildren();
+  $("view").hidden = false;
+  $("pages").classList.remove("choosing-cover");
+  $("cover").src = g.cover_id ? imageUrl(g.cover_id, "thumbnail") : "";
+  for (const a of $("pages").querySelectorAll(".gal-page")) {
+    a.classList.remove("cover-pick");
+    a.querySelector(".gal-page-cover")?.remove();
+  }
+}
+
+// The page picked as the cover: marked in the Pages list, and shown as the cover for now.
+function showCoverPick() {
+  if (!form) return;
+  const picked = form.cover === undefined ? g.cover_id : form.cover;
+  for (const a of $("pages").querySelectorAll(".gal-page")) {
+    const on = !!picked && a.dataset.id === picked;
+    a.classList.toggle("cover-pick", on);
+    a.querySelector(".gal-page-cover")?.remove();
+    if (on) a.append(el("span", { class: "gal-page-cover" }, "Cover"));
+  }
+  const n = picked ? g.page_list.findIndex((p) => p.id === picked) : -1;
+  form.coverNote.textContent = form.cover === "" ? "Stash will pick it when you save." :
+    form.cover !== undefined ? `Page ${fmt(n + 1)}, when you save. Click another page to change it.` :
+    `Click a page below to make it the cover${n >= 0 ? ` (now page ${fmt(n + 1)})` : ""}.`;
+  form.coverKeep.hidden = form.cover === undefined;
+  $("cover").src = picked ? imageUrl(picked, "thumbnail") : g.cover_id ? imageUrl(g.cover_id, "thumbnail") : "";
+}
+
+function pickCover(e) {
+  if (!form) return;
+  const page = e.target.closest(".gal-page");
+  if (!page) return;
+  e.preventDefault();
+  form.cover = page.dataset.id === g.cover_id ? undefined : page.dataset.id;
+  form.dirty = true;
+  showCoverPick();
+}
+
+const entryKey = (x) => x.id || "new:" + x.name.toLowerCase();
+const sameEntries = (a, b) => a.length === b.length && a.every((x, i) => entryKey(x) === entryKey(b[i]));
+
+async function saveEdit() {
+  const body = {};
+  const title = $("f-title").value.trim(), date = $("f-date").value.trim(), details = $("f-details").value.trim();
+  if (title !== (g.title || "")) body.title = title;
+  if (date !== (g.date || "")) body.date = date;
+  if (details !== (g.details || "").trim()) body.details = details;
+  const urls = [...$("edit-form").querySelectorAll(".gal-url-row input")].map((i) => i.value.trim()).filter(Boolean);
+  if (urls.join("\n") !== (g.urls || []).join("\n")) body.urls = urls;
+  const strip = (x) => (x.id ? { id: x.id } : { name: x.name });
+  const studio = form.editors.studio.get()[0] || null;
+  if (entryKey(studio || { id: "" }) !== (g.studio?.id || "")) body.studio = studio && strip(studio);
+  const performers = form.editors.performers.get(), tags = form.editors.tags.get();
+  if (!sameEntries(performers, g.performers)) body.performers = performers.map(strip);
+  if (!sameEntries(tags, g.tags)) body.tags = tags.map(strip);
+  if (form.cover !== undefined) body.cover = form.cover;
+  if (!Object.keys(body).length) { stopEdit(true); return; }
+  $("f-save").disabled = true;
+  $("f-status").textContent = "Saving in Stash…";
+  let r;
+  try {
+    r = await api(`/api/library/gallery/${galleryId}/edit`, { method: "POST", body });
+  } catch (e) {
+    $("f-save").disabled = false;
+    $("f-status").textContent = "";
+    toast(e.message, true);
+    return;
+  }
+  const made = Object.entries(r.made || {}).map(([k, xs]) =>
+    `${xs.length === 1 ? `the ${k.slice(0, -1)}` : `${xs.length} ${k}`} ${xs.map((x) => `“${x.name}”`).join(", ")}`);
+  delete r.made;
+  g = r;
+  stopEdit(true);
+  render();
+  loadFromImages();
+  loadStudioTip();
+  toast("Saved in Stash" + (made.length ? ` (made ${made.join(" and ")})` : ""));
+}
+
+window.addEventListener("beforeunload", (e) => { if (form?.dirty) e.preventDefault(); });
 
 // O counts (Settings → Library → O counter): the gallery's total, and a badge on each page with any.
 let oCounts = null; // {total, images: {image id: count}}
@@ -113,6 +270,7 @@ async function loadFavImages() {
 
 function renderPages(more = false) {
   if (!more) { $("pages").replaceChildren(); shown = 0; }
+  queueMicrotask(showCoverPick); // (newly shown pages, while picking a cover)
   const list = g.page_list;
   const next = list.slice(shown, shown + SHOW_STEP);
   $("pages").append(...next.map((pg, i) => {
@@ -249,6 +407,8 @@ async function init() {
   $("similar-section").hidden = false;
   similarRows($("similar"), { kind: "gallery", id: galleryId, limit: 12, ratingSystem: settings.rating_system });
   $("more").onclick = () => renderPages(true);
+  $("edit").onclick = startEdit;
+  $("pages").addEventListener("click", pickCover);
   $("organized").onchange = () => edit({ organized: $("organized").checked });
   $("favorite").onchange = () => edit({ favorite: $("favorite").checked });
   const mark = (what) => async () => {

@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, backup, batch, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -238,6 +238,31 @@ class GalleryEdit(BaseModel):
 def library_gallery_edit(gallery_id: str, body: GalleryEdit):
     library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized, body.favorite)
     return _gallery_or_404(gallery_id)
+
+
+class GalleryForm(BaseModel):
+    """The gallery page's Edit form: only the fields sent change. Studio, performers and tags are
+    {"id": …} or {"name": …} (found by name, or made in Stash)."""
+    title: str | None = None
+    date: str | None = None
+    details: str | None = None
+    urls: list[str] | None = None
+    studio: dict | None = None
+    performers: list[dict] | None = None
+    tags: list[dict] | None = None
+    cover: str | None = None  # an image id; "" for Stash's own cover
+
+
+@app.post("/api/library/gallery/{gallery_id}/edit")
+def library_gallery_form(gallery_id: str, body: GalleryForm):
+    changes = {k: getattr(body, k) for k in body.model_fields_set}
+    try:
+        made = library.edit_gallery(stash(), gallery_id, changes)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {**_gallery_or_404(gallery_id), "made": made}
 
 
 @app.get("/api/library/gallery/{gallery_id}/image-tags")
@@ -521,6 +546,21 @@ class TagEdit(BaseModel):
 def library_tag_edit(tag_id: str, body: TagEdit):
     tagview.update(stash(), tag_id, body.favorite)
     return _tag_or_404(tag_id)
+
+
+@app.post("/api/library/{kind}/{entity_id}/edit")
+def library_entity_form(kind: str, entity_id: str, body: dict):
+    """A studio's, performer's or tag's Edit form: only the fields sent change (entityedit.FIELDS)."""
+    if kind not in entityedit.FIELDS:
+        raise HTTPException(404, "Unknown kind")
+    try:
+        made = entityedit.edit(stash(), kind, entity_id, body)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    page = _tag_or_404(entity_id) if kind == "tag" else people.entity(stash(), kind, entity_id)
+    return {**page, "made": made}
 
 
 @app.get("/api/library/{kinds}s")

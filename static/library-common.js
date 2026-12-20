@@ -391,3 +391,248 @@ function ratingControl(box, { value, system, onChange }) {
   };
   render();
 }
+
+// An editable list of studios, performers or tags (the gallery Edit form): chips with ×, and a box
+// that searches Stash as you type, with "Create “…”" at the end when no name matches exactly. A
+// created one is {name, new: true} until saved. single: one at most (the studio), the pick replaces
+// it. get() gives the list.
+function entryEditor(box, { items = [], search, kind, single = false, onChange = () => {} }) {
+  let list = items.map((x) => ({ ...x }));
+  let options = [], at = 0, timer, seq = 0;
+  const input = el("input", { type: "text", class: "entry-input", placeholder: `Add ${kind}…`, autocomplete: "off",
+                              "aria-label": `Add a ${kind}`, role: "combobox", "aria-expanded": "false" });
+  const menu = el("ul", { class: "entry-menu", role: "listbox", hidden: true });
+  const chips = el("span", { class: "entry-chips" });
+  const same = (a, b) => (a.id && a.id === b.id) || (!a.id && !b.id && a.name.toLowerCase() === b.name.toLowerCase());
+  const close = () => { menu.hidden = true; input.setAttribute("aria-expanded", "false"); };
+  const drawChips = () => chips.replaceChildren(...list.map((x) => el("span", {
+      class: "chip entry-chip" + (x.new ? " new" : ""), title: x.new ? `New ${kind}: made in Stash when you save` : "" },
+    x.name, x.new ? el("span", { class: "muted small" }, " (new)") : null,
+    el("button", { type: "button", title: `Remove ${x.name}`, "aria-label": `Remove ${x.name}`,
+      onclick: () => { list = list.filter((y) => y !== x); drawChips(); onChange(); } }, "×"))));
+  const choose = (opt) => {
+    const item = opt.create ? { name: opt.name, new: true } : { id: opt.id, name: opt.name };
+    if (single) list = [item];
+    else if (!list.some((x) => same(x, item))) list.push(item);
+    input.value = "";
+    close();
+    drawChips();
+    onChange();
+    input.focus();
+  };
+  const drawMenu = () => {
+    menu.replaceChildren(...options.map((o, i) => el("li", {
+        role: "option", class: (i === at ? "on" : "") + (o.create ? " create" : ""), "aria-selected": String(i === at),
+        onmousedown: (e) => { e.preventDefault(); choose(o); } },
+      o.create ? `Create “${o.name}”` : o.name)));
+    menu.hidden = !options.length;
+    input.setAttribute("aria-expanded", String(!menu.hidden));
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (!q) { options = []; close(); return; }
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      const found = await api(`${search}?` + new URLSearchParams({ q, limit: 12 })).catch(() => []);
+      if (mine !== seq || input.value.trim() !== q) return;
+      const exact = found.find((m) => m.name.toLowerCase() === q.toLowerCase());
+      options = [...(exact ? [exact] : []), ...found.filter((m) => m !== exact)]
+        .filter((m) => single || !list.some((x) => x.id === m.id));
+      if (!exact) options.push({ create: true, name: q });
+      at = 0;
+      drawMenu();
+    }, 200);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (menu.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      at = (at + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+      drawMenu();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (options[at]) choose(options[at]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    }
+  });
+  input.addEventListener("blur", close);
+  box.replaceChildren(chips, el("span", { class: "entry-add" }, input, menu));
+  drawChips();
+  return { get: () => list.map((x) => ({ ...x })) };
+}
+
+// A list of text rows with × and "+ Add …" (aliases, links). get() gives the non-empty values.
+function textRows(values, { placeholder = "", type = "text", add = "+ Add", label = "", onChange = () => {} } = {}) {
+  const box = el("div", { class: "gal-urls" });
+  const row = (value = "") => {
+    const r = el("div", { class: "gal-url-row" },
+      el("input", { type, value, placeholder, "aria-label": label }),
+      el("button", { type: "button", title: "Remove", "aria-label": `Remove this ${label.toLowerCase()}`,
+                     onclick: () => { r.remove(); onChange(); } }, "×"));
+    return r;
+  };
+  const addButton = el("button", { type: "button", class: "small", onclick: () => {
+    const r = row(); addButton.before(r); r.querySelector("input").focus(); } }, add);
+  box.append(...values.map((v) => row(v)), addButton);
+  box.get = () => [...box.querySelectorAll(".gal-url-row input")].map((i) => i.value.trim()).filter(Boolean);
+  return box;
+}
+
+// The Edit form of a studio's, performer's or tag's page (as on a gallery's page): fields from a
+// list, one Save (only what changed is sent), Cancel. A picture field works like Stash's: from a
+// file, a web address or the clipboard, or cleared; pasting an image anywhere while editing sets it.
+// fields: [{key, label, type: name|line|text|date|number|select|names|urls|entries|picture, value,
+//           ...type options}]. save(changes) returns the page's new data (with made).
+function entityEditor({ form, view, picture, fields, save, done }) {
+  let dirty = false, pic; // pic: undefined (unchanged), "" (cleared) or a data:/http URL
+  const touch = () => { dirty = true; };
+  const controls = {};
+  const original = picture.cloneNode(true);
+  const showPicture = () => {
+    if (pic === undefined) picture.replaceChildren(...original.cloneNode(true).childNodes);
+    else picture.replaceChildren(pic ? el("img", { src: pic, alt: "" }) : el("span", { class: "muted" }, "No picture (when you save)"));
+  };
+  const setPicture = (value) => { pic = value; dirty = true; showPicture(); drawPictureNote(); };
+  const readFile = (file) => {
+    if (!file || !file.type.startsWith("image/")) { toast("That isn't an image file", true); return; }
+    const r = new FileReader();
+    r.onload = () => setPicture(r.result);
+    r.readAsDataURL(file);
+  };
+  let pictureNote;
+  const drawPictureNote = () => {
+    if (!pictureNote) return;
+    pictureNote.note.textContent = pic === undefined ? "" : pic === "" ? "Cleared, when you save." :
+      pic.startsWith("data:") ? "New picture, when you save." : "From the web address, when you save.";
+    pictureNote.keep.hidden = pic === undefined;
+  };
+  const control = (f) => {
+    const id = "f-" + f.key;
+    switch (f.type) {
+      case "name": case "line": return el("input", { type: "text", id, value: f.value || "", placeholder: f.placeholder || "",
+                                                       required: f.type === "name" });
+      case "date": return el("input", { type: "text", id, class: "gal-date", value: f.value || "", placeholder: "YYYY-MM-DD",
+                                        pattern: "\\d{4}-\\d{2}-\\d{2}" });
+      case "number": return el("input", { type: "number", id, class: "gal-date", value: f.value ?? "", min: f.min, max: f.max,
+                                          step: 1, placeholder: f.placeholder || "" });
+      case "text": { const t = el("textarea", { id }); t.value = f.value || ""; return t; }
+      case "select": return el("select", { id }, ...f.options.map(([v, label]) =>
+        el("option", { value: v, selected: (f.value || "") === v }, label)));
+      case "names": case "urls": return textRows(f.value || [], { type: f.type === "urls" ? "url" : "text",
+        placeholder: f.type === "urls" ? "https://…" : "", add: f.add, label: f.label, onChange: touch });
+      case "entries": {
+        const box = el("div", { class: "entry-editor", "data-kind": f.kind });
+        box.editor = entryEditor(box, { items: f.value || [], search: f.search, kind: f.kind, single: f.single, onChange: touch });
+        return box;
+      }
+      case "picture": {
+        const file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { readFile(file.files[0]); file.value = ""; } });
+        const url = el("input", { type: "url", placeholder: "https://… (an image's address)", class: "pic-url", hidden: true });
+        const useUrl = el("button", { type: "button", class: "small", hidden: true, onclick: () => {
+          const v = url.value.trim();
+          if (!/^https?:\/\//i.test(v)) { toast("Give the image's web address (http…)", true); return; }
+          url.hidden = useUrl.hidden = true; url.value = "";
+          setPicture(v); } }, "Use it");
+        const note = el("span", { class: "muted small" });
+        const keep = el("button", { type: "button", class: "small", hidden: true, onclick: () => setPicture(undefined) }, "Keep the current one");
+        pictureNote = { note, keep };
+        return el("div", { class: "gal-cover-pick" },
+          el("button", { type: "button", class: "small", onclick: () => file.click() }, "From a file…"),
+          el("button", { type: "button", class: "small", onclick: () => { url.hidden = useUrl.hidden = false; url.focus(); } }, "From a web address…"),
+          el("button", { type: "button", class: "small", title: "Or paste (Ctrl+V) an image anywhere while editing", onclick: async () => {
+            try {
+              for (const item of await navigator.clipboard.read()) {
+                const type = item.types.find((t) => t.startsWith("image/"));
+                if (type) { readFile(new File([await item.getType(type)], "pasted", { type })); return; }
+              }
+              toast("There's no image on the clipboard", true);
+            } catch (e) { toast("Couldn't read the clipboard: " + e.message, true); } } }, "Paste"),
+          el("button", { type: "button", class: "small", onclick: () => setPicture("") }, "Clear"),
+          keep, note, file, url, useUrl,
+          el("span", { class: "muted small pic-hint" }, "You can also paste an image (Ctrl+V) at any time while editing."));
+      }
+    }
+    throw new Error("Unknown field type " + f.type);
+  };
+  const onPaste = (e) => {
+    const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (!file) return; // (text pastes into the boxes as usual)
+    e.preventDefault();
+    readFile(file);
+  };
+  const close = (force = false) => {
+    if (!force && dirty && !confirm("Drop your changes?")) return false;
+    document.removeEventListener("paste", onPaste);
+    window.removeEventListener("beforeunload", onLeave);
+    pic = undefined;
+    showPicture();
+    form.hidden = true;
+    form.replaceChildren();
+    view.hidden = false;
+    return true;
+  };
+  const onLeave = (e) => { if (dirty) e.preventDefault(); };
+  const entryKey = (x) => x.id || "new:" + x.name.toLowerCase();
+  const changes = () => {
+    const out = {};
+    for (const f of fields) {
+      if (f.type === "picture") { if (pic !== undefined) out[f.key] = pic; continue; }
+      const c = controls[f.key];
+      let now, then;
+      if (f.type === "entries") {
+        const list = c.editor.get();
+        now = list.map(entryKey).join("|"); then = (f.value || []).map(entryKey).join("|");
+        if (now !== then) out[f.key] = f.single ? (list[0] ? (list[0].id ? { id: list[0].id } : { name: list[0].name }) : null)
+          : list.map((x) => (x.id ? { id: x.id } : { name: x.name }));
+        continue;
+      }
+      if (f.type === "names" || f.type === "urls") {
+        if (c.get().join("\n") !== (f.value || []).join("\n")) out[f.key] = c.get();
+        continue;
+      }
+      now = c.value.trim(); then = String(f.value ?? "").trim();
+      if (now !== then) out[f.key] = f.type === "number" ? (now === "" ? null : Number(now)) : now;
+    }
+    return out;
+  };
+  const status = el("span", { class: "muted small" });
+  const saveButton = el("button", { type: "submit", class: "primary" }, "Save");
+  form.replaceChildren(...fields.flatMap((f) => {
+    const c = controls[f.key] = control(f);
+    const simple = ["name", "line", "date", "number", "text", "select"].includes(f.type);
+    return [el("label", simple ? { for: "f-" + f.key } : { class: "gal-form-label" }, f.label), c];
+  }), el("div", { class: "gal-form-buttons" }, saveButton,
+    el("button", { type: "button", onclick: () => close() }, "Cancel"), status));
+  form.oninput = touch;
+  form.onchange = touch;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = changes();
+    if (!Object.keys(body).length) { close(true); return; }
+    saveButton.disabled = true;
+    status.textContent = "Saving in Stash…";
+    let r;
+    try {
+      r = await save(body);
+    } catch (err) {
+      saveButton.disabled = false;
+      status.textContent = "";
+      toast(err.message, true);
+      return;
+    }
+    const made = Object.entries(r.made || {}).map(([k, xs]) =>
+      `${xs.length === 1 ? `the ${k.slice(0, -1)}` : `${xs.length} ${k}`} ${xs.map((x) => `“${x.name}”`).join(", ")}`);
+    delete r.made;
+    close(true);
+    done(r);
+    toast("Saved in Stash" + (made.length ? ` (made ${made.join(" and ")})` : ""));
+  };
+  document.addEventListener("paste", onPaste);
+  window.addEventListener("beforeunload", onLeave);
+  view.hidden = true;
+  form.hidden = false;
+  form.querySelector("input, textarea")?.focus();
+}

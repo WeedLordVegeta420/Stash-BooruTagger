@@ -96,6 +96,22 @@
     }));
   }
 
+  // ✎ Edit: name, aliases, description, parents, children and picture, saved together (library-common.js).
+  function startEdit() {
+    const t = tag;
+    const entries = (key, label, value) => ({ key, label, type: "entries", kind: "tag", search: "/api/tags/search",
+                                             value: value.map((x) => ({ id: x.id, name: x.name })) });
+    entityEditor({ form: $("edit-form"), view: $("view"), picture: $("picture"), fields: [
+      { key: "name", label: "Name", type: "name", value: t.name },
+      { key: "aliases", label: "Aliases", type: "names", value: t.aliases, add: "+ Add an alias" },
+      { key: "description", label: "Description", type: "text", value: t.description },
+      entries("parents", "Parent tags", t.parents),
+      entries("children", "Child tags", t.child_tags),
+      { key: "picture", label: "Picture", type: "picture" },
+    ], save: (body) => api(`/api/library/tag/${id}/edit`, { method: "POST", body }),
+       done: (r) => { tag = r; render(); } });
+  }
+
   async function edit(body) {
     try {
       tag = await api(`/api/library/tag/${id}`, { method: "POST", body });
@@ -116,6 +132,8 @@
     }
     render();
     $("ent-favorite").onchange = () => edit({ favorite: $("ent-favorite").checked });
+    $("edit").onclick = startEdit;
+    $("edit").title = "Change its name, aliases, description, parent and child tags, or picture";
     loadImages();
     loadPeople("performers");
     loadPeople("studios");

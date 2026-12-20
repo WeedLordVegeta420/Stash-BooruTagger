@@ -29,7 +29,7 @@ READER_DIRECTIONS = ("ltr", "rtl")
 READER_MODES = ("single", "double", "webtoon")  # webtoon: every page in one vertical strip
 READER_FITS = ("height", "width", "original")
 
-GALLERY_FIELDS = """id title date details image_count rating100 organized
+GALLERY_FIELDS = """id title date details urls image_count rating100 organized
     studio { id name } performers { id name } tags { id name }
     files { path fingerprints { type value } } folder { path } cover { id }"""
 
@@ -388,6 +388,7 @@ def gallery(client: StashClient, gallery_id: str) -> dict | None:
         return None
     row = db.conn().execute("SELECT * FROM reading_progress WHERE gallery_id = ?", (gallery_id,)).fetchone()
     return {**summary(g, progress([gallery_id]).get(gallery_id)), "details": g.get("details"),
+            "title": g.get("title") or "", "urls": g.get("urls") or [],
             "performers": g.get("performers") or [], "tags": g.get("tags") or [],
             "page_list": pages_of(client, gallery_id), "prefs": _prefs(row), "defaults": reader_defaults(),
             "position": row["page"] if row else 0}
@@ -413,6 +414,75 @@ def update_gallery(client: StashClient, gallery_id: str, rating100: int | None =
         inp["organized"] = organized
     if len(inp) > 1:
         client.gql("mutation($i: GalleryUpdateInput!) { galleryUpdate(input: $i) { id } }", {"i": inp})
+
+
+# ---- editing a gallery (its page's Edit form) ---------------------------------------------------
+DATE_RE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
+
+
+def _entry_id(client: StashClient, kind: str, entry: dict, made: dict) -> str:
+    """An entry's id: {"id": …}, or {"name": …} for one to find by name or make (recorded in made)."""
+    if entry.get("id"):
+        return str(entry["id"])
+    name = " ".join(str(entry.get("name") or "").split())
+    if not name:
+        raise ValueError(f"A new {kind} needs a name")
+    if kind == "tag":
+        found = client.lookup_tag(name)
+        if found:
+            return found["id"]
+        new = client.create_tag(name)
+    elif kind == "performer":
+        found = client.lookup_performer(name)
+        if found:
+            return found["id"]
+        new = client.create_performer(name)
+    else:
+        from .studios import _studio_for  # (finds one by name or alias, else makes it)
+        sid, created = _studio_for(client, None, name)
+        if not created:
+            return sid
+        new = {"id": sid, "name": name}
+    made.setdefault(kind + "s", []).append({"id": new["id"], "name": new.get("name") or name})
+    return new["id"]
+
+
+def edit_gallery(client: StashClient, gallery_id: str, changes: dict) -> dict:
+    """Save the Edit form: only the fields given change. title, date ("" clears), details, urls,
+    studio (an entry or None), performers and tags (lists of entries), cover (an image id, or
+    "" for Stash's own). New tags, performers and studios are made first; returns what was made."""
+    if get_gallery(client, gallery_id) is None:
+        raise LookupError("No such gallery")
+    inp: dict = {"id": gallery_id}
+    if "title" in changes:
+        inp["title"] = (changes["title"] or "").strip()
+    if "date" in changes:
+        date = (changes["date"] or "").strip()
+        if date and not DATE_RE.match(date):
+            raise ValueError("Give the date as YYYY-MM-DD")
+        inp["date"] = date or None
+    if "details" in changes:
+        inp["details"] = (changes["details"] or "").strip() or None
+    if "urls" in changes:
+        inp["urls"] = list(dict.fromkeys(u.strip() for u in changes["urls"] or [] if u and u.strip()))
+    made: dict = {}
+    if "studio" in changes:
+        inp["studio_id"] = _entry_id(client, "studio", changes["studio"], made) if changes["studio"] else None
+    for kind in ("performer", "tag"):
+        if kind + "s" in changes:
+            inp[kind + "_ids"] = list(dict.fromkeys(_entry_id(client, kind, e, made) for e in changes[kind + "s"] or []))
+    if len(inp) > 1:
+        client.gql("mutation($i: GalleryUpdateInput!) { galleryUpdate(input: $i) { id } }", {"i": inp})
+    if "cover" in changes:
+        if changes["cover"]:
+            client.gql("mutation($i: GallerySetCoverInput!) { setGalleryCover(input: $i) }",
+                       {"i": {"gallery_id": gallery_id, "cover_image_id": str(changes["cover"])}})
+        else:
+            client.gql("mutation($i: GalleryResetCoverInput!) { resetGalleryCover(input: $i) }",
+                       {"i": {"gallery_id": gallery_id}})
+    with _lock:
+        _ids_cache.clear()  # (a new title or date can move it in the lists)
+    return made
 
 
 # ---- reader choices ---------------------------------------------------------------------------
