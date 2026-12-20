@@ -24,13 +24,14 @@
     <summary><h2>New job</h2></summary>
     <form id="new-job">
       <div id="based-on" class="based-on" hidden></div>
-      <div class="seg job-kind" role="radiogroup" aria-label="Kind of job">
-        <label class="inline"><input type="radio" name="kind" value="images" checked> Tag images</label>
-        <label class="inline"><input type="radio" name="kind" value="galleries"> Copy tags to galleries</label>
-        <label class="inline"><input type="radio" name="kind" value="studios"> …to studios</label>
-        <label class="inline"><input type="radio" name="kind" value="performers"> …to performers</label>
-        <label class="inline"><input type="radio" name="kind" value="ratings" title="Rate galleries, performers and studios from your rated images"> Ratings</label>
-      </div>
+      <label>Kind of job
+        <select name="kind">
+          <option value="images">Tag images</option>
+          <option value="galleries">Copy image tags to galleries</option>
+          <option value="studios">Copy image tags to studios</option>
+          <option value="performers">Copy image tags to performers</option>
+          <option value="ratings">Rate galleries, performers and studios</option>
+        </select></label>
       <div id="image-fields">
       <label>Images
         <select name="filter_mode">

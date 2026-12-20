@@ -1028,7 +1028,7 @@ async function init() {
   fillForm();
   f.addEventListener("submit", submitJob);
   for (const name of ["filter_mode", "q", "max_images", "g_q", "max_galleries", "o_min_tagged"]) f.elements[name].addEventListener("input", updateEstimate);
-  for (const input of f.querySelectorAll("input[name=kind]")) input.addEventListener("change", showKind);
+  f.kind.addEventListener("change", showKind);
   f.scope.addEventListener("change", showKind);
   addFolderButton(f.elements.q);
   updateEstimate();

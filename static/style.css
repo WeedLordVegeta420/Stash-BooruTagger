@@ -771,14 +771,6 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
   color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 
 /* ---- gallery tag jobs (Batch page) and a gallery's "From its images" ---- */
-.job-kind { display: flex; margin-bottom: 10px; }
-#new-job .job-kind label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0; margin: 0; padding: 6px 8px;
-  border: 1px solid var(--border); cursor: pointer; font-size: 13px; text-align: center; }
-#new-job .job-kind label:first-child { border-radius: 6px 0 0 6px; }
-#new-job .job-kind label:last-child { border-radius: 0 6px 6px 0; border-left: none; }
-.job-kind input { position: absolute; opacity: 0; pointer-events: none; }
-#new-job .job-kind label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: #fff; }
-#new-job .job-kind label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pct-input { width: 64px; display: inline-block; }
 .picker-row { gap: 8px; margin-bottom: 4px; }
 .picker-row > div { flex: 1; min-width: 0; }
