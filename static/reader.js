@@ -331,8 +331,24 @@ function pastEdge(which) {
 
 // "Read next": galleries like this one, offered at the end (looked up the first time it's reached).
 let nextLoaded = false;
+// Its series (app/lists.py): the next part leads "Read next"; opening a part with an earlier one
+// unfinished says so (once, on a part not started yet).
+let seriesAt = null;
+const seriesLoaded = api(`/api/library/gallery/${galleryId}/series`).then((s) => (seriesAt = s)).catch(() => null);
+
+function drawNextInSeries() {
+  const n = seriesAt?.next;
+  $("next-series").hidden = !n;
+  if (!n) return;
+  $("next-series").replaceChildren(
+    el("div", { class: "muted small" }, `Next in ${seriesAt.name}`),
+    el("a", { class: "button primary", href: `/read/${n.id}`, title: n.name }, `Part ${seriesAt.part + 1} ›`),
+    el("span", { class: "reader-next-series-name" }, n.name));
+}
+
 function showNext() {
   $("next-panel").hidden = false;
+  seriesLoaded.then(drawNextInSeries);
   if (nextLoaded) return;
   nextLoaded = true;
   similarRows($("next-similar"), { kind: "gallery", id: galleryId, limit: 8, ratingSystem: settings.rating_system,
@@ -566,6 +582,12 @@ async function init() {
   scheduleSave();
   showHint();
   $("stage").focus();
+  seriesLoaded.then((s) => {
+    if (s?.first_unread && !g.progress && !incognito) {
+      toast(`Part ${s.first_unread.part} of ${s.name} isn't finished yet`, false,
+            { label: `Read part ${s.first_unread.part}`, run: () => { location.href = `/read/${s.first_unread.id}`; } });
+    }
+  });
 }
 
 init().catch((e) => { $("error").textContent = e.message; $("error").hidden = false; });

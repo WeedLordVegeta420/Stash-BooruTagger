@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Series · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="library-page">
+<script src="/static/nav.js"></script>
+<script src="/static/help.js"></script>
+<!-- /library/series: every series (a view of the Galleries tab). /library/series/{id}: one series. -->
+<header class="page-bar">
+  <a id="back" class="button" href="/library/series" hidden>← Series</a>
+  <span id="views" class="seg lib-views" role="group" aria-label="Show">
+    <button type="button" data-href="/library" title="Every gallery">Galleries</button>
+    <button type="button" class="on" aria-pressed="true" title="Galleries you've put in order as a series">Series</button>
+  </span>
+  <h1 class="page-title" id="title">Series</h1>
+  <span id="summary" class="muted small"></span>
+  <span class="spacer"></span>
+  <button id="new" type="button" class="primary" hidden>+ New series</button>
+  <div class="page-actions" id="actions">
+    <button id="edit" type="button" hidden>✎ Edit</button>
+    <button id="delete" type="button" class="danger" hidden>Delete…</button>
+  </div>
+</header>
+
+<main class="lib-main" id="lib-main">
+  <!-- Every series -->
+  <section id="list-view" hidden>
+    <div class="row lib-filters">
+      <input id="q" type="search" placeholder="Search series…" title="Searches series names">
+      <div class="spacer"></div>
+      <div class="gal-zoom" title="Cover size">
+        <button id="zoom-out" type="button" title="Smaller">−</button>
+        <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
+        <button id="zoom-in" type="button" title="Larger">+</button>
+      </div>
+    </div>
+    <div id="series-grid" class="lib-grid" aria-live="polite"></div>
+    <p id="list-empty" class="muted lib-empty" hidden></p>
+  </section>
+
+  <!-- One series -->
+  <section class="gal-top" id="top" hidden>
+    <a class="gal-cover" id="cover-link" title="Read"><img id="cover" alt=""></a>
+    <div class="gal-info">
+      <h2 id="name"></h2>
+      <form id="edit-form" class="gal-form series-form" hidden></form>
+      <div id="view" class="gal-info">
+        <dl id="facts" class="gal-facts"></dl>
+        <p id="details" class="gal-details" hidden></p>
+        <div class="row gal-actions">
+          <a id="continue" class="button primary gal-read" hidden></a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="parts-section" hidden>
+    <div class="sim-head"><h3 class="gal-h">Parts <span id="parts-count" class="muted small"></span></h3>
+      <div class="gal-zoom" title="Cover size">
+        <button id="pzoom-out" type="button" title="Smaller">−</button>
+        <input id="pzoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
+        <button id="pzoom-in" type="button" title="Larger">+</button>
+      </div></div>
+    <div id="parts" class="lib-grid"></div>
+    <p id="parts-empty" class="muted lib-empty" hidden>No parts yet: ✎ Edit adds galleries, or add one from its own page (✎ Edit → Series).</p>
+  </section>
+  <p id="error" class="muted lib-empty" hidden></p>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/series.js"></script>
+</body>
+</html>

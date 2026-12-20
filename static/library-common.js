@@ -965,3 +965,20 @@ async function mergeDialog(kind, self) {
   d.showModal();
   pickBox.querySelector("input")?.focus();
 }
+
+// A series' card (the Series view, and the Galleries list's "One card per series"): its cover,
+// how many parts, and how far you've read; it goes to the series' page.
+function seriesCard(s) {
+  const parts = s.parts ?? s.count ?? 0;
+  const done = parts && s.finished >= parts;
+  const cover = el("div", { class: "lib-cover" },
+    s.cover_image ? el("img", { src: imageUrl(s.cover_image, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No parts yet"),
+    el("span", { class: "lib-series-badge", title: "A series" }, `▤ ${fmt(parts)} ${parts === 1 ? "part" : "parts"}`),
+    done ? el("span", { class: "lib-badge done" }, "✓ Finished") : null,
+    parts && s.finished && !done ? el("div", { class: "lib-progress", title: `${fmt(s.finished)} of ${fmt(parts)} parts finished` },
+      el("div", { style: `width:${(s.finished / parts) * 100}%` })) : null);
+  return el("a", { class: "lib-card lib-series-card", href: `/library/series/${s.id}`, title: s.name }, cover,
+    el("div", { class: "lib-card-name" }, s.name),
+    el("div", { class: "lib-card-meta muted small" }, [`Series · ${fmt(parts)} ${parts === 1 ? "part" : "parts"}`,
+      s.read ? `${fmt(s.read)} read` : "unread"].join(" · ")));
+}

@@ -1,0 +1,71 @@
+"""The app's lists of galleries (app/lists.py): series now; collections and Want to Read later."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import library, lists, main
+
+
+def test_a_series_keeps_its_order_and_its_galleries_are_in_one_series():
+    a = lists.create("series", "  Fate   Doujins ")
+    assert a["name"] == "Fate Doujins" and a["ordered"]
+    with pytest.raises(lists.ListError):
+        lists.create("series", "fate doujins")          # names are one per kind, case aside
+    assert lists.add(a["id"], ["3", "1", "2"]) == ["3", "1", "2"]
+    assert lists.add(a["id"], ["4"], at=1) == ["3", "4", "1", "2"]
+    assert lists.add(a["id"], ["2"], at=0) == ["2", "3", "4", "1"]   # one already there moves
+    b = lists.create("series", "Other")
+    lists.add(b["id"], ["4", "9"])
+    assert lists.item_ids(a["id"]) == ["2", "3", "1"]                # 4 left the first series
+    s = lists.series_of("3")
+    assert (s["name"], s["part"], s["parts"], s["prev"], s["next"]) == ("Fate Doujins", 2, 3, "2", "1")
+    assert lists.series_of("77") is None
+    assert lists.series_ids() == {"2": (a["id"], 1), "3": (a["id"], 2), "1": (a["id"], 3),
+                                  "4": (b["id"], 1), "9": (b["id"], 2)}
+
+
+def test_reorder_remove_cover_and_delete():
+    s = lists.create("series", "S")
+    lists.add(s["id"], ["1", "2", "3"])
+    assert lists.reorder(s["id"], ["3", "1"]) == ["3", "1", "2"]
+    lists.update(s["id"], cover_id="2", description="About")
+    with pytest.raises(lists.ListError):
+        lists.update(s["id"], cover_id="99")
+    assert lists.remove(s["id"], ["2"]) == ["3", "1"]
+    assert lists.get(s["id"])["cover_id"] is None                    # its cover left with it
+    assert lists.prune(s["id"], {"1"}) == ["1"]
+    lists.update(s["id"], ordered=False)
+    assert lists.get(s["id"])["ordered"]                             # a series is always ordered
+    c = lists.create("collection", "Mixed", ordered=False)
+    assert not c["ordered"] and lists.update(c["id"], ordered=True)["ordered"]
+    lists.delete(s["id"])
+    assert lists.get(s["id"]) is None and lists.item_ids(s["id"]) == []
+    assert lists.search("series", "") == [] and lists.search("collection", "mix") == [{"id": str(c["id"]), "name": "Mixed"}]
+    with pytest.raises(lists.ListError):
+        lists.create("folder", "X")
+
+
+def _cards(client, ids, scores=None):
+    marks = library.progress(ids)
+    return [{"id": i, "name": f"Gallery {i}", "pages": 10, "cover_id": f"c{i}", "progress": marks.get(i)} for i in ids if i != "gone"]
+
+
+def test_the_api_lists_a_series_and_a_gallerys_place(monkeypatch):
+    monkeypatch.setattr(main, "stash", lambda: None)
+    monkeypatch.setattr(library, "cards_of", _cards)
+    monkeypatch.setattr(library, "progress", lambda ids: {"1": {"finished": True, "page": 9, "pages": 10}} if "1" in ids else {})
+    api = TestClient(main.app)
+    made = api.post("/api/lists", json={"kind": "series", "name": "Saga", "gallery_ids": ["1", "2", "gone", "3"]}).json()
+    sid = made["id"]
+    assert [c["id"] for c in made["items"]] == ["1", "2", "3"] and made["count"] == 3   # a deleted one drops out
+    assert lists.item_ids(sid) == ["1", "2", "3"]
+    assert made["continue"]["id"] == "2" and made["finished"] == 1
+    got = api.get("/api/library/gallery/3/series").json()
+    assert (got["part"], got["parts"], got["prev"]["id"], got["next"]) == (3, 3, "2", None)
+    assert got["first_unread"] == {"id": "2", "part": 2}
+    r = api.post(f"/api/lists/{sid}/edit", json={"name": "Saga!", "order": ["3", "1"], "cover_id": "3"}).json()
+    assert [c["id"] for c in r["items"]] == ["3", "1"] and r["name"] == "Saga!" and r["cover_gallery"] == "3"
+    assert api.post("/api/lists", json={"kind": "series", "name": "saga!"}).status_code == 400
+    assert [x["name"] for x in api.get("/api/lists", params={"kind": "series"}).json()] == ["Saga!"]
+    assert api.delete(f"/api/lists/{sid}").json() == {"ok": True}
+    assert api.get(f"/api/lists/{sid}").status_code == 404
+    assert api.get("/api/library/gallery/3/series").json() is None

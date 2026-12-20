@@ -787,6 +787,18 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .result-nocover { display: block; width: 100%; aspect-ratio: 1; background: var(--panel-2, rgba(255,255,255,.04)); }
 .result-name { color: var(--text); font-weight: 600; }
 .ask-dialog p { margin: 0; }
+.lib-series-badge { position: absolute; left: 6px; top: 6px; z-index: 2; font-size: 11px; padding: 1px 7px; border-radius: 8px;
+  background: #000c; color: #fff; }
+.lib-series-card .lib-cover { box-shadow: 4px 4px 0 -1px var(--panel-2), 4px 4px 0 0 var(--border); }  /* (a stack) */
+.lib-views button { padding-inline: 12px; }
+.series-line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.series-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.series-part { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.series-part.dragging { opacity: .4; }
+.series-part img { width: 32px; height: 46px; object-fit: cover; border-radius: 3px; background: var(--panel-2); flex: none; }
+.series-part .grip { cursor: grab; color: var(--muted); user-select: none; }
+.series-part .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-part button { padding: 1px 8px; }
 .merge-dialog { width: min(560px, 94vw); }
 .merge-dialog form { display: flex; flex-direction: column; gap: 10px; }
 .merge-dialog label:not(.inline) { display: flex; flex-direction: column; gap: 4px; }
@@ -1003,3 +1015,12 @@ body.iv-open .toast { z-index: 110; }
    "N child tags" badge when it has one. */
 .lib-badge.done { top: auto; left: auto; right: 6px; bottom: 10px; }
 .lib-cover:has(.lib-children) .lib-badge.done { bottom: 34px; }
+.series-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.series-field input[type=text], .series-field textarea { width: 100%; max-width: 520px; box-sizing: border-box; }
+.series-form { display: flex; flex-direction: column; align-items: stretch; gap: 12px; max-width: 760px; min-width: 0; width: 100%; }
+.series-parts, .series-part { min-width: 0; }
+
+.reader-next-series { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0 12px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--border); }
+.reader-next-series > .muted { flex-basis: 100%; }
+.reader-next-series-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }

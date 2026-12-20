@@ -7,6 +7,19 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Series**: put galleries in order as the parts of one story. You choose what's in a series and
+  its order; they're kept in the app (Stash's Groups hold only scenes).
+  - **Series** beside Galleries lists them all, with their parts and how far you've read.
+  - A series' page shows its parts in order with Start, Continue or Next, and ✎ Edit to name it,
+    add and order its parts (drag or ↑↓), and pick its cover.
+  - A gallery's page shows its series and its part (with the parts before and after), and its
+    ✎ Edit puts it in a series or moves it.
+  - The reader offers the next part first when you reach the end, and says when an earlier part
+    isn't finished yet.
+  - **One card per series** in the Galleries filters shows each series as one card.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

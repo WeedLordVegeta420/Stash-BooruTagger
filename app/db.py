@@ -150,6 +150,26 @@ CREATE TABLE IF NOT EXISTS auto_ratings (    -- ratings the app worked out and w
     PRIMARY KEY (kind, entity_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS lists (       -- the app's own lists of galleries (app/lists.py)
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT NOT NULL,               -- series | collection | want
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    cover_id    TEXT,                        -- the gallery whose cover it shows (none: its first)
+    ordered     INTEGER NOT NULL DEFAULT 1,  -- kept in a set order (a series always is)
+    created     REAL NOT NULL,
+    updated     REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS list_items (
+    list_id    INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+    gallery_id TEXT NOT NULL,
+    position   REAL NOT NULL,                -- its place in the list, lowest first
+    added      REAL NOT NULL,
+    PRIMARY KEY (list_id, gallery_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS list_items_gallery ON list_items (gallery_id);
+
 CREATE TABLE IF NOT EXISTS app_state (  -- small values the app keeps between runs (keeping images tagged)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

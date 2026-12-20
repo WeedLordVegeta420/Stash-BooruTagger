@@ -13,6 +13,10 @@
 <script src="/static/nav.js"></script>
 <script src="/static/help.js"></script>
 <header class="page-bar">
+  <span id="views" class="seg lib-views" role="group" aria-label="Show">
+    <button type="button" class="on" aria-pressed="true" title="Every gallery">Galleries</button>
+    <button type="button" data-href="/library/series" title="Galleries you've put in order as a series">Series</button>
+  </span>
   <h1 class="page-title" id="page-title">Galleries</h1>
   <span id="summary" class="muted small"></span>
 </header>
@@ -49,6 +53,7 @@
       </select>
       <select id="rating" title="Rating"></select>
       <label class="check" title="Only galleries with the Favorite tag"><input id="favorites" type="checkbox"> ♥ Favorites</label>
+      <label class="check" title="A series shows once, as one card (where its first part would be), instead of every part"><input id="series-cards" type="checkbox"> One card per series</label>
       <button id="clear-filters" type="button" class="lib-clear" title="Clear the search and every filter (the order and page size stay)" hidden>✕ Clear</button>
       <div class="spacer"></div>
       <select id="sort" title="Order">

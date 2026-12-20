@@ -198,7 +198,7 @@ def _find_filter(q: dict, page: int, per_page: int) -> dict:
 
 def _all_ids(client: StashClient, q: dict) -> list[str]:
     """Every matching gallery's id in the chosen order (seconds on a big library: kept a while)."""
-    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page")))
+    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards")))
     with _lock:
         hit = _ids_cache.get(key)
         if hit and time.time() - hit[0] < IDS_SECONDS:
@@ -261,7 +261,12 @@ def galleries(client: StashClient, q: dict) -> dict:
     waiting = q.get("pending") if q.get("pending") in pending.KINDS else ""
     if q.get("sort") == "o" and not get_settings().o_counter:
         q = {**q, "sort": "added"}
-    if status or waiting or q.get("sort") in ("read", "time", "o"):
+    # One card per series: a series shows once, at its first part's place in this order.
+    in_series = None
+    if q.get("series_cards"):
+        from . import lists
+        in_series = lists.series_ids() or None
+    if status or waiting or in_series or q.get("sort") in ("read", "time", "o"):
         # Only galleries with images waiting for review, or gallery tags to add (both kept in the app).
         keep = pending.gallery_ids(client, waiting) if waiting else None
         if q.get("sort") == "read":
@@ -300,6 +305,9 @@ def galleries(client: StashClient, q: dict) -> dict:
                 ids = all_ids
         if keep is not None:
             ids = [i for i in ids if i in keep]
+        if in_series:
+            seen: set[int] = set()
+            ids = [i for i in ids if i not in in_series or (in_series[i][0] not in seen and not seen.add(in_series[i][0]))]
         count = len(ids)
         pages = max(1, -(-count // per_page))
         page = min(page, pages)
@@ -313,8 +321,45 @@ def galleries(client: StashClient, q: dict) -> dict:
         if page > pages and count:
             return galleries(client, {**q, "page": pages})
     marks = progress([g["id"] for g in items])
-    return {"count": count, "page": page, "pages": pages, "per_page": per_page,
-            "items": with_o(client, [summary(g, marks.get(g["id"])) for g in items])}
+    cards = with_o(client, [summary(g, marks.get(g["id"])) for g in items])
+    if in_series:
+        _series_cards(client, cards, in_series)
+    return {"count": count, "page": page, "pages": pages, "per_page": per_page, "items": cards}
+
+
+def _series_cards(client: StashClient, cards: list[dict], in_series: dict) -> None:
+    """Turn the cards of galleries in a series into the series' card: {id, name, parts, read,
+    finished, cover_image} under "series_card" (the gallery's own card stays for its cover)."""
+    from . import lists
+    wanted = {in_series[c["id"]][0] for c in cards if c["id"] in in_series}
+    if not wanted:
+        return
+    members: dict[int, list[str]] = {}
+    for gid, (sid, _) in in_series.items():
+        if sid in wanted:
+            members.setdefault(sid, []).append(gid)
+    marks = progress([g for ids in members.values() for g in ids])
+    covers = {}
+    for sid in wanted:
+        s = lists.get(sid)
+        covers[sid] = (s, s["cover_id"] if s and s["cover_id"] in members[sid] else None)
+    extra = [cov for _, cov in covers.values() if cov]
+    cover_imgs = {c["id"]: c.get("cover_id") for c in cards}
+    if extra:
+        for g in _by_ids(client, [e for e in extra if e not in cover_imgs]):
+            cover_imgs[g["id"]] = (g.get("cover") or {}).get("id")
+    for c in cards:
+        if c["id"] not in in_series:
+            continue
+        sid = in_series[c["id"]][0]
+        s, cov = covers[sid]
+        if not s:
+            continue
+        ids = members[sid]
+        c["series_card"] = {"id": s["id"], "name": s["name"], "parts": len(ids),
+                            "read": sum(1 for g in ids if g in marks),
+                            "finished": sum(1 for g in ids if (marks.get(g) or {}).get("finished")),
+                            "cover_image": cover_imgs.get(cov) if cov else c.get("cover_id")}
 
 
 def cards_of(client: StashClient, ids: list[str], scores: list[float] | None = None) -> list[dict]:

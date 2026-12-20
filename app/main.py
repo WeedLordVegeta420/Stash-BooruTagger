@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, autorate, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, autorate, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -168,6 +168,12 @@ def gallery_page(gallery_id: str):
     return FileResponse(ROOT / "static" / "gallery.html")
 
 
+@app.get("/library/series")
+@app.get("/library/series/{list_id}")
+def series_page(list_id: str = ""):
+    return FileResponse(ROOT / "static" / "series.html")
+
+
 @app.get("/library/images")
 def images_page():
     return FileResponse(ROOT / "static" / "images.html")
@@ -187,14 +193,14 @@ def reader_page(gallery_id: str):
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
                       direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60,
-                      similar: str = "", by: str = "content"):
+                      similar: str = "", by: str = "content", series_cards: bool = False):
     if similar:  # galleries like this one, most alike first (no other filters then)
         return _similar_gallery_page(similar, _similar_kind(by), page, per_page)
     if sort not in (*library.SORTS, "read", "time", "o"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
                                        "rating": rating, "status": status, "pending": pending,
-                                       "favorites": favorites,
+                                       "favorites": favorites, "series_cards": series_cards,
                                        "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})
 
@@ -442,6 +448,141 @@ def gallery_favorite_images(gallery_id: str):
 @app.get("/api/library/gallery/{gallery_id}/page-ratings")
 def gallery_page_ratings(gallery_id: str):
     return {"ratings": library.page_ratings(stash(), gallery_id)}
+
+
+# ---- the app's own lists of galleries: series (and later collections, Want to Read) ----------
+def _list_or_404(list_id: int) -> dict:
+    got = lists.page(stash(), list_id)
+    if got is None:
+        raise HTTPException(404, "No such list")
+    return got
+
+
+@app.get("/api/lists")
+def lists_all(kind: str = "series", q: str = ""):
+    try:
+        return lists.all_of(stash(), kind, q)
+    except lists.ListError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/lists/search")
+def lists_search(kind: str = "series", q: str = "", limit: int = 12):
+    try:
+        return lists.search(kind, q, max(1, min(limit, 50)))
+    except lists.ListError as e:
+        raise HTTPException(400, str(e))
+
+
+class ListNew(BaseModel):
+    kind: str = "series"
+    name: str
+    description: str = ""
+    ordered: bool = True
+    gallery_ids: list[str] = []
+
+
+@app.post("/api/lists")
+def lists_create(body: ListNew):
+    try:
+        made = lists.create(body.kind, body.name, body.description, body.ordered)
+    except lists.ListError as e:
+        raise HTTPException(400, str(e))
+    if body.gallery_ids:
+        lists.add(made["id"], body.gallery_ids)
+    return _list_or_404(made["id"])
+
+
+@app.get("/api/lists/{list_id}")
+def lists_one(list_id: int):
+    return _list_or_404(list_id)
+
+
+class ListEdit(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    cover_id: str | None = None
+    clear_cover: bool = False
+    ordered: bool | None = None
+    order: list[str] | None = None     # every gallery, in their new order (those left out are removed)
+
+
+@app.post("/api/lists/{list_id}/edit")
+def lists_edit(list_id: int, body: ListEdit):
+    if lists.get(list_id) is None:
+        raise HTTPException(404, "No such list")
+    try:
+        if body.order is not None:
+            have = lists.item_ids(list_id)
+            keep = [g for g in dict.fromkeys(body.order) if g in have]
+            lists.remove(list_id, [g for g in have if g not in keep])
+            lists.reorder(list_id, keep)
+        lists.update(list_id, body.name, body.description, body.cover_id, body.clear_cover, body.ordered)
+    except lists.ListError as e:
+        raise HTTPException(400, str(e))
+    return _list_or_404(list_id)
+
+
+@app.delete("/api/lists/{list_id}")
+def lists_delete(list_id: int):
+    if lists.get(list_id) is None:
+        raise HTTPException(404, "No such list")
+    lists.delete(list_id)
+    return {"ok": True}
+
+
+class ListAdd(BaseModel):
+    gallery_ids: list[str]
+    at: int | None = None     # its place, from 0 (None: at the end)
+
+
+@app.post("/api/lists/{list_id}/add")
+def lists_add(list_id: int, body: ListAdd):
+    try:
+        lists.add(list_id, body.gallery_ids, body.at)
+    except LookupError:
+        raise HTTPException(404, "No such list")
+    return _list_or_404(list_id)
+
+
+class ListRemove(BaseModel):
+    gallery_ids: list[str]
+
+
+@app.post("/api/lists/{list_id}/remove")
+def lists_remove(list_id: int, body: ListRemove):
+    if lists.get(list_id) is None:
+        raise HTTPException(404, "No such list")
+    lists.remove(list_id, body.gallery_ids)
+    return _list_or_404(list_id)
+
+
+@app.get("/api/library/gallery/{gallery_id}/series")
+def gallery_series(gallery_id: str):
+    """The series a gallery is in, its part and its neighbours (as small cards), or null."""
+    s = lists.series_of(gallery_id)
+    if not s:
+        return None
+    near = {c["id"]: c for c in library.cards_of(stash(), [g for g in (s["prev"], s["next"]) if g])}
+    first_unread = None
+    marks = library.progress(s["ids"][: s["part"] - 1])
+    for n, gid in enumerate(s["ids"][: s["part"] - 1]):
+        if not (marks.get(gid) or {}).get("finished"):
+            first_unread = {"id": gid, "part": n + 1}
+            break
+    s.pop("ids")
+    return {**s, "prev": near.get(s["prev"]), "next": near.get(s["next"]), "first_unread": first_unread}
+
+
+@app.get("/api/galleries/search")
+def galleries_search(q: str = "", limit: int = 12):
+    """Galleries by title or file name, for pickers: {id, name}."""
+    q = q.strip()
+    if not q:
+        return []
+    got = library.galleries(stash(), {"q": q, "sort": "name", "direction": "asc", "page": 1,
+                                       "per_page": 30})["items"][: max(1, min(limit, 30))]
+    return [{"id": g["id"], "name": g["name"], "pages": g["pages"]} for g in got]
 
 
 class ReadingPosition(BaseModel):

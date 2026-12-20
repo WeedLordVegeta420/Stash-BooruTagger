@@ -64,6 +64,45 @@ function render() {
   $("top").hidden = false;
 }
 
+// Its series: "▤ Series: Name · Part 3 of 7 · ‹ Part 2 · Part 4 ›" (app/lists.py).
+let seriesInfo = null;
+async function loadSeriesLine() {
+  try { seriesInfo = await api(`/api/library/gallery/${galleryId}/series`); } catch { return; }
+  const box = $("series-line");
+  box.hidden = !seriesInfo;
+  if (!seriesInfo) { box.replaceChildren(); return; }
+  const s = seriesInfo;
+  const near = (g, label) => g ? el("a", { href: `/library/gallery/${g.id}`, title: g.name }, label) : null;
+  box.replaceChildren(...[
+    el("span", {}, el("span", { class: "muted" }, "▤ Series: "), el("a", { href: `/library/series/${s.id}` }, s.name)),
+    el("span", { class: "muted" }, `Part ${fmt(s.part)} of ${fmt(s.parts)}`),
+    near(s.prev, `‹ Part ${s.part - 1}`), near(s.next, `Part ${s.part + 1} ›`),
+    s.first_unread ? el("a", { class: "muted", href: `/library/gallery/${s.first_unread.id}`,
+      title: "An earlier part you haven't finished" }, `(Part ${s.first_unread.part} isn't finished)`) : null].filter(Boolean));
+}
+
+// The series part of the Edit form: one series at a time, and its place in it (blank: at the end,
+// or where it is). A new name makes a series.
+async function saveSeries() {
+  const pick = form.editors.series.get()[0] || null;
+  const part = parseInt($("f-part").value, 10) || null;
+  const cur = seriesInfo;
+  const same = pick && cur && String(cur.id) === String(pick.id);
+  if (!pick && !cur) return "";
+  if (!pick) {
+    await api(`/api/lists/${cur.id}/remove`, { method: "POST", body: { gallery_ids: [galleryId] } });
+    return `taken out of ${cur.name}`;
+  }
+  if (same && (part == null || part === cur.part)) return "";
+  if (!pick.id) {
+    await api("/api/lists", { method: "POST", body: { kind: "series", name: pick.name, gallery_ids: [galleryId] } });
+    return `the series “${pick.name}” made`;
+  }
+  await api(`/api/lists/${pick.id}/add`, { method: "POST", body: { gallery_ids: [galleryId],
+    at: part ? part - 1 : same ? cur.part - 1 : null } });
+  return same ? `now part ${part}` : `added to ${pick.name}`;
+}
+
 // A link shown by its site (and path, shortened): "example.com/works/123".
 function linkLabel(u) {
   try {
@@ -95,6 +134,11 @@ function startEdit() {
   editors.studio = entryEditor(studioBox, { items: g.studio ? [g.studio] : [], search: "/api/studios/search", kind: "studio", single: true, onChange: dirty });
   editors.performers = entryEditor(perfBox, { items: g.performers, search: "/api/performers/search", kind: "performer", onChange: dirty });
   editors.tags = entryEditor(tagBox, { items: g.tags, search: "/api/tags/search", kind: "tag", onChange: dirty });
+  const seriesBox = box3("series");
+  editors.series = entryEditor(seriesBox, { items: seriesInfo ? [{ id: String(seriesInfo.id), name: seriesInfo.name }] : [],
+    search: "/api/lists/search", kind: "series", single: true, onChange: dirty });
+  const part = el("input", { type: "number", id: "f-part", class: "gal-date", min: 1, value: seriesInfo?.part ?? "",
+    placeholder: "at the end", title: "Its place in the series (blank: at the end, or where it is)" });
   const urls = el("div", { class: "gal-urls" });
   const urlRow = (value = "") => {
     const row = el("div", { class: "gal-url-row" },
@@ -118,6 +162,8 @@ function startEdit() {
     ...field("Studio", studioBox),
     ...field("Performers", perfBox),
     ...field("Tags", tagBox),
+    ...field("Series", el("div", { class: "series-line" }, seriesBox, el("label", { class: "inline small", for: "f-part" }, "Part ", part),
+      el("span", { class: "muted small" }, "(one series at a time; a new name makes one)"))),
     ...field("Links", urls),
     ...field("Details", details, "f-details"),
     ...field("Cover", el("div", { class: "gal-cover-pick" }, coverNote, coverReset, coverKeep)),
@@ -195,7 +241,14 @@ async function saveEdit() {
   if (!sameEntries(performers, g.performers)) body.performers = performers.map(strip);
   if (!sameEntries(tags, g.tags)) body.tags = tags.map(strip);
   if (form.cover !== undefined) body.cover = form.cover;
-  if (!Object.keys(body).length) { stopEdit(true); return; }
+  if (!Object.keys(body).length) {
+    try {
+      const said = await saveSeries();
+      if (said) { await loadSeriesLine(); toast(`Saved: ${said}`); }
+    } catch (e) { toast(e.message, true); return; }
+    stopEdit(true);
+    return;
+  }
   $("f-save").disabled = true;
   $("f-status").textContent = "Saving in Stash…";
   let r;
@@ -213,11 +266,14 @@ async function saveEdit() {
   const before = g.tags;
   g = r;
   offerNeverCopy("galleries", before, r.tags, loadFromImages);
+  let said = "";
+  try { said = await saveSeries(); } catch (e) { toast(`Saved in Stash, but not the series: ${e.message}`, true); }
   stopEdit(true);
   render();
   loadFromImages();
   loadStudioTip();
-  toast("Saved in Stash" + (made.length ? ` (made ${made.join(" and ")})` : ""));
+  loadSeriesLine();
+  toast("Saved in Stash" + (made.length ? ` (made ${made.join(" and ")})` : "") + (said ? `; ${said}` : ""));
 }
 
 window.addEventListener("beforeunload", (e) => { if (form?.dirty) e.preventDefault(); });
@@ -413,6 +469,9 @@ async function init() {
   // Back to the list it came from (its filters and page are in that page's URL).
   if (document.referrer.startsWith(location.origin + "/library?") || document.referrer === location.origin + "/library") {
     $("back").href = document.referrer;
+  } else if (document.referrer.startsWith(location.origin + "/library/series/")) { // (from its series' page)
+    $("back").href = document.referrer;
+    $("back").textContent = "← Series";
   }
   [settings, g] = await Promise.all([loadSettings(), api(`/api/library/gallery/${galleryId}`)]);
   $("cover").src = g.cover_id ? imageUrl(g.cover_id, "thumbnail") : "";
@@ -423,6 +482,7 @@ async function init() {
   loadFavImages();
   loadPageRatings();
   loadStudioTip();
+  loadSeriesLine();
   $("similar-section").hidden = false;
   similarRows($("similar"), { kind: "gallery", id: galleryId, limit: 12, ratingSystem: settings.rating_system });
   $("more").onclick = () => renderPages(true);

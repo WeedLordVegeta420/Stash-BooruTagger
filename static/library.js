@@ -28,6 +28,7 @@ function toParams() {
   }
   for (const id of ["status", "pending", "rating"]) if ($(id).value) p.set(id, $(id).value);
   if ($("favorites").checked) p.set("favorites", "true");
+  if ($("series-cards")?.checked) p.set("series_cards", "true");
   p.set("sort", $("sort").value);
   p.set("direction", $("direction").dataset.value);
   if ($("sort").value === "random") p.set("seed", state.seed);
@@ -44,6 +45,7 @@ function fromParams(p) {
     state[k] = p.get(k) && k !== FIXED ? { id: p.get(k), name: p.get(`${k}_name`) || p.get(k) } : null;
   }
   $("favorites").checked = p.get("favorites") === "true";
+  if ($("series-cards")) $("series-cards").checked = p.get("series_cards") === "true";
   for (const id of ["status", "pending", "rating", "sort", "per-page"]) {
     const v = p.get(id === "per-page" ? "per_page" : id);
     if (v && [...$(id).options].some((o) => o.value === v)) $(id).value = v;
@@ -96,7 +98,8 @@ async function load({ push = false } = {}) {
   if (FIXED) params.set(FIXED, FIXED_ID);
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
-  if (state.similar || $("status").value || $("pending").value || ["read", "time", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
+  if (state.similar || $("status").value || $("pending").value || $("series-cards")?.checked ||
+      ["read", "time", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
   let data;
   try {
     data = await api("/api/library/galleries?" + params);
@@ -122,6 +125,7 @@ function restart() {
 
 // ---------------------------------------------------------------- rendering
 function card(g) {
+  if (g.series_card) return seriesCard(g.series_card); // (One card per series)
   // Ordered by read time: that time leads the line under the name.
   const meta = g.score != null ? [`${Math.round(g.score * 100)}% alike`, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].join(" · ")
     : $("sort").value === "time" && g.progress?.seconds
@@ -163,6 +167,7 @@ function pick(e) {
   if (!c) return;
   e.preventDefault();
   e.stopPropagation(); // (not the card's link, nor its ♡)
+  if (c.classList.contains("lib-series-card")) { toast("A series can't be picked here: open it to work on its parts"); return; }
   const order = (state.data?.items || []).map((g) => g.id);
   const id = c.dataset.id;
   if (e.shiftKey && selection.last != null && order.includes(selection.last)) {
@@ -232,7 +237,8 @@ async function init() {
   }
   let typing;
   $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(restart, 350); };
-  for (const id of ["status", "pending", "rating", "favorites", "per-page"]) $(id).onchange = restart;
+  for (const id of ["status", "pending", "rating", "favorites", "per-page", "series-cards"]) if ($(id)) $(id).onchange = restart;
+  for (const b of $("views")?.querySelectorAll("button[data-href]") || []) b.onclick = () => { location.href = b.dataset.href; };
   $("sort").onchange = () => {
     // Names read A-Z; the rest newest/biggest/best first.
     setDirection($("sort").value === "name" ? "asc" : "desc");
@@ -260,7 +266,7 @@ async function init() {
   $("select-toggle").onclick = () => selecting(true);
   $("bulk-done").onclick = () => selecting(false);
   $("bulk-none").onclick = () => { selection.ids.clear(); showSelection(); };
-  $("bulk-page").onclick = () => { for (const g of state.data?.items || []) selection.ids.add(g.id); showSelection(); };
+  $("bulk-page").onclick = () => { for (const g of state.data?.items || []) if (!g.series_card) selection.ids.add(g.id); showSelection(); };
   $("bulk-read").onclick = () => markSelected(true);
   $("bulk-unread").onclick = () => markSelected(false);
   document.addEventListener("keydown", (e) => {
