@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Want to Read · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body class="library-page">
+<script src="/static/nav.js"></script>
+<script src="/static/help.js"></script>
+<!-- /library/want: the Want to Read queue (a view of the Galleries tab), in your order. -->
+<header class="page-bar">
+  <span id="views" class="seg lib-views" role="group" aria-label="Show">
+    <button type="button" data-href="/library" title="Every gallery">Galleries</button>
+    <button type="button" data-href="/library/series" title="Galleries you've put in order as a series">Series</button>
+    <button type="button" class="on" aria-pressed="true" title="Your queue of galleries to read next">🔖 Want to Read</button>
+  </span>
+  <h1 class="page-title" id="title">Want to Read</h1>
+  <span id="summary" class="muted small"></span>
+  <span class="spacer"></span>
+  <button id="reorder" type="button" hidden title="Put the queue in order: drag, or ↑ ↓">⇅ Reorder</button>
+</header>
+
+<main class="lib-main" id="lib-main">
+  <div class="lib-head">
+    <div class="row lib-filters">
+      <span class="muted small">In the order you'll read them: the first is next. Finishing one takes it off (Settings → Library).</span>
+      <div class="spacer"></div>
+      <div class="gal-zoom" title="Cover size">
+        <button id="zoom-out" type="button" title="Smaller">−</button>
+        <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
+        <button id="zoom-in" type="button" title="Larger">+</button>
+      </div>
+    </div>
+  </div>
+  <form id="order-form" class="series-form want-order" hidden></form>
+  <div id="grid" class="lib-grid" aria-live="polite"></div>
+  <p id="empty" class="muted lib-empty" hidden>Nothing queued yet. Mark galleries with 🔖 (on their cards, or on their page) to line them up here.</p>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/library-common.js"></script>
+<script src="/static/want.js"></script>
+</body>
+</html>

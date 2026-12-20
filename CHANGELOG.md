@@ -9,6 +9,10 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Want to Read**: one queue of galleries to read next, in your order. 🔖 on a gallery's card or page
+  adds it (a series part offers the series' other unfinished parts too); Galleries → 🔖 Want to Read
+  shows it with ⇅ Reorder; a Dashboard shelf and a Galleries filter. Finishing a gallery takes it off
+  (Settings → Library).
 - **Series**: put galleries in order as the parts of one story. You choose what's in a series and
   its order; they're kept in the app (Stash's Groups hold only scenes).
   - **Series** beside Galleries lists them all, with their parts and how far you've read.

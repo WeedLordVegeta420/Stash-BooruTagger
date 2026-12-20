@@ -69,3 +69,27 @@ def test_the_api_lists_a_series_and_a_gallerys_place(monkeypatch):
     assert api.delete(f"/api/lists/{sid}").json() == {"ok": True}
     assert api.get(f"/api/lists/{sid}").status_code == 404
     assert api.get("/api/library/gallery/3/series").json() is None
+
+
+def test_want_to_read_is_one_queue_that_finished_galleries_leave(settings, monkeypatch):
+    assert lists.want_id() is None and lists.want_ids() == []
+    api = TestClient(main.app)
+    monkeypatch.setattr(main, "stash", lambda: None)
+    assert api.post("/api/want/add", json={"gallery_ids": ["5", "6", "7"]}).json() == {"ids": ["5", "6", "7"]}
+    assert api.post("/api/want/add", json={"gallery_ids": ["7"], "at": 0}).json()["ids"] == ["7", "5", "6"]
+    assert api.post("/api/want/order", json={"gallery_ids": ["6", "7"]}).json()["ids"] == ["6", "7"]   # 5 left out: off
+    assert api.post("/api/want/remove", json={"gallery_ids": ["6"]}).json()["ids"] == ["7"]
+    wid = lists.want_id()
+    lists.on_finished(["7"])
+    assert lists.want_ids() == []
+    settings(want_remove_finished=False)
+    lists.add(wid, ["8"])
+    lists.on_finished(["8"])
+    assert lists.want_ids() == ["8"]
+    # A series' unfinished parts join at the end, in order.
+    s = lists.create("series", "Saga")
+    lists.add(s["id"], ["1", "2", "3", "8"])
+    monkeypatch.setattr(library, "progress", lambda ids: {"1": {"finished": True}})
+    assert api.post(f"/api/want/series/{s['id']}").json() == {"added": ["2", "3"], "ids": ["8", "2", "3"]}
+    assert api.post("/api/want/series/999").status_code == 404
+    assert lists.want_id() == wid                                   # still the one queue

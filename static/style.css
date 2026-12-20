@@ -643,6 +643,13 @@ body:has(#top[hidden]) .page-actions, body:has(#edit-form:not([hidden])) .page-a
 .lib-card:hover .lib-fav, .gal-page:hover .lib-fav, .lib-fav.on, .lib-fav:focus-visible { opacity: 1; }
 .gal-page-fav { font-size: 15px; }
 .lib-fav.on { color: #ff4d6d; }
+/* 🔖 Want to Read: under the ♥, shown on hover, and always (bright) when queued. */
+.lib-want { position: absolute; top: 32px; right: 4px; z-index: 2; padding: 0 5px; font-size: 14px; line-height: 1.4; border: 0;
+  border-radius: 8px; background: #000a; opacity: 0; filter: grayscale(1) brightness(1.4); transition: opacity .15s; cursor: pointer; }
+.lib-card:hover .lib-want, .lib-want.on, .lib-want:focus-visible { opacity: 1; }
+.lib-want.on { filter: none; }
+.lib-grid.selecting .lib-want { display: none; }
+.want-btn.on { border-color: var(--accent); color: var(--accent); }
 .lib-card-read { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A studio's or performer's page. */
 .person-picture img { display: block; width: 100%; height: auto; }

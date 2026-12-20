@@ -198,7 +198,7 @@ def _find_filter(q: dict, page: int, per_page: int) -> dict:
 
 def _all_ids(client: StashClient, q: dict) -> list[str]:
     """Every matching gallery's id in the chosen order (seconds on a big library: kept a while)."""
-    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards")))
+    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards", "want")))
     with _lock:
         hit = _ids_cache.get(key)
         if hit and time.time() - hit[0] < IDS_SECONDS:
@@ -266,7 +266,13 @@ def galleries(client: StashClient, q: dict) -> dict:
     if q.get("series_cards"):
         from . import lists
         in_series = lists.series_ids() or None
-    if status or waiting or in_series or q.get("sort") in ("read", "time", "o"):
+    want_only = None
+    if q.get("want"):  # only those in Want to Read
+        from . import lists
+        want_only = set(lists.want_ids())
+        if not want_only:
+            return {"count": 0, "page": 1, "pages": 1, "per_page": per_page, "items": []}
+    if status or waiting or in_series or want_only or q.get("sort") in ("read", "time", "o"):
         # Only galleries with images waiting for review, or gallery tags to add (both kept in the app).
         keep = pending.gallery_ids(client, waiting) if waiting else None
         if q.get("sort") == "read":
@@ -305,6 +311,8 @@ def galleries(client: StashClient, q: dict) -> dict:
                 ids = all_ids
         if keep is not None:
             ids = [i for i in ids if i in keep]
+        if want_only is not None:
+            ids = [i for i in ids if i in want_only]
         if in_series:
             seen: set[int] = set()
             ids = [i for i in ids if i not in in_series or (in_series[i][0] not in seen and not seen.add(in_series[i][0]))]
@@ -321,7 +329,7 @@ def galleries(client: StashClient, q: dict) -> dict:
         if page > pages and count:
             return galleries(client, {**q, "page": pages})
     marks = progress([g["id"] for g in items])
-    cards = with_o(client, [summary(g, marks.get(g["id"])) for g in items])
+    cards = with_want(with_o(client, [summary(g, marks.get(g["id"])) for g in items]))
     if in_series:
         _series_cards(client, cards, in_series)
     return {"count": count, "page": page, "pages": pages, "per_page": per_page, "items": cards}
@@ -367,8 +375,17 @@ def cards_of(client: StashClient, ids: list[str], scores: list[float] | None = N
     items = _by_ids(client, ids)
     marks = progress([g["id"] for g in items])
     score = dict(zip(ids, scores or []))
-    return with_o(client, [{**summary(g, marks.get(g["id"])), **({"score": score[g["id"]]} if g["id"] in score else {})}
-                           for g in items])
+    return with_want(with_o(client, [{**summary(g, marks.get(g["id"])), **({"score": score[g["id"]]} if g["id"] in score else {})}
+                                     for g in items]))
+
+
+def with_want(cards: list[dict]) -> list[dict]:
+    """Mark the gallery cards in Want to Read (their 🔖)."""
+    from . import lists
+    queued = set(lists.want_ids()) if cards else set()
+    for c in cards:
+        c["want"] = c["id"] in queued
+    return cards
 
 
 def with_o(client: StashClient, cards: list[dict]) -> list[dict]:
@@ -444,7 +461,12 @@ def gallery(client: StashClient, gallery_id: str) -> dict | None:
             "title": g.get("title") or "", "urls": g.get("urls") or [],
             "performers": g.get("performers") or [], "tags": g.get("tags") or [],
             "page_list": pages_of(client, gallery_id), "prefs": _prefs(row), "defaults": reader_defaults(),
-            "position": row["page"] if row else 0}
+            "position": row["page"] if row else 0, "want": _queued(gallery_id)}
+
+
+def _queued(gallery_id: str) -> bool:
+    from . import lists
+    return gallery_id in lists.want_ids()
 
 
 def gallery_summary(client: StashClient, gallery_id: str) -> dict | None:
@@ -593,6 +615,9 @@ def save_position(client: StashClient, gallery_id: str, session: str, page: int,
                  finished = MAX(finished, :fin), in_progress = 1 - :fin
                  WHERE gallery_id = :id""",
               {"page": page, "pages": pages, "now": now, "fin": int(finished), "id": gallery_id})
+    if finished:
+        from . import lists
+        lists.on_finished([gallery_id])
     s = c.execute("SELECT * FROM reading_sessions WHERE id = ?", (session,)).fetchone()
     if s is None:
         c.execute("""INSERT INTO reading_sessions (id, gallery_id, started, ended, first_page, last_page, turns,
@@ -623,6 +648,8 @@ def mark_read(client: StashClient, gallery_id: str, now: float | None = None, g:
                          last_read = ?, first_read = COALESCE(first_read, ?),
                          pages = CASE WHEN pages = 0 THEN ? ELSE pages END WHERE gallery_id = ?""",
                       (now, now, g.get("image_count") or 0, gallery_id))
+    from . import lists
+    lists.on_finished([gallery_id])
 
 
 BULK_MAX = 1000  # galleries marked in one go

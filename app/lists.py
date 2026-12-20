@@ -289,3 +289,67 @@ def search(kind: str, q: str, limit: int = 12) -> list[dict]:
              if q in r["name"].casefold()]
     found.sort(key=lambda x: (not x[0].casefold().startswith(q), len(x[0])))
     return [{"id": str(i), "name": n} for n, i in found[:limit]]
+
+
+# ---- Want to Read: one ordered queue of galleries to read next --------------------------------
+WANT_NAME = "Want to Read"
+SHELF = 12
+
+
+def want_id(create: bool = False) -> int | None:
+    r = db.conn().execute("SELECT id FROM lists WHERE kind = 'want' ORDER BY id LIMIT 1").fetchone()
+    if r:
+        return r[0]
+    return create_raw_want() if create else None
+
+
+def create_raw_want() -> int:
+    now = time.time()
+    with db.conn() as c:
+        cur = c.execute("INSERT INTO lists (kind, name, description, ordered, created, updated) VALUES ('want', ?, '', 1, ?, ?)",
+                        (WANT_NAME, now, now))
+    return cur.lastrowid
+
+
+def want_ids() -> list[str]:
+    wid = want_id()
+    return item_ids(wid) if wid else []
+
+
+def on_finished(gallery_ids: list[str]) -> None:
+    """Finished galleries leave Want to Read (Settings → Library: want_remove_finished)."""
+    from .config import get_settings
+    wid = want_id()
+    if wid and gallery_ids and get_settings().want_remove_finished:
+        have = set(item_ids(wid))
+        gone = [g for g in gallery_ids if str(g) in have]
+        if gone:
+            remove(wid, gone)
+
+
+def want_page(client: StashClient) -> dict:
+    wid = want_id()
+    if wid is None:
+        return {"id": None, "kind": "want", "name": WANT_NAME, "items": [], "count": 0, "read": 0, "finished": 0}
+    got = page(client, wid)
+    return got
+
+
+def want_shelf(client: StashClient) -> dict:
+    ids = want_ids()
+    return {"items": library.cards_of(client, ids[:SHELF]), "count": len(ids)}
+
+
+def series_to_want(series_id: int) -> list[str]:
+    """A series' parts not finished yet, in order, added to the end of Want to Read (those already
+    there keep their place)."""
+    s = get(series_id)
+    if s is None or s["kind"] != "series":
+        raise LookupError("No such series")
+    parts = item_ids(series_id)
+    marks = library.progress(parts)
+    have = set(want_ids())
+    todo = [g for g in parts if not (marks.get(g) or {}).get("finished") and g not in have]
+    if todo:
+        add(want_id(create=True), todo)
+    return todo

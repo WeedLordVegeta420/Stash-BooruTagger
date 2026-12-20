@@ -48,6 +48,22 @@ async function takeOff(g) {
   } });
 }
 
+// Want to Read: the queue's first dozen, in order; the cover opens the reader, × takes it off.
+function wantCard(g, n) {
+  const remove = el("button", { type: "button", class: "lib-shelf-x", title: "Take off Want to Read",
+    "aria-label": "Take off Want to Read", onclick: async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      try { await api("/api/want/remove", { method: "POST", body: { gallery_ids: [g.id] } }); } catch (err) { toast(err.message, true); return; }
+      await loadShelves();
+      toast("Taken off Want to Read", false, { label: "Undo", run: async () => {
+        try { await api("/api/want/add", { method: "POST", body: { gallery_ids: [g.id], at: n } }); await loadShelves(); }
+        catch (err) { toast(err.message, true); }
+      } });
+    } }, "×");
+  return galleryCard({ ...g, want: null }, { ratingSystem: settings.rating_system, coverHref: `/read/${g.id}`, corner: remove,
+    meta: [`#${n + 1}`, g.circle || g.studio?.name, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].filter(Boolean).join(" · ") });
+}
+
 function finishedCard(g) {
   const again = el("button", { type: "button", class: "lib-again", title: "Read it again from the start",
     onclick: (e) => { e.preventDefault(); e.stopPropagation(); location.href = `/read/${g.id}?page=1`; } }, "Read again");
@@ -65,6 +81,13 @@ async function loadShelves() {
     $("continue-empty").hidden = c.items.length > 0;
     $("continue-empty").textContent = "Galleries you're partway through show up here" +
       (c.days > 0 ? ` (until ${c.days} days go by without reading them).` : ".");
+  }
+  const w = d.want;
+  $("want").hidden = !w;
+  if (w) {
+    $("want-row").replaceChildren(...w.items.map(wantCard));
+    $("want-note").textContent = w.count > w.items.length ? `${fmt(w.items.length)} of ${fmt(w.count)}` : w.count ? `(${fmt(w.count)})` : "";
+    $("want-empty").hidden = w.items.length > 0;
   }
   const f = d.finished;
   $("finished").hidden = !f;
@@ -328,7 +351,7 @@ async function loadStats(range) {
 
 // ---------------------------------------------------------------- start
 async function init() {
-  for (const row of ["continue-row", "finished-row", "reread-row", "o-top-row", "o-dense-row"]) {
+  for (const row of ["continue-row", "want-row", "finished-row", "reread-row", "o-top-row", "o-dense-row"]) {
     $(row).classList.add("lib-grid-row");
   }
   sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("lib-main"),

@@ -487,6 +487,13 @@ async function init() {
   similarRows($("similar"), { kind: "gallery", id: galleryId, limit: 12, ratingSystem: settings.rating_system });
   $("more").onclick = () => renderPages(true);
   $("edit").onclick = startEdit;
+  const showWantHere = (on) => {
+    $("want").textContent = on ? "🔖 In Want to Read" : "🔖 Want to read";
+    $("want").classList.toggle("on", on);
+    $("want").title = on ? "It's in your Want to Read queue (click to take it off)" : "Add it to your Want to Read queue";
+  };
+  showWantHere(!!g.want);
+  $("want").onclick = () => toggleWant(g, showWantHere);
   $("pages").addEventListener("click", pickCover);
   $("organized").onchange = () => edit({ organized: $("organized").checked });
   $("favorite").onchange = () => edit({ favorite: $("favorite").checked });

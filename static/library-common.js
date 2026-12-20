@@ -318,6 +318,7 @@ function galleryCard(g, { ratingSystem, meta, href, coverHref, corner } = {}) {
     p?.finished ? el("span", { class: "lib-badge done", title: progressText(p) },
       p.reads > 1 ? `✓ Finished ×${p.reads}` : "✓ Finished") : null,
     favoriteButton(Object.assign(g, { kind: "gallery" })),
+    g.want != null ? wantButton(g) : null,
     corner || null,
     g.o ? el("span", { class: "lib-o", title: `O count: ${g.o} (its pages together)` }, `💦 ${fmt(g.o)}`) : null,
     share != null ? el("div", { class: "lib-progress", title: progressText(p) }, el("div", { style: `width:${share * 100}%` })) : null);
@@ -371,6 +372,41 @@ async function toggleFavorite(item, button) {
     item.favorite = next;
     if (button) showFavorite(button, next);
   } catch (e) { toast(e.message, true); }
+}
+
+// Want to Read (app/lists.py): 🔖 on a gallery card (on hover, or always when it's queued) and on
+// its page. Adding a part of a series offers the series' other unfinished parts too.
+function wantButton(g) {
+  const b = el("button", { type: "button", class: "lib-want",
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleWant(g, (on) => showWant(b, on)); } });
+  showWant(b, g.want);
+  return b;
+}
+function showWant(button, on) {
+  button.textContent = "🔖";
+  button.classList.toggle("on", !!on);
+  button.title = on ? "In Want to Read (click to take it off)" : "Add to Want to Read";
+  button.setAttribute("aria-pressed", String(!!on));
+}
+async function toggleWant(g, show) {
+  const next = !g.want;
+  try {
+    await api(`/api/want/${next ? "add" : "remove"}`, { method: "POST", body: { gallery_ids: [g.id] } });
+  } catch (e) { toast(e.message, true); return; }
+  g.want = next;
+  show(next);
+  if (!next) { toast("Taken off Want to Read"); return; }
+  const s = await api(`/api/library/gallery/${g.id}/series`).catch(() => null);
+  if (s && s.parts > 1) {
+    toast(`Added to Want to Read (part ${s.part} of ${s.name})`, false, { label: "Add the whole series", run: async () => {
+      try {
+        const r = await api(`/api/want/series/${s.id}`, { method: "POST" });
+        toast(r.added.length ? `Added ${fmt(r.added.length)} more ${r.added.length === 1 ? "part" : "parts"} of ${s.name}` : "Its other parts are finished or queued already");
+      } catch (e) { toast(e.message, true); }
+    } });
+  } else {
+    toast("Added to Want to Read");
+  }
 }
 
 // The rating control, as on the Tagging page: stars (5 or 10) or a 0.0-10.0 box, by the Settings'

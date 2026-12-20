@@ -174,6 +174,11 @@ def series_page(list_id: str = ""):
     return FileResponse(ROOT / "static" / "series.html")
 
 
+@app.get("/library/want")
+def want_page():
+    return FileResponse(ROOT / "static" / "want.html")
+
+
 @app.get("/library/images")
 def images_page():
     return FileResponse(ROOT / "static" / "images.html")
@@ -193,14 +198,14 @@ def reader_page(gallery_id: str):
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
                       direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60,
-                      similar: str = "", by: str = "content", series_cards: bool = False):
+                      similar: str = "", by: str = "content", series_cards: bool = False, want: bool = False):
     if similar:  # galleries like this one, most alike first (no other filters then)
         return _similar_gallery_page(similar, _similar_kind(by), page, per_page)
     if sort not in (*library.SORTS, "read", "time", "o"):
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
                                        "rating": rating, "status": status, "pending": pending,
-                                       "favorites": favorites, "series_cards": series_cards,
+                                       "favorites": favorites, "series_cards": series_cards, "want": want,
                                        "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})
 
@@ -574,6 +579,52 @@ def gallery_series(gallery_id: str):
     return {**s, "prev": near.get(s["prev"]), "next": near.get(s["next"]), "first_unread": first_unread}
 
 
+# Want to Read: one ordered queue (a list of kind "want", made when first used).
+@app.get("/api/want")
+def want_list():
+    return lists.want_page(stash())
+
+
+class WantIds(BaseModel):
+    gallery_ids: list[str]
+    at: int | None = None
+
+
+@app.post("/api/want/add")
+def want_add(body: WantIds):
+    lists.add(lists.want_id(create=True), body.gallery_ids, body.at)
+    return {"ids": lists.want_ids()}
+
+
+@app.post("/api/want/remove")
+def want_remove(body: WantIds):
+    wid = lists.want_id()
+    if wid:
+        lists.remove(wid, body.gallery_ids)
+    return {"ids": lists.want_ids()}
+
+
+@app.post("/api/want/order")
+def want_order(body: WantIds):
+    """The whole queue in its new order (any left out are taken off)."""
+    wid = lists.want_id(create=True)
+    have = lists.item_ids(wid)
+    keep = [g for g in dict.fromkeys(body.gallery_ids) if g in have]
+    lists.remove(wid, [g for g in have if g not in keep])
+    lists.reorder(wid, keep)
+    return {"ids": lists.want_ids()}
+
+
+@app.post("/api/want/series/{series_id}")
+def want_series(series_id: int):
+    """Add a series' unfinished parts, in order."""
+    try:
+        added = lists.series_to_want(series_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    return {"added": added, "ids": lists.want_ids()}
+
+
 @app.get("/api/galleries/search")
 def galleries_search(q: str = "", limit: int = 12):
     """Galleries by title or file name, for pickers: {id, name}."""
@@ -617,6 +668,7 @@ def library_dashboard():
     s, client = get_settings(), stash()
     return {"continue": reading_dashboard.continue_reading(client) if s.dashboard_continue else None,
             "finished": reading_dashboard.recently_finished(client) if s.dashboard_finished else None,
+            "want": lists.want_shelf(client) if s.dashboard_want else None,
             "stats": s.dashboard_stats}
 
 
