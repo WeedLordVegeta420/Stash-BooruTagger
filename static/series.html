@@ -38,6 +38,15 @@
     <div class="lib-head">
     <div class="row lib-filters">
       <input id="q" type="search" placeholder="Search series…" title="Searches the names">
+      <select id="list-sort" title="Order">
+        <option value="updated">Recently changed</option>
+        <option value="read">Recently read</option>
+        <option value="name">Name</option>
+        <option value="created">Newest</option>
+        <option value="count">Size</option>
+        <option value="progress">Progress</option>
+      </select>
+      <button id="list-direction" type="button" class="dir-btn"></button>
       <div class="spacer"></div>
       <div class="gal-zoom" title="Cover size">
         <button id="zoom-out" type="button" title="Smaller">−</button>

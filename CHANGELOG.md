@@ -22,7 +22,8 @@ breaking changes; they'll be called out here.
   (Settings → Library).
 - **Series**: put galleries in order as the parts of one story. You choose what's in a series and
   its order; they're kept in the app (Stash's Groups hold only scenes).
-  - **Series** beside Galleries lists them all, with their parts and how far you've read.
+  - **Series** beside Galleries lists them all, with their parts and how far you've read, sorted
+    by recently changed, recently read, name, newest, size or progress (Collections too).
   - A series' page shows its parts in order with Start, Continue or Next, and ✎ Edit to name it,
     add and order its parts (drag or ↑↓), and pick its cover.
   - A gallery's page shows its series and its part (with the parts before and after); + Series

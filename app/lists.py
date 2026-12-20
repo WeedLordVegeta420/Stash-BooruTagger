@@ -264,7 +264,8 @@ def page(client: StashClient, list_id: int, items: bool = True) -> dict | None:
 
 
 def all_of(client: StashClient, kind: str, q: str = "") -> list[dict]:
-    """Every list of a kind, newest change first, with its size, reading progress and cover."""
+    """Every list of a kind, newest change first, with its size, reading progress (and when any of it
+    was last read) and cover."""
     _check_kind(kind)
     rows = [_row(r) for r in db.conn().execute("SELECT * FROM lists WHERE kind = ? ORDER BY updated DESC", (kind,))]
     q = q.strip().casefold()
@@ -287,6 +288,7 @@ def all_of(client: StashClient, kind: str, q: str = "") -> list[dict]:
         out.append({**r, "count": len(ids),
                     "read": sum(1 for g in ids if g in marks),
                     "finished": sum(1 for g in ids if (marks.get(g) or {}).get("finished")),
+                    "last_read": max((marks[g].get("last_read") or 0 for g in ids if g in marks), default=None) or None,
                     "cover_image": cover.get("cover_id") if cover else None})
     return out
 

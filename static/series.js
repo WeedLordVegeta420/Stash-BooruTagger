@@ -17,13 +17,45 @@ const ordered = () => KIND === "series" || !!series?.ordered;
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 // ---------------------------------------------------------------- every series / collection
-let searchTimer;
+let searchTimer, listed = null;
+// Their order (kept per kind): each sort has its natural direction (names A-Z, the rest most first);
+// ↑↓ turns it round. Never read ones go last when sorted by reading.
+const LIST_SORT_KEY = `${KIND}-list-sort`;
+const SORTS = {
+  updated: (s) => s.updated, read: (s) => s.last_read ?? -Infinity, name: (s) => s.name.toLocaleLowerCase(), created: (s) => s.created,
+  count: (s) => s.count, progress: (s) => (s.count ? s.finished / s.count : -1) + (s.count ? s.read / s.count : 0) / 1e3,
+};
+function listOrder() {
+  const saved = JSON.parse(localStorage.getItem(LIST_SORT_KEY) || "{}");
+  return { sort: SORTS[saved.sort] ? saved.sort : "updated", dir: saved.dir === "asc" || saved.dir === "desc" ? saved.dir : null };
+}
+function natural(sort) { return sort === "name" ? "asc" : "desc"; }
+function showListOrder() {
+  const { sort, dir } = listOrder();
+  const d = dir || natural(sort);
+  $("list-sort").value = sort;
+  $("list-direction").textContent = d === "asc" ? "↑" : "↓";
+  $("list-direction").title = d === "asc" ? "Ascending" : "Descending";
+}
+function sorted(all) {
+  const { sort, dir } = listOrder();
+  const key = SORTS[sort], sign = (dir || natural(sort)) === "asc" ? 1 : -1;
+  return [...all].sort((a, b) => {
+    const x = key(a), y = key(b);
+    if (sort === "read" && (x === -Infinity) !== (y === -Infinity)) return x === -Infinity ? 1 : -1;  // (never read: last)
+    return (x < y ? -1 : x > y ? 1 : 0) * sign || a.name.localeCompare(b.name);
+  });
+}
+function drawList() {
+  $("series-grid").replaceChildren(...sorted(listed).map(K.card));
+}
 async function loadList() {
   let all;
   try {
     all = await api("/api/lists?" + new URLSearchParams({ kind: KIND, q: $("q").value.trim() }));
   } catch (e) { toast(e.message, true); return; }
-  $("series-grid").replaceChildren(...all.map(K.card));
+  listed = all;
+  drawList();
   $("summary").textContent = all.length ? plural(all.length, K.one, K.many) : "";
   $("list-empty").hidden = !!all.length;
   $("list-empty").textContent = $("q").value.trim() ? `No ${K.many} by that name.`
@@ -277,6 +309,18 @@ async function init() {
     sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("series-grid"),
                  storageKey: "library-cover-size", fallback: 170 });
     $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadList, 250); });
+    showListOrder();
+    $("list-sort").onchange = () => {
+      localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ sort: $("list-sort").value }));
+      showListOrder();
+      if (listed) drawList();
+    };
+    $("list-direction").onclick = () => {
+      const { sort, dir } = listOrder();
+      localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ sort, dir: (dir || natural(sort)) === "asc" ? "desc" : "asc" }));
+      showListOrder();
+      if (listed) drawList();
+    };
     await loadList();
     return;
   }
