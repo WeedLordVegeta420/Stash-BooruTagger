@@ -29,6 +29,7 @@
         <label class="inline"><input type="radio" name="kind" value="galleries"> Copy tags to galleries</label>
         <label class="inline"><input type="radio" name="kind" value="studios"> …to studios</label>
         <label class="inline"><input type="radio" name="kind" value="performers"> …to performers</label>
+        <label class="inline"><input type="radio" name="kind" value="ratings" title="Rate galleries, performers and studios from your rated images"> Ratings</label>
       </div>
       <div id="image-fields">
       <label>Images
@@ -94,6 +95,24 @@
           <p class="muted small">Over 2,000 tagged images, a random 2,000 are counted. Never copied: the marker tag, <i>Favorite</i>, and the tags listed under <a href="/settings#gallery-tags">Settings → Copying tags up</a>. Defaults are there too.</p>
         </div>
       </details>
+      </div>
+      <div id="rating-fields" hidden>
+      <p class="muted small">Rates each gallery from its rated pages, and performers and studios from their galleries (one vote
+        each), pulled towards your library's average rating, plus small boosts. Ratings you set yourself are left alone.
+        Weights, minimums and boosts: <a href="/settings#ratings">Settings → Ratings</a>.</p>
+      <fieldset>
+        <legend>Rate</legend>
+        <label class="inline"><input type="checkbox" name="r_galleries" checked> Galleries</label>
+        <label class="inline"><input type="checkbox" name="r_performers" checked> Performers</label>
+        <label class="inline"><input type="checkbox" name="r_studios" checked> Studios</label>
+      </fieldset>
+      <fieldset>
+        <legend>Mode</legend>
+        <label class="inline"><input type="radio" name="r_mode" value="dry_run" checked> Dry run: write nothing, show what each rating would be</label>
+        <label class="inline"><input type="radio" name="r_mode" value="apply"> Write the ratings to Stash</label>
+      </fieldset>
+      <label class="inline"><input type="checkbox" name="r_replace"> <span>Also replace ratings the app didn't set <span class="hint">(once, for a first run: ratings already there count as yours otherwise, and are never changed)</span></span></label>
+      <p class="muted small" id="rating-rules"></p>
       </div>
       <p id="estimate" class="muted small"></p>
       <div class="row">

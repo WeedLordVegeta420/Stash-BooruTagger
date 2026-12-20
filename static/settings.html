@@ -128,6 +128,34 @@
       <label class="inline"><input name="gallery_remove_never" type="checkbox"> Copy jobs also take off never-copy tags <span class="hint">(only ones copy jobs added; Undo job puts them back)</span></label>
     </section>
 
+    <section class="settings-section" id="ratings">
+      <h2>Ratings</h2>
+      <p class="hint">Galleries rated from their rated pages, and performers and studios from their galleries, by a ratings job on the Batch jobs page. Each is the average of its ratings, pulled towards your library's average as if it had a few more ratings at that average, plus small boosts. Ratings you set yourself are never changed.</p>
+      <h3 class="settings-h3">Galleries</h3>
+      <label class="inline">Only with at least
+        <input name="rating_min_pages" type="number" min="1" step="1" class="days-input"> rated pages</label>
+      <label class="inline">Weight of the library average
+        <input name="rating_gallery_weight" type="number" min="0" step="0.5" class="days-input"> <span class="hint">(as if it had this many more pages rated at the average)</span></label>
+      <h3 class="settings-h3">Performers and studios</h3>
+      <label class="inline">Only with at least
+        <input name="rating_min_galleries" type="number" min="1" step="1" class="days-input"> rated galleries <span class="hint">(one vote per gallery, whatever its size)</span></label>
+      <label class="inline">Weight of the library average
+        <input name="rating_owner_weight" type="number" min="0" step="0.5" class="days-input"> <span class="hint">(as if it had this many more galleries rated at the average)</span></label>
+      <h3 class="settings-h3">Boosts</h3>
+      <p class="hint">Rating points added for each, times ln(1 + how many): 0.1 adds 0.24 for 10, 0.46 for 100. 0 turns one off.</p>
+      <label class="inline">Favorite pages
+        <input name="rating_favorite_boost" type="number" min="0" max="5" step="0.05" class="days-input"> <span class="hint">(pages with the Favorite tag)</span></label>
+      <label class="inline">O count
+        <input name="rating_o_boost" type="number" min="0" max="5" step="0.05" class="days-input"> <span class="hint">(the O counts of its images)</span></label>
+      <label class="inline">Reading
+        <input name="rating_read_boost" type="number" min="0" max="5" step="0.05" class="days-input"> <span class="hint">(times its galleries were read to the end in the reader)</span></label>
+      <h3 class="settings-h3">Keeping them up to date</h3>
+      <label class="inline"><input name="rating_keep_updated" type="checkbox"> Keep ratings up to date <span class="hint">(once a ratings job has written them: shortly after you rate, favorite or O a page in the app)</span></label>
+      <label class="inline">Check for ratings made in Stash every
+        <input name="rating_check_every" type="number" min="0" step="1" class="days-input"> minutes <span class="hint">(0: never)</span></label>
+      <p class="hint" id="ratings-status"></p>
+    </section>
+
     <section class="settings-section">
       <h2>Library</h2>
       <label>Ratings <span class="hint">(how every rating is shown and entered: images on the Tagging page, and galleries, studios and performers in the Library)</span>

@@ -53,6 +53,7 @@
 
     ratingControl($("ent-rating"), { value: p.rating100, system: settings.rating_system,
       onChange: (v) => edit(v == null ? { clear_rating: true } : { rating100: v }) });
+    autoRatingNote($("ent-rating"), kind, id, p.rating100);
     $("ent-favorite").checked = p.favorite;
     $("stash").href = `${settings.stash_public_url || settings.stash_url}/${plural}/${id}`;
 

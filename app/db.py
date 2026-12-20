@@ -141,6 +141,15 @@ CREATE TABLE IF NOT EXISTS o_seen (          -- each image's O count when last c
     gallery_id TEXT
 );
 
+CREATE TABLE IF NOT EXISTS auto_ratings (    -- ratings the app worked out and wrote (app/autorate.py)
+    kind      TEXT NOT NULL,                  -- galleries | performers | studios
+    entity_id TEXT NOT NULL,
+    rating100 INTEGER NOT NULL,               -- what it wrote: a different rating in Stash is yours
+    detail    TEXT,                           -- JSON: votes, average, boosts
+    at        REAL NOT NULL,
+    PRIMARY KEY (kind, entity_id)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS app_state (  -- small values the app keeps between runs (keeping images tagged)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

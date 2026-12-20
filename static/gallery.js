@@ -48,6 +48,7 @@ function render() {
 
   ratingControl($("rating"), { value: g.rating100, system: settings.rating_system,
     onChange: (v) => edit(v == null ? { clear_rating: true } : { rating100: v }) });
+  autoRatingNote($("rating"), "gallery", galleryId, g.rating100);
   $("organized").checked = !!g.organized;
   $("favorite").checked = !!g.favorite;
   // Quoted, or Stash's search matches any of the path's words; and ending in a separator, so a

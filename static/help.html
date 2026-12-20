@@ -131,6 +131,30 @@
       what was tagged this week. <b>Pause</b> stops looking for new images; on <b>Resume</b> it catches up
       on those added meanwhile. Turning it off and on again starts from then.</li>
   </ul>
+
+  <h3>Rate galleries, performers and studios</h3>
+  <p>Works out ratings from the images you've rated, like Stash's Auto Rater plugin, but for a library
+    of images and galleries:</p>
+  <ul>
+    <li><b>A gallery</b> gets the average of its rated pages, pulled towards your library's average
+      rating as if it had 3 more pages rated at the average. A few ratings can't move it far; many
+      can. It needs at least 3 rated pages.</li>
+    <li><b>A performer or studio</b> is rated from its galleries, one vote each (the average of the
+      gallery's rated pages), so a 300-page gallery counts as much as a 10-page one. A rated image of
+      theirs in no gallery votes on its own. It needs at least 2 votes, and the average counts as 5 more.</li>
+    <li><b>Small boosts</b> go on top: favorite pages, O counts, and times read to the end in the reader.</li>
+    <li><b>Your ratings are never changed.</b> The app remembers each rating it writes, and only ever
+      changes one that's empty or still the one it wrote. Rate something yourself, here or in Stash,
+      and it's yours from then on. Ratings already there before the first job count as yours, unless
+      that job is told to replace them (<i>Also replace ratings the app didn't set</i>).</li>
+    <li>Start with a dry run: its results list each entry's old and new rating, what it came from, and
+      the ones left alone because you rated them. <b>Undo job</b> puts back the old ratings (except any
+      changed again since).</li>
+    <li>Once a job has written ratings, they're kept up to date: shortly after you rate, favorite or O
+      a page in the app, and every hour for ratings made in Stash itself.</li>
+    <li>A gallery's, performer's or studio's page marks a rating the app set with <b>auto</b>; hover it
+      to see how it was worked out. Weights, minimums and boosts are under <i>Settings → Ratings</i>.</li>
+  </ul>
 </section>
 
 <section id="missing" data-group="Tagging" data-title="Missing tags" data-paths="/missing">

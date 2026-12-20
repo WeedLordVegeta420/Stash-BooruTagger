@@ -127,6 +127,18 @@ class Settings:
     keep_tagged_quiet: int = 10
     keep_tagged_from: str = ""
     keep_tagged_until: str = ""
+    # Rating galleries, performers and studios from their rated images (app/autorate.py): weights
+    # (as if that many more ratings at the library's average), the fewest ratings to rate from, and
+    # boosts in rating points per ln(1 + count). Kept up to date once a ratings job has applied.
+    rating_gallery_weight: float = 3.0
+    rating_owner_weight: float = 5.0
+    rating_min_pages: int = 3
+    rating_min_galleries: int = 2
+    rating_favorite_boost: float = 0.1
+    rating_o_boost: float = 0.1
+    rating_read_boost: float = 0.1
+    rating_keep_updated: bool = True
+    rating_check_every: int = 60   # minutes between checks for ratings made in Stash (0: never)
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
     # Keys are "<kind>:<model tag>" with kind tag / performer / series (see app/feedback.py).
     tag_rules: dict = field(default_factory=dict)

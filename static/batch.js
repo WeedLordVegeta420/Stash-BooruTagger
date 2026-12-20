@@ -57,7 +57,12 @@ const isGalleries = (job) => job.kind === "galleries";
 const COPY_KINDS = ["galleries", "studios", "performers"];
 const ONE = { galleries: "gallery", studios: "studio", performers: "performer" };
 const isCopy = (job) => COPY_KINDS.includes(job.kind);
+// Rating jobs: galleries, performers and studios rated from their rated images (app/autorate.py).
+const isRating = (job) => job.kind === "ratings";
+const ownLoop = (job) => isCopy(job) || isRating(job);   // (no review queue)
+const r10 = (r) => r == null ? "none" : (r / 10).toFixed(1);
 function filterLabel(f, job) {
+  if (job && isRating(job)) return f.kinds.join(", ") + (f.replace ? ", replacing ratings already there" : "");
   if (job && isCopy(job)) {
     if (f.scope === "job") return `${job.kind} of job #${f.job}'s images`;
     const by = [f.studio_name && `studio ${f.studio_name}`, f.performer_name && `performer ${f.performer_name}`].filter(Boolean);
@@ -70,13 +75,16 @@ function filterLabel(f, job) {
 const autoChip = (j) => j.origin === "auto" ? el("span", { class: "job-auto", title: "Started by Keep new images tagged" }, "Automatic") : null;
 const isDry = (job) => job.mode === "dry_run";
 const MODE_LABELS = { dry_run: "dry run", auto_review: "auto-apply + review", auto_only: "auto-apply only" };
-const modeLabel = (j) => isCopy(j) ? `${ONE[j.kind]} tags` + (isDry(j) ? " · dry run" : "") : MODE_LABELS[j.mode];
-const unit = (j) => isCopy(j) ? j.kind : "images";
+const modeLabel = (j) => isRating(j) ? "ratings" + (isDry(j) ? " · dry run" : "") : isCopy(j) ? `${ONE[j.kind]} tags` + (isDry(j) ? " · dry run" : "") : MODE_LABELS[j.mode];
+const unit = (j) => isRating(j) ? "entries" : isCopy(j) ? j.kind : "images";
 const STATUS_TEXT = { undo_pending: "undo queued", undoing: "undoing" };
 const RECHECK_TEXT = { pending: "re-check queued", running: "re-checking", paused: "re-check paused" };
 const statusText = (j) => (j.recheck && RECHECK_TEXT[j.status]) || STATUS_TEXT[j.status] || j.status;
 const RECHECKABLE = new Set(["done", "cancelled", "paused"]);
-const STATUS_LABELS = (job) => isCopy(job)
+const STATUS_LABELS = (job) => isRating(job)
+  ? (isDry(job) ? { applied: "Would change", skipped: "Left as they are", failed: "Failed" }
+    : { applied: "Changed", skipped: "Left as they are", failed: "Failed", undone: "Undone" })
+  : isCopy(job)
   ? (isDry(job) ? { applied: "Would get tags", skipped: "Nothing to add", failed: "Failed" }
     : { applied: "Got tags", skipped: "Nothing to add", failed: "Failed", undone: "Undone" })
   : isDry(job)
@@ -107,16 +115,26 @@ function fillForm() {
   f.g_mode.value = "dry_run";
   state.pickers.studio.set(null);
   state.pickers.performer.set(null);
-  f.kind.value = COPY_KINDS.includes(params.get("kind")) ? params.get("kind") : "images";
+  for (const k of ["galleries", "performers", "studios"]) f.elements["r_" + k].checked = true;
+  f.r_mode.value = "dry_run";
+  f.r_replace.checked = false;
+  f.kind.value = [...COPY_KINDS, "ratings"].includes(params.get("kind")) ? params.get("kind") : "images";
   showKind();
 }
 
 const kind = () => $("new-job").kind.value;
 
 function showKind() {
-  const k = kind(), copy = k !== "images", galleries = k === "galleries";
-  $("image-fields").hidden = copy;
+  const k = kind(), copy = COPY_KINDS.includes(k), galleries = k === "galleries";
+  $("image-fields").hidden = k !== "images";
   $("gallery-fields").hidden = !copy;
+  $("rating-fields").hidden = k !== "ratings";
+  if (k === "ratings") {
+    const s = state.settings;
+    $("rating-rules").textContent = `From Settings: galleries need ${s.rating_min_pages} rated pages (weight ${s.rating_gallery_weight}),` +
+      ` performers and studios ${s.rating_min_galleries} rated galleries (weight ${s.rating_owner_weight});` +
+      ` boosts: favorite pages ${s.rating_favorite_boost}, O ${s.rating_o_boost}, reading ${s.rating_read_boost}.`;
+  }
   if (copy) {
     fillScopes();
     $("gallery-filters").hidden = !galleries || $("new-job").scope.value !== "tagged";
@@ -149,7 +167,7 @@ function fillScopes() {
   const select = $("new-job").scope;
   const was = select.value;
   const k = kind() === "images" ? "galleries" : kind(), K = k[0].toUpperCase() + k.slice(1);
-  const sources = state.jobs.filter((j) => !isCopy(j) && !isDry(j) && j.status !== "undone" && j.applied);
+  const sources = state.jobs.filter((j) => !ownLoop(j) && !isDry(j) && j.status !== "undone" && j.applied);
   select.replaceChildren(el("option", { value: "tagged" }, `${K} with tagged images`),
     ...sources.map((j) => el("option", { value: `job:${j.id}` },
       `${K} of job #${j.id}'s ${fmt(j.applied)} tagged images`)));
@@ -204,6 +222,13 @@ function setRules(rules) {
 // "Run again…": copy a job's settings into the form to adjust (e.g. a dry run -> auto-apply).
 function runAgain(j) {
   const f = $("new-job");
+  if (isRating(j)) {
+    f.kind.value = "ratings";
+    for (const k of ["galleries", "performers", "studios"]) f.elements["r_" + k].checked = j.filter.kinds.includes(k);
+    f.r_mode.value = j.mode;
+    f.r_replace.checked = !!j.filter.replace;
+    return showForm(`Settings copied from job #${j.id} (${modeLabel(j)}). Change anything, then start.`);
+  }
   if (isCopy(j)) {
     f.kind.value = j.kind;
     fillScopes();
@@ -271,6 +296,10 @@ function updateEstimate() {
   clearTimeout(estimateTimer);
   estimateTimer = setTimeout(async () => {
     const f = $("new-job");
+    if (kind() === "ratings") {
+      $("estimate").textContent = "The job reads every rated image once (a few seconds), then works out the ratings.";
+      return;
+    }
     if (kind() !== "images") return galleryEstimate();
     const params = new URLSearchParams({ mode: f.filter_mode.value, q: f.q.value.trim(), per_page: 1 });
     try {
@@ -342,6 +371,15 @@ function ownerBody() {
 async function submitJob(e) {
   e.preventDefault();
   const f = $("new-job");
+  if (kind() === "ratings") {
+    const body = { mode: f.r_mode.value, replace: f.r_replace.checked,
+                   kinds: ["galleries", "performers", "studios"].filter((k) => f.elements["r_" + k].checked) };
+    if (!body.kinds.length) return toast("Pick galleries, performers or studios to rate", true);
+    if (body.mode !== "dry_run" && !confirm(`This job writes ratings to Stash: ${body.kinds.join(", ")} with enough rated images get the rating worked out from them` +
+        (body.replace ? ", replacing the ratings already there (yours too)." : ", where they have none or the app set the one there. Ratings you set are left alone.") +
+        `\n\nUndo job puts back the old ratings. From then on the app keeps its ratings up to date (Settings → Ratings). Start it?`)) return;
+    return startJob("/api/rating-jobs", body, "Reading rated images…");
+  }
   if (kind() === "studios" || kind() === "performers") {
     const body = ownerBody();
     if (body.mode !== "dry_run") {
@@ -430,7 +468,7 @@ async function loadJobs() {
 async function selectJob(id) {
   state.selected = id;
   const picked = state.jobs.find((j) => j.id === id);
-  state.tab = picked && isCopy(picked) ? "applied" : "queued";
+  state.tab = picked && ownLoop(picked) ? "applied" : "queued";
   state.items = [];
   state.offset = 0;
   await refreshJob(true);
@@ -451,7 +489,9 @@ async function action(what) {
     const j = state.job;
     const created = j.stats?.created || {};
     const nCreated = Object.keys(created.tags || {}).length + Object.keys(created.performers || {}).length;
-    if (isCopy(j)) {
+    if (isRating(j)) {
+      if (!confirm(`Put back the ratings job #${j.id} changed, on ${fmt(j.applied)} entries? Any changed again since are left as they are.`)) return;
+    } else if (isCopy(j)) {
       const what = isGalleries(j) ? "tag and performer" : "tag";
       if (!confirm(`Remove every ${what} job #${j.id} added, from ${fmt(j.applied)} ${j.kind}? Tags that were already on a ${ONE[j.kind]} before the job are kept.`)) return;
     } else if (!confirm(`Remove every tag and performer job #${j.id} added, from ${fmt(j.applied + j.skipped)} images? Tags that were already on an image before the job are kept.`)) return;
@@ -489,6 +529,7 @@ function barList(title, entries, total, fmtName = (k) => k, max = 12) {
 }
 
 function renderJob() {
+  if (isRating(state.job)) return renderRatingJob();
   if (isCopy(state.job)) return renderGalleryJob();
   const j = state.job;
   const labels = STATUS_LABELS(j);
@@ -630,11 +671,12 @@ function renderGalleryJob() {
 
 async function deleteJob(j) {
   const lines = [`Delete job #${j.id} (${modeLabel(j)}, ${fmt(j.processed)} ${unit(j)}) and its results?`, ""];
-  const wrote = !isDry(j) && j.status !== "undone" && (j.applied || (!isCopy(j) && j.skipped));
+  const wrote = !isDry(j) && j.status !== "undone" && (j.applied || (!ownLoop(j) && j.skipped));
   if (wrote) {
-    lines.push(`It wrote to Stash. Those tags and performers stay, but the job can no longer be undone: the record of what it added is deleted with it.`);
+    lines.push(isRating(j) ? "It wrote ratings to Stash. They stay, but the job can no longer be undone."
+      : `It wrote to Stash. Those tags and performers stay, but the job can no longer be undone: the record of what it added is deleted with it.`);
   }
-  if (isCopy(j)) {
+  if (ownLoop(j)) {
     if (!wrote) lines.push("Nothing in Stash changes.");
     if (!confirm(lines.join("\n"))) return;
     return removeJob(j);
@@ -696,7 +738,7 @@ function createdCard(j) {
 function renderResults(j) {
   const labels = STATUS_LABELS(j);
   const counts = { ...j, undone: j.stats?.undo?.images };
-  const tabs = [...(isCopy(j) ? [] : ["queued"]), "applied", "skipped", "failed", ...(j.stats?.undo ? ["undone"] : [])].map((st) => el("button", {
+  const tabs = [...(ownLoop(j) ? [] : ["queued"]), "applied", "skipped", "failed", ...(j.stats?.undo ? ["undone"] : [])].map((st) => el("button", {
     type: "button", class: "tab" + (state.tab === st ? " active" : ""),
     onclick: () => { state.tab = st; loadItems(true); },
   }, `${labels[st]} (${fmt(counts[st])})`));
@@ -704,7 +746,7 @@ function renderResults(j) {
     el("div", { class: "row" }, el("h2", {}, "Results"), el("div", { class: "spacer" }),
       el("button", { type: "button", onclick: () => loadItems(true) }, "Refresh")),
     el("div", { class: "tabs" }, tabs),
-    el("div", { class: "results", id: "result-grid" }, state.items.map(isGalleries(j) ? galleryResult : isCopy(j) ? ownerResult : resultCard)),
+    el("div", { class: "results", id: "result-grid" }, state.items.map(isRating(j) ? ratingResult : isGalleries(j) ? galleryResult : isCopy(j) ? ownerResult : resultCard)),
     state.items.length && state.items.length % 40 === 0
       ? el("button", { type: "button", onclick: () => loadItems(false) }, "Load more") : null);
   if (!state.items.length) box.querySelector("#result-grid").append(el("p", { class: "muted small" }, "Nothing here (yet)."));
@@ -796,6 +838,75 @@ function ownerResult(it) {
       it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null,
       chips.length ? el("div", { class: "chips" }, chips) : (it.error || p.few ? null : el("span", { class: "muted small" }, "Nothing new to add")),
       note("Already on it", p.already), note("Left out (never copied)", p.left_out)));
+}
+
+// A rating job: its counts by kind, and each entry's old and new rating with what it came from.
+function renderRatingJob() {
+  const j = state.job, labels = STATUS_LABELS(j), stats = j.stats || {};
+  const target = j.target || 0, progress = target ? Math.min(1, j.processed / target) : 0;
+  const buttons = [];
+  if (j.status === "running" || j.status === "pending") buttons.push(el("button", { type: "button", onclick: () => action("pause") }, "Pause"));
+  if (j.status === "paused") buttons.push(el("button", { type: "button", class: "primary", onclick: () => action("resume") }, "Resume"));
+  if (["running", "pending", "paused"].includes(j.status)) buttons.push(el("button", { type: "button", onclick: () => action("cancel") }, "Cancel"));
+  if (["done", "cancelled", "paused"].includes(j.status) && j.failed) buttons.push(el("button", { type: "button", onclick: () => action("retry") }, `Retry ${fmt(j.failed)} failed`));
+  if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", title: "Copy this job's settings into the New job form to adjust and start", onclick: () => runAgain(j) }, "Run again…"));
+  if (!ACTIVE.has(j.status)) buttons.push(el("button", { type: "button", class: "danger", title: "Remove this job and its results from the app (nothing in Stash changes)", onclick: () => deleteJob(j) }, "Delete"));
+  if (!isDry(j) && ["done", "cancelled", "paused", "failed"].includes(j.status)) buttons.push(el("button", { type: "button", class: "danger", onclick: () => action("undo") }, "Undo job"));
+  const r = j.rules;
+  const by = stats.by_kind || {};
+  const kindLine = (k) => {
+    const b = by[k];
+    if (!b) return null;
+    const parts = [b.new && `${fmt(b.new)} newly rated`, b.up && `${fmt(b.up)} up`, b.down && `${fmt(b.down)} down`,
+      b.same && `${fmt(b.same)} unchanged`, b.yours && `${fmt(b.yours)} rated by you, left alone`].filter(Boolean);
+    return el("li", {}, el("strong", {}, k[0].toUpperCase() + k.slice(1) + ": "), parts.join(" · ") || "nothing");
+  };
+  setChildren($("job-view"),
+    el("div", { class: "card job-head" },
+      el("div", { class: "row" },
+        el("h2", { class: "big" }, `Job #${j.id}`), el("span", { class: `jstatus ${j.status}` }, statusText(j)),
+        j.phase ? el("span", { class: "muted small" }, j.phase) : null,
+        el("div", { class: "spacer" }), ...buttons),
+      el("div", { class: "muted small" },
+        `Rate ${filterLabel(j.filter, j)} · ${isDry(j) ? "dry run (nothing is written to Stash)" : "writes to Stash"} · started ${new Date(j.created * 1000).toLocaleString()}`),
+      el("div", { class: "muted small" }, `Rules: galleries with ≥ ${r.min_pages} rated pages (weight ${r.gallery_weight}) · performers and studios with ≥ ${r.min_galleries} rated galleries (weight ${r.owner_weight})` +
+        ` · boosts: favorite pages ${r.favorite_boost}, O ${r.o_boost}, reading ${r.read_boost}` + (stats.mean != null ? ` · library average ${stats.mean.toFixed(2)}` : "")),
+      j.error ? el("div", { class: "err-text" }, j.error) : null,
+      stats.undo ? el("div", { class: "muted" }, `Undone ${new Date(stats.undo.at * 1000).toLocaleString()}: put back ${fmt(stats.undo.put_back)} ratings` +
+        (stats.undo.kept ? `; ${fmt(stats.undo.kept)} changed since were left as they were` : "") + ".") : null,
+      el("div", { class: "progress" }, el("span", { style: `width:${progress * 100}%` })),
+      el("div", { class: "row small" },
+        el("span", {}, `${fmt(j.processed)} of ${j.target == null ? "…" : fmt(target)} entries` + (target ? ` (${pct(j.processed, target)})` : "")),
+        el("span", { class: "muted" }, `running time ${duration(j.run_seconds)}`))),
+    el("div", { class: "stats" },
+      statBlock(labels.applied, fmt(j.applied), pct(j.applied, j.processed), "ok"),
+      statBlock(labels.skipped, fmt(j.skipped), pct(j.skipped, j.processed)),
+      statBlock(labels.failed, fmt(j.failed), pct(j.failed, j.processed), j.failed ? "bad" : "")),
+    Object.keys(by).length ? el("div", { class: "card" }, el("ul", { class: "rating-kinds" }, ["galleries", "performers", "studios"].map(kindLine))) : null,
+    j.log?.length ? el("details", { class: "card" }, el("summary", {}, "Activity log"),
+      el("pre", { class: "log" }, j.log.join("\n"))) : null,
+    renderResults(j));
+}
+
+const BOOST_NAMES = { favorites: "favorite pages", o: "O count", reading: "times read" };
+function ratingResult(it) {
+  const p = it.plan || {}, one = ONE[p.kind] || "gallery";
+  const href = `/library/${one}/${p.id}`;
+  const pic = one === "gallery" ? (p.cover ? `/api/image/${p.cover}/file?kind=thumbnail` : "") : `/api/library/picture/${one}/${p.id}`;
+  const boosts = Object.entries(p.boosts || {}).map(([k, b]) => `+${b.points.toFixed(2)} for ${fmt(b.count)} ${BOOST_NAMES[k] || k}`);
+  const change = p.old === p.new ? `${r10(p.new)} (unchanged)` : `${r10(p.old)} → ${r10(p.new)}`;
+  return el("div", { class: "result" },
+    el("a", { href, title: `Open the ${one}'s page` }, pic
+      ? el("img", { src: pic, loading: "lazy", alt: "", onerror: (e) => e.target.replaceWith(el("span", { class: "result-nocover" })) })
+      : el("span", { class: "result-nocover" })),
+    el("div", { class: "result-body" },
+      el("div", { class: "row small" }, el("a", { href, class: "result-name" }, p.name || `${one} #${p.id}`),
+        el("span", { class: "muted" }, one)),
+      el("div", { class: "rating-change" }, change),
+      el("div", { class: "muted small" }, `${fmt(p.votes)} ${p.unit || "ratings"} · ${p.average?.toFixed(2)} after mixing in the average (${p.mean?.toFixed(2)})` +
+        (boosts.length ? ` · ${boosts.join(", ")}` : "")),
+      it.error ? el("div", { class: "err-text small" }, it.error) : null,
+      it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null));
 }
 
 // ---------------------------------------------------------------- automatic jobs

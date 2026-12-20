@@ -375,6 +375,23 @@ async function toggleFavorite(item, button) {
 
 // The rating control, as on the Tagging page: stars (5 or 10) or a 0.0-10.0 box, by the Settings'
 // Ratings choice. Saved as soon as it's changed: onChange(rating100 or null to clear).
+// Beside a gallery's, performer's or studio's rating: "auto" when the app worked it out (and it
+// hasn't been changed since), with how, on hover.
+async function autoRatingNote(box, kind, id, rating100) {
+  const holder = box.parentElement;
+  holder.querySelector(".auto-rating")?.remove();
+  if (rating100 == null) return;
+  let a;
+  try { a = (await api(`/api/ratings/auto/${kind}/${id}`)).auto; } catch { return; }
+  if (!a || a.rating100 !== rating100) return;
+  holder.querySelector(".auto-rating")?.remove();
+  const d = a.detail || {}, names = { favorites: "favorite pages", o: "O count", reading: "times read" };
+  const boosts = Object.entries(d.boosts || {}).map(([k, b]) => `+${b.points.toFixed(2)} for ${b.count} ${names[k] || k}`);
+  holder.append(el("span", { class: "auto-rating", title:
+    `Worked out by the app from ${d.votes ?? "its"} ${d.unit || "ratings"}: ${d.average?.toFixed(2)} after mixing in your library's average (${d.mean?.toFixed(2)})` +
+    (boosts.length ? `, ${boosts.join(", ")}` : "") + `. Updated ${new Date(a.at * 1000).toLocaleString()}.\nRate it yourself and it's yours: the app won't change it again.` }, "auto"));
+}
+
 function ratingControl(box, { value, system, onChange }) {
   const steps = { stars5: 5, stars10: 10 }[system] || 0; // 0 = decimal
   const text = (v) => (v == null ? "not rated" : steps ? `${+(v / (100 / steps)).toFixed(2)} / ${steps}` : `${(v / 10).toFixed(1)} / 10`);

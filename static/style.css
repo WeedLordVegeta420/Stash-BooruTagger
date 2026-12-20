@@ -787,6 +787,10 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .gallery-offer { align-items: center; gap: 12px; }
 .result-nocover { display: block; width: 100%; aspect-ratio: 1; background: var(--panel-2, rgba(255,255,255,.04)); }
 .result-name { color: var(--text); font-weight: 600; }
+.auto-rating { margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 11px; line-height: 16px; color: var(--muted);
+  border: 1px solid var(--border); cursor: help; }
+.rating-change { font-size: 15px; font-weight: 700; margin: 2px 0; }
+.rating-kinds { margin: 0; padding-left: 18px; line-height: 1.7; }
 .gal-from { margin: 12px 0 0; }
 .gal-from-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
 .gal-from .chips { display: flex; flex-wrap: wrap; gap: 6px; }

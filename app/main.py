@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, autorate, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -30,6 +30,7 @@ async def lifespan(_: FastAPI):
         ostats.watcher.start()
         backup.scheduler.start()
         similar_builder.start()
+        autorate.keeper.start()
 
     if db.needs_upgrade():
         # A database from before 0.8 is rebuilt in a smaller format, once: minutes on a big one. The
@@ -237,6 +238,8 @@ class GalleryEdit(BaseModel):
 @app.post("/api/library/gallery/{gallery_id}")
 def library_gallery_edit(gallery_id: str, body: GalleryEdit):
     library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized, body.favorite)
+    if body.rating100 is not None or body.clear_rating:
+        autorate.forget("galleries", gallery_id)  # rated by hand: yours from now on
     return _gallery_or_404(gallery_id)
 
 
@@ -396,6 +399,7 @@ def image_rating(image_id: str, body: ImageRating):
     if body.rating100 is not None and not 0 <= body.rating100 <= 100:
         raise HTTPException(400, "rating100 must be 0 to 100")
     stash().set_rating([image_id], body.rating100)
+    autorate.keeper.touch()
     return image_marks(image_id)
 
 
@@ -412,6 +416,7 @@ def image_o(image_id: str, body: OChange):
     ostats.pressed(image_id, body.gallery_id, 1 if body.up else -1, count)
     library.forget_o_totals()
     tagview.forget_o()
+    autorate.keeper.touch()
     return image_marks(image_id)
 
 
@@ -423,6 +428,7 @@ class ImageFavorite(BaseModel):
 def image_favorite(image_id: str, body: ImageFavorite):
     """Adds or removes the image's Favorite tag."""
     library.set_image_favorite(stash(), image_id, body.favorite)
+    autorate.keeper.touch()
     return image_marks(image_id)
 
 
@@ -616,6 +622,8 @@ class PersonEdit(BaseModel):
 @app.post("/api/library/{kind}/{entity_id}")
 def library_person_edit(kind: str, entity_id: str, body: PersonEdit):
     people.update(stash(), _kind(kind), entity_id, body.rating100, body.clear_rating, body.favorite)
+    if body.rating100 is not None or body.clear_rating:
+        autorate.forget(_kind(kind), entity_id)  # rated by hand: yours from now on
     return _person_or_404(kind, entity_id)
 
 
@@ -725,6 +733,21 @@ def write_settings(data: dict):
                 raise ValueError
         except (TypeError, ValueError):
             raise HTTPException(400, "batch_review_min_confident must be a whole number, 0 to 1000 (0: off)")
+    for name, low, high in (("rating_min_pages", 1, 10000), ("rating_min_galleries", 1, 10000), ("rating_check_every", 0, 10080)):
+        if name in data:
+            try:
+                if not low <= int(data[name]) <= high:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
+    for name, low, high in (("rating_gallery_weight", 0, 1000), ("rating_owner_weight", 0, 1000), ("rating_favorite_boost", 0, 5),
+                            ("rating_o_boost", 0, 5), ("rating_read_boost", 0, 5)):
+        if name in data:
+            try:
+                if not low <= float(data[name]) <= high:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{name} must be a number, {low} to {high}")
     for name, low, high in (("keep_tagged_every", 1, 1440), ("keep_tagged_quiet", 0, 1440)):
         if name in data:
             try:
@@ -1147,6 +1170,7 @@ def save(body: SaveRequest):
     remove_perfs = [p for p in dict.fromkeys(body.remove_performer_ids) if p not in performer_ids]
     if body.set_rating:  # before the tag update, so the images it returns show the new rating
         client.set_rating(body.image_ids, body.rating100)
+        autorate.keeper.touch()
     marked = [i for i in body.image_ids if i not in unmarked]
     if unmarked and marked and marker_id:  # some get the marker, some don't: it goes on separately
         tag_ids = [t for t in tag_ids if t != marker_id]
@@ -1821,6 +1845,34 @@ def create_owner_job(body: OwnerJobRequest):
     except ValueError as e:
         raise HTTPException(400, str(e))
     return batch.job_row(job_id)
+
+
+class RatingJobRequest(BaseModel):
+    mode: str = "dry_run"     # dry_run | apply
+    kinds: list[str] = ["galleries", "performers", "studios"]
+    replace: bool = False     # also replace ratings the app didn't set (once)
+
+
+@app.post("/api/rating-jobs")
+def create_rating_job(body: RatingJobRequest):
+    try:
+        job_id = autorate.create_job(body.mode, body.kinds, body.replace)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return batch.job_row(job_id)
+
+
+@app.get("/api/ratings/status")
+def ratings_status():
+    return autorate.status()
+
+
+@app.get("/api/ratings/auto/{kind}/{entity_id}")
+def rating_about(kind: str, entity_id: str):
+    """How the app worked out this entry's rating, if it set it (null otherwise)."""
+    if kind not in ("gallery", "performer", "studio"):
+        raise HTTPException(400, "kind must be gallery, performer or studio")
+    return {"auto": autorate.about(kind, entity_id)}
 
 
 @app.get("/api/jobs/{job_id}")

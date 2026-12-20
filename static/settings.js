@@ -120,6 +120,24 @@ async function load() {
   fill(s);
   clean = JSON.stringify(values());
   markDirty();
+  ratingsStatus();
+}
+
+// How keeping ratings up to date is going (app/autorate.py).
+async function ratingsStatus() {
+  const box = $("ratings-status");
+  try {
+    const r = await api("/api/ratings/status");
+    const when = (t) => new Date(t * 1000).toLocaleString();
+    box.replaceChildren(!r.started
+      ? "Not yet: they're kept up to date once a ratings job has written them (Batch jobs → New job → Ratings)."
+      : !r.active ? "Off."
+      : r.last?.error ? `Last update failed (${when(r.last.at)}): ${r.last.error}`
+      : r.last ? `Last updated ${when(r.last.at)}: ${r.last.changed} changed (${r.last.why}).`
+      : "On; no update needed yet.");
+  } catch (e) {
+    box.textContent = e.message;
+  }
 }
 
 async function save() {

@@ -9,6 +9,19 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Rate galleries, performers and studios from your rated images**, a new kind of batch job (like
+  Stash's Auto Rater plugin, but for images and galleries).
+  - A gallery gets the average of its rated pages, pulled towards your library's average. Performers
+    and studios get one vote per gallery.
+  - Small boosts are added for favorite pages, O counts and reading.
+  - It never changes a rating you set: the app remembers what it wrote, and changes only ratings
+    that are empty or still its own. A first run can be told to replace the ratings already there.
+  - A dry run shows each old and new rating, and Undo puts the old ones back.
+  - Once ratings are written, they're kept up to date as you rate in the app, and every hour for
+    ratings made in Stash.
+  - Pages mark a rating the app set with **auto**. Everything is adjustable under
+    **Settings → Ratings**.
+
 - **Edit a gallery on its page.** ✎ Edit turns its details into a form: title, date, studio,
   performers, tags, links, details and the cover (click a page to make it the cover, or give the
   choice back to Stash). One Save writes it all to Stash; Cancel drops it. Typing a studio,
