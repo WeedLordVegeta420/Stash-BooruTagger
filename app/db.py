@@ -169,6 +169,8 @@ CREATE TABLE IF NOT EXISTS list_items (
     PRIMARY KEY (list_id, gallery_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS list_items_gallery ON list_items (gallery_id);
+-- Series suggestions turned down ("Not a series"): title|language|maker (app/seriesfind.py).
+CREATE TABLE IF NOT EXISTS series_dismissed (key TEXT PRIMARY KEY, at REAL NOT NULL);
 
 CREATE TABLE IF NOT EXISTS app_state (  -- small values the app keeps between runs (keeping images tagged)
     key   TEXT PRIMARY KEY,

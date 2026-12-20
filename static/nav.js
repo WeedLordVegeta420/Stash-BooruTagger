@@ -30,6 +30,7 @@
       { path: "/hierarchy", id: "hierarchy", label: "Tag hierarchy", title: "Parent tags suggested from Danbooru" },
       { path: "/duplicates", id: "duplicates", label: "Duplicates", title: "Find and merge tags and performers that are the same" },
       { path: "/gallery-studios", id: "gallery-studios", label: "Gallery studios", title: "Give galleries without a studio one, and their images their gallery's" },
+      { path: "/series-suggestions", id: "series-suggestions", label: "Series suggestions", title: "Galleries that look like the parts of one story, to make into a series" },
     ]],
   ];
   const here = location.pathname.replace(/\/+$/, "") || "/";

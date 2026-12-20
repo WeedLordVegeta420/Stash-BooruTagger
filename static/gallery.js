@@ -76,7 +76,11 @@ async function loadSeriesLine() {
       const got = await addToList("series", [galleryId], { current: s && { id: s.id, name: s.name, part: s.part } });
       if (got) { toast(s && String(s.id) === String(got.id) ? "Part changed" : `In ${got.name} now`); loadSeriesLine(); }
     } }, "+ Series");
-  if (!s) { box.replaceChildren(el("span", { class: "muted" }, "▤ Series:"), add); return; }
+  if (!s) {
+    box.replaceChildren(el("span", { class: "muted" }, "▤ Series:"), add);
+    loadSeriesHint(box);
+    return;
+  }
   const near = (g, label) => g ? el("a", { href: `/library/gallery/${g.id}`, title: g.name }, label) : null;
   const out = el("button", { type: "button", class: "chip-x", title: `Take it out of ${s.name}`, "aria-label": `Take it out of ${s.name}`,
     onclick: async () => {
@@ -95,6 +99,26 @@ async function loadSeriesLine() {
     near(s.prev, `‹ Part ${s.part - 1}`), near(s.next, `Part ${s.part + 1} ›`),
     s.first_unread ? el("a", { class: "muted", href: `/library/gallery/${s.first_unread.id}`,
       title: "An earlier part you haven't finished" }, `(Part ${s.first_unread.part} isn't finished)`) : null, add].filter(Boolean));
+}
+
+// In no series: say when its name looks like part of one (app/seriesfind.py), with a link to the
+// suggestion to review and make it, or "Not a series".
+async function loadSeriesHint(box) {
+  const s = await api(`/api/library/gallery/${galleryId}/series-suggestion`).catch(() => null);
+  if (!s || !box.isConnected || seriesInfo) return;
+  const me = s.galleries.find((x) => x.id === galleryId);
+  const others = s.galleries.length - 1;
+  const where = s.series ? `of your series ${s.series.name}` : `of “${s.name}”`;
+  const hint = el("span", { class: "series-hint small" },
+    `Looks like ${me?.part == null ? "the first part" : me.part >= 999 ? "the last part" : `part ${+me.part.toFixed(1)}`} ${where} (with ${fmt(others)} ${others === 1 ? "other" : "others"}): `,
+    el("a", { href: `/series-suggestions?q=${encodeURIComponent(s.series?.name || s.name)}` }, "Review…"), " · ",
+    el("button", { type: "button", class: "link", title: "Don't suggest these as a series again", onclick: async () => {
+      try { await api("/api/series-suggestions/dismiss", { method: "POST", body: { key: s.key } }); } catch (e) { toast(e.message, true); return; }
+      hint.remove();
+      toast("Won't suggest it again");
+    } }, "Not a series"));
+  box.querySelectorAll(".series-hint").forEach((h) => h.remove());
+  box.append(hint);
 }
 
 // Its collections, as chips (× takes it out), and + Collection to add it to one (or a new one).

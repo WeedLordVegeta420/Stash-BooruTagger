@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Series suggestions · Stash BooruTagger</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/blur.js"></script>
+</head>
+<body>
+<script src="/static/nav.js"></script>
+<script src="/static/help.js"></script>
+<header class="page-bar">
+  <h1 class="page-title">Series suggestions</h1>
+  <span id="summary" class="muted small">Looking through your galleries…</span>
+  <div class="spacer"></div>
+  <a class="button" href="/library/series" title="Every series you've made">▤ Your series</a>
+  <button id="refresh" type="button" title="Look through every gallery again">⟳ Refresh</button>
+</header>
+
+<main class="gs-main">
+  <p class="muted small ss-about">Galleries whose names match once the part (“2”, “Vol. 2”, “Part 2”, “#2”, “第2話”…) is taken off,
+    by the same studio or circle and in the same language. Names only suggest: untick what doesn't belong, put the parts in
+    order (↑ ↓), then make the series, or say it isn't one.</p>
+  <div class="row gs-filters">
+    <input id="q" type="search" placeholder="Search names, studios and circles" aria-label="Search">
+    <select id="show" aria-label="Which suggestions">
+      <option value="">Every suggestion</option>
+      <option value="new">New series</option>
+      <option value="existing">More parts for your series</option>
+      <option value="big">Three parts or more</option>
+    </select>
+    <div class="spacer"></div>
+    <span id="shown" class="muted small"></span>
+  </div>
+  <div id="groups" class="gs-groups"></div>
+  <button id="more" type="button" class="gs-more" hidden>Show more</button>
+</main>
+<div id="toast" class="toast" hidden></div>
+
+<script src="/static/library-common.js"></script>
+<script src="/static/series-suggestions.js"></script>
+</body>
+</html>

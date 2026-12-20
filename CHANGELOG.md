@@ -9,6 +9,10 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Series suggestions** (Tools): galleries that look like the parts of one story (names that match
+  once "2", "Vol. 2", "Part 2", "#2", "第2話"… are taken off, by the same studio or circle, in the
+  same language), to trim, order and make into a series, or add to the series their other parts
+  are in; "Not a series" is remembered. A gallery's page says when it looks like part of one.
 - **Collections**: your own shelves of galleries, in your order or sorted like the Galleries list
   (a choice per collection). Add from a gallery's page (+ Collection), from ☑ Select (with
   🔖 Want to read beside it), or in a collection's ✎ Edit; a collection filter in Galleries.

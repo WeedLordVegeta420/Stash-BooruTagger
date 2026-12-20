@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, autorate, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, autorate, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -1790,6 +1790,58 @@ def taggroups_apply(body: TagGroupApply):
 
 
 # ---- gallery studios: suggest studios for galleries without one, copy studios down to images ------
+@app.get("/series-suggestions")
+def series_suggestions_page():
+    return FileResponse(ROOT / "static" / "series-suggestions.html")
+
+
+# Series suggestions (app/seriesfind.py): galleries that look like the parts of one story.
+@app.get("/api/series-suggestions")
+def series_suggestions(refresh: bool = False):
+    return seriesfind.build(stash(), refresh)
+
+
+class SeriesAccept(BaseModel):
+    name: str = ""
+    gallery_ids: list[str]
+    series_id: int | None = None   # add to this series (else make one called name)
+    key: str | None = None
+
+
+@app.post("/api/series-suggestions/accept")
+def series_suggestions_accept(body: SeriesAccept):
+    try:
+        return seriesfind.accept(body.name, body.gallery_ids, body.series_id, body.key)
+    except lists.ListError as e:
+        raise HTTPException(400, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+class SeriesDismiss(BaseModel):
+    key: str
+
+
+@app.post("/api/series-suggestions/dismiss")
+def series_suggestions_dismiss(body: SeriesDismiss):
+    seriesfind.dismiss(body.key)
+    return {"ok": True}
+
+
+@app.post("/api/series-suggestions/undismiss")
+def series_suggestions_undismiss(body: SeriesDismiss):
+    seriesfind.undismiss(body.key)
+    return {"ok": True}
+
+
+@app.get("/api/library/gallery/{gallery_id}/series-suggestion")
+def gallery_series_suggestion(gallery_id: str):
+    """A series this gallery looks like part of (for its page, when it's in none)."""
+    if lists.series_of(gallery_id):
+        return None
+    return seriesfind.for_gallery(stash(), gallery_id)
+
+
 @app.get("/gallery-studios")
 def gallery_studios_page():
     return FileResponse(ROOT / "static" / "gallery-studios.html")

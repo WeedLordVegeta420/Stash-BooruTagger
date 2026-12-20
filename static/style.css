@@ -889,6 +889,15 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .gs-evidence { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; align-items: center; }
 .gs-chip { font-size: 11px; padding: 0 7px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
 .gs-more { align-self: center; }
+/* Series suggestions: the parts in order, each with its part number and ↑ ↓. */
+.ss-about { margin: 0; max-width: 900px; }
+.ss-part { flex: none; min-width: 58px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ss-move { display: inline-flex; gap: 2px; flex: none; }
+.ss-move button { padding: 0 7px; }
+.ss-note { color: var(--warn, #e0a030); }
+.gs-gallery.off > :not(input):not(.ss-move) { opacity: .45; }
+.series-hint { color: var(--muted); }
+.series-hint a, .series-hint button { font-size: 12px; }
 .gal-studio-tip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .gal-studio-tip button { padding: 1px 8px; }
 .settings-h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
