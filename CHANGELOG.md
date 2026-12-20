@@ -73,6 +73,10 @@ breaking changes; they'll be called out here.
 
 ### Changed
 
+- **A gallery's, studio's, performer's or tag's page has its buttons** (✎ Edit, Merge…, Delete…,
+  Tag these images, Stash ↗) **at the top right**, in the bar under the menu, instead of beside its
+  rating. They're hidden while the Edit form is open.
+
 - **Tagging: the tags panel starts at its top on each new image**, rather than staying scrolled
   down from the last one.
 

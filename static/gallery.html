@@ -15,6 +15,12 @@
 <header class="page-bar">
   <a id="back" class="button" href="/library" title="Back to the library">← Library</a>
   <h1 class="page-title" id="title">Gallery</h1>
+  <span class="spacer"></span>
+  <div class="page-actions">
+    <button id="edit" type="button" title="Change its title, date, studio, performers, tags, details, links or cover">✎ Edit</button>
+    <a id="tagging" class="button" title="List this gallery's images on the Tagging page">Tag these images</a>
+    <a id="stash" class="button" target="_blank" rel="noopener">Stash ↗</a>
+  </div>
 </header>
 
 <main class="lib-main" id="lib-main">
@@ -39,10 +45,6 @@
         <span class="lib-rating"><span class="muted">Rating</span> <span id="rating" class="lib-rating-box"></span></span>
         <label class="inline" title="Adds or removes the Favorite tag in Stash"><input id="favorite" type="checkbox"> ♥ Favorite</label>
         <label class="inline"><input id="organized" type="checkbox"> Organized</label>
-        <div class="spacer"></div>
-        <button id="edit" type="button" title="Change its title, date, studio, performers, tags, details, links or cover">✎ Edit</button>
-        <a id="tagging" class="button" title="List this gallery's images on the Tagging page">Tag these images</a>
-        <a id="stash" class="button" target="_blank" rel="noopener">Stash ↗</a>
       </div>
       <div id="review-line" class="gal-from gal-from-head" hidden>
         <span class="muted" title="Images a batch job held back for you to check (the Tagging page's review queue)">Review queue</span>

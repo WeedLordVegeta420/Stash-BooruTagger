@@ -16,6 +16,13 @@
 <header class="page-bar">
   <a id="back" class="button" href="/library/studios">← Studios</a>
   <h1 class="page-title" id="title">Library</h1>
+  <span class="spacer"></span>
+  <div class="page-actions">
+    <button id="edit" type="button">✎ Edit</button>
+    <button id="merge" type="button" hidden>Merge…</button>
+    <button id="delete" type="button" class="danger" hidden>Delete…</button>
+    <a id="stash" class="button" target="_blank" rel="noopener" title="Open in Stash">Stash ↗</a>
+  </div>
 </header>
 
 <main class="lib-main" id="lib-main">
@@ -34,11 +41,6 @@
       <div class="row gal-edit">
         <span class="lib-rating"><span class="muted">Rating</span> <span id="ent-rating" class="lib-rating-box"></span></span>
         <label class="check" title="Saved in Stash"><input id="ent-favorite" type="checkbox"> ♥ Favorite</label>
-        <div class="spacer"></div>
-        <button id="edit" type="button">✎ Edit</button>
-        <button id="merge" type="button" hidden>Merge…</button>
-        <button id="delete" type="button" class="danger" hidden>Delete…</button>
-        <a id="stash" class="button" target="_blank" rel="noopener" title="Open in Stash">Stash ↗</a>
       </div>
       <div id="from-images" class="gal-from" hidden>
         <div class="gal-from-head">
