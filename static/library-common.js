@@ -50,13 +50,20 @@ function ratingText(r100, system) {
   if (system === "stars10") return `${Math.round(r100 / 10)}/10 ★`;
   return `${(r100 / 10).toFixed(1)} ★`;
 }
-// The decimal rating as a ribbon across a card's top left corner, coloured from red (low) to green (high).
+// The decimal rating as a ribbon across a card's top left corner, coloured as Stash colours it.
 // Hovering the card hides it, to see the picture whole.
 function ratingBanner(r100, system) {
   if (r100 == null) return null;
   // Always the decimal rating (out of 10), whatever the rating system; the tooltip has it the system's way.
-  return el("span", { class: "rating-banner", style: `--rh: ${Math.round(r100 * 1.3)}`, title: `Rating: ${ratingText(r100, system)}` },
-    (r100 / 10).toFixed(1));
+  return el("span", { class: "rating-banner" + (r100 >= 100 ? " top" : ""), style: `--rc: ${ratingColor(r100)}`,
+                      title: `Rating: ${ratingText(r100, system)}` }, (r100 / 10).toFixed(1));
+}
+// Its colour: Stash's own, one for each half point (grey at 0, through tan, gold and orange, to red),
+// except 10.0, which has one of its own (.rating-banner.top).
+const RATING_COLORS = ["#939393", "#9b8c7d", "#9e8974", "#a48363", "#a7805b", "#af7944", "#b47435", "#bd8e2f", "#c39f2b",
+  "#cbb526", "#d2ca20", "#dfb617", "#e7a811", "#eca00e", "#f39409", "#fa8804", "#ff8000", "#ff6a07", "#ff4812", "#ff2409", "#ff0000"];
+function ratingColor(r100) {
+  return RATING_COLORS[Math.max(0, Math.min(20, Math.trunc(r100 / 5)))];
 }
 function ratingChoices(system) {
   if (system === "stars5") return [1, 2, 3, 4, 5].map((n) => [n * 20, "★".repeat(n)]);
