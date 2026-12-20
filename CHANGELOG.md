@@ -56,6 +56,9 @@ breaking changes; they'll be called out here.
 
 ### Changed
 
+- **Tagging: the tags panel starts at its top on each new image**, rather than staying scrolled
+  down from the last one.
+
 - **Batch jobs: New job and Automatic jobs are popups.** **+ New job** in the page bar opens the
   form (as do Run again… and Dry run…), and **Automatic jobs** (showing On, Off or Paused) opens
   Keep new images tagged. The sidebar is now just the job list. Start job and Cancel stay in view

@@ -571,6 +571,10 @@ function select(images, keepChoices = false) {
   }
   $("empty").hidden = true;
   $("editor").hidden = false;
+  // Another image (or set of them): the tags panel starts from its top again.
+  const key = state.sel.map((img) => img.id).join(",");
+  if (key !== state.selKey) document.querySelector("#editor .tags").scrollTop = 0;
+  state.selKey = key;
   state.work = { images: new Map(state.sel.map((img) => [img.id, img])), preds: new Map(), errors: new Map(), review: new Map(), models: new Map() };
   const all = state.sel;
   const organized = all.every((img) => img.organized) || state.settings.mark_organized;
