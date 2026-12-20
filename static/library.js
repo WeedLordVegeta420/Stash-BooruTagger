@@ -125,7 +125,7 @@ function restart() {
 
 // ---------------------------------------------------------------- rendering
 function card(g) {
-  if (g.series_card) return seriesCard(g.series_card); // (One card per series)
+  if (g.series_card) return seriesCard(g.series_card, { ratingSystem: state.settings.rating_system }); // (One card per series)
   // Ordered by read time: that time leads the line under the name.
   const meta = g.score != null ? [`${Math.round(g.score * 100)}% alike`, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].join(" · ")
     : $("sort").value === "time" && g.progress?.seconds

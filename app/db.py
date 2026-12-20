@@ -157,6 +157,8 @@ CREATE TABLE IF NOT EXISTS lists (       -- the app's own lists of galleries (ap
     description TEXT NOT NULL DEFAULT '',
     cover_id    TEXT,                        -- the gallery whose cover it shows (none: its first)
     ordered     INTEGER NOT NULL DEFAULT 1,  -- kept in a set order (a series always is)
+    rating100   INTEGER,                     -- a series' rating (yours, or the app's: auto_ratings)
+    favorite    INTEGER NOT NULL DEFAULT 0,  -- a favorite series
     created     REAL NOT NULL,
     updated     REAL NOT NULL
 );
@@ -362,6 +364,7 @@ def _migrate(c: sqlite3.Connection) -> None:
         "job_items": {"plan": "TEXT", "reviewed": "REAL", "removed_tag_ids": "TEXT"},
         "reading_progress": {"reads": "INTEGER NOT NULL DEFAULT 0", "in_progress": "INTEGER NOT NULL DEFAULT 0",
                              "shelf_hidden_at": "REAL"},
+        "lists": {"rating100": "INTEGER", "favorite": "INTEGER NOT NULL DEFAULT 0"},
     }
     added = set()
     for table, cols in wanted.items():

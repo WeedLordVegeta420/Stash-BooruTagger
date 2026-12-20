@@ -64,6 +64,7 @@ const ONE = { galleries: "gallery", studios: "studio", performers: "performer" }
 const isCopy = (job) => COPY_KINDS.includes(job.kind);
 // Rating jobs: galleries, performers and studios rated from their rated images (app/autorate.py).
 const isRating = (job) => job.kind === "ratings";
+const RATE_KINDS = ["galleries", "series", "performers", "studios"];
 const ownLoop = (job) => isCopy(job) || isRating(job);   // (no review queue)
 const r10 = (r) => r == null ? "none" : (r / 10).toFixed(1);
 function filterLabel(f, job) {
@@ -120,7 +121,7 @@ function fillForm() {
   f.g_mode.value = "dry_run";
   state.pickers.studio.set(null);
   state.pickers.performer.set(null);
-  for (const k of ["galleries", "performers", "studios"]) f.elements["r_" + k].checked = true;
+  for (const k of RATE_KINDS) f.elements["r_" + k].checked = true;
   f.r_mode.value = "dry_run";
   f.r_replace.checked = false;
   f.kind.value = [...COPY_KINDS, "galleryperformers", "ratings"].includes(params.get("kind")) ? params.get("kind") : "images";
@@ -138,7 +139,7 @@ function showKind() {
   if (k === "ratings") {
     const s = state.settings;
     $("rating-rules").textContent = `From Settings: galleries need ${s.rating_min_pages} rated pages (weight ${s.rating_gallery_weight}),` +
-      ` performers and studios ${s.rating_min_galleries} rated galleries (weight ${s.rating_owner_weight});` +
+      ` series, performers and studios ${s.rating_min_galleries} rated galleries (weight ${s.rating_owner_weight});` +
       ` boosts: favorite pages ${s.rating_favorite_boost}, O ${s.rating_o_boost}, reading ${s.rating_read_boost}, a favorite itself ${s.rating_self_favorite_boost}.`;
   }
   if (copy) {
@@ -237,7 +238,7 @@ function runAgain(j) {
   const f = $("new-job");
   if (isRating(j)) {
     f.kind.value = "ratings";
-    for (const k of ["galleries", "performers", "studios"]) f.elements["r_" + k].checked = j.filter.kinds.includes(k);
+    for (const k of RATE_KINDS) f.elements["r_" + k].checked = j.filter.kinds.includes(k);
     f.r_mode.value = j.mode;
     f.r_replace.checked = !!j.filter.replace;
     return showForm(`Settings copied from job #${j.id} (${modeLabel(j)}). Change anything, then start.`);
@@ -410,9 +411,9 @@ async function submitJob(e) {
   const f = $("new-job");
   if (kind() === "ratings") {
     const body = { mode: f.r_mode.value, replace: f.r_replace.checked,
-                   kinds: ["galleries", "performers", "studios"].filter((k) => f.elements["r_" + k].checked) };
-    if (!body.kinds.length) return toast("Pick galleries, performers or studios to rate", true);
-    if (body.mode !== "dry_run" && !confirm(`This job writes ratings to Stash: ${body.kinds.join(", ")} with enough rated images get the rating worked out from them` +
+                   kinds: RATE_KINDS.filter((k) => f.elements["r_" + k].checked) };
+    if (!body.kinds.length) return toast("Pick galleries, series, performers or studios to rate", true);
+    if (body.mode !== "dry_run" && !confirm(`This job writes ratings to Stash (a series' to the app): ${body.kinds.join(", ")} with enough rated images get the rating worked out from them` +
         (body.replace ? ", replacing the ratings already there (yours too)." : ", where they have none or the app set the one there. Ratings you set are left alone.") +
         `\n\nUndo job puts back the old ratings. From then on the app keeps its ratings up to date (Settings → Ratings). Start it?`)) return;
     return startJob("/api/rating-jobs", body, "Reading rated images…");
@@ -925,7 +926,7 @@ function renderRatingJob() {
         el("div", { class: "spacer" }), ...buttons),
       el("div", { class: "muted small" },
         `Rate ${filterLabel(j.filter, j)} · ${isDry(j) ? "dry run (nothing is written to Stash)" : "writes to Stash"} · started ${new Date(j.created * 1000).toLocaleString()}`),
-      el("div", { class: "muted small" }, `Rules: galleries with ≥ ${r.min_pages} rated pages (weight ${r.gallery_weight}) · performers and studios with ≥ ${r.min_galleries} rated galleries (weight ${r.owner_weight})` +
+      el("div", { class: "muted small" }, `Rules: galleries with ≥ ${r.min_pages} rated pages (weight ${r.gallery_weight}) · series, performers and studios with ≥ ${r.min_galleries} rated galleries (weight ${r.owner_weight})` +
         ` · boosts: favorite pages ${r.favorite_boost}, O ${r.o_boost}, reading ${r.read_boost}` + (r.self_favorite_boost != null ? `, a favorite itself ${r.self_favorite_boost}` : "") + (stats.mean != null ? ` · library average ${stats.mean.toFixed(2)}` : "")),
       j.error ? el("div", { class: "err-text" }, j.error) : null,
       stats.undo ? el("div", { class: "muted" }, `Undone ${new Date(stats.undo.at * 1000).toLocaleString()}: put back ${fmt(stats.undo.put_back)} ratings` +
@@ -938,16 +939,16 @@ function renderRatingJob() {
       statBlock(labels.applied, fmt(j.applied), pct(j.applied, j.processed), "ok"),
       statBlock(labels.skipped, fmt(j.skipped), pct(j.skipped, j.processed)),
       statBlock(labels.failed, fmt(j.failed), pct(j.failed, j.processed), j.failed ? "bad" : "")),
-    Object.keys(by).length ? el("div", { class: "card" }, el("ul", { class: "rating-kinds" }, ["galleries", "performers", "studios"].map(kindLine))) : null,
+    Object.keys(by).length ? el("div", { class: "card" }, el("ul", { class: "rating-kinds" }, RATE_KINDS.map(kindLine))) : null,
     activityLog(j),
     renderResults(j));
 }
 
 const BOOST_NAMES = { favorites: "favorite pages", o: "O count", reading: "times read" };
 function ratingResult(it) {
-  const p = it.plan || {}, one = ONE[p.kind] || "gallery";
+  const p = it.plan || {}, one = p.kind === "series" ? "series" : ONE[p.kind] || "gallery";
   const href = `/library/${one}/${p.id}`;
-  const pic = one === "gallery" ? (p.cover ? `/api/image/${p.cover}/file?kind=thumbnail` : "") : `/api/library/picture/${one}/${p.id}`;
+  const pic = one === "gallery" || one === "series" ? (p.cover ? `/api/image/${p.cover}/file?kind=thumbnail` : "") : `/api/library/picture/${one}/${p.id}`;
   const boosts = Object.entries(p.boosts || {}).map(([k, b]) =>
     k === "favorite" ? `+${b.points.toFixed(2)} as a favorite` : `+${b.points.toFixed(2)} for ${fmt(b.count)} ${BOOST_NAMES[k] || k}`);
   const change = p.old === p.new ? `${r10(p.new)} (unchanged)` : `${r10(p.old)} → ${r10(p.new)}`;

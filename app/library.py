@@ -365,7 +365,8 @@ def _series_cards(client: StashClient, cards: list[dict], in_series: dict) -> No
         if not s:
             continue
         ids = members[sid]
-        c["series_card"] = {"id": s["id"], "name": s["name"], "parts": len(ids),
+        c["series_card"] = {"id": s["id"], "kind": "series", "name": s["name"], "parts": len(ids),
+                            "rating100": s["rating100"], "favorite": s["favorite"],
                             "read": sum(1 for g in ids if g in marks),
                             "finished": sum(1 for g in ids if (marks.get(g) or {}).get("finished")),
                             "cover_image": cover_imgs.get(cov) if cov else c.get("cover_id")}

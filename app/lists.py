@@ -22,7 +22,8 @@ class ListError(ValueError):
 
 def _row(r) -> dict:
     return {"id": r["id"], "kind": r["kind"], "name": r["name"], "description": r["description"],
-            "cover_id": r["cover_id"], "ordered": bool(r["ordered"]), "created": r["created"], "updated": r["updated"]}
+            "cover_id": r["cover_id"], "ordered": bool(r["ordered"]), "rating100": r["rating100"],
+            "favorite": bool(r["favorite"]), "created": r["created"], "updated": r["updated"]}
 
 
 def _check_kind(kind: str) -> str:
@@ -64,6 +65,27 @@ def create(kind: str, name: str, description: str = "", ordered: bool = True) ->
     return get(cur.lastrowid)
 
 
+def rate(list_id: int, rating100: int | None = None, clear_rating: bool = False, favorite: bool | None = None) -> dict:
+    """A series' rating (0-100) and favorite. Not a change to the series itself: its "recently
+    changed" place stays."""
+    cur = get(list_id)
+    if cur is None:
+        raise LookupError("No such list")
+    if cur["kind"] != "series":
+        raise ListError("Only a series has a rating and a favorite")
+    sets: dict = {}
+    if clear_rating:
+        sets["rating100"] = None
+    elif rating100 is not None:
+        sets["rating100"] = max(1, min(100, int(rating100)))
+    if favorite is not None:
+        sets["favorite"] = 1 if favorite else 0
+    if sets:
+        with db.conn() as c:
+            c.execute(f"UPDATE lists SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), list_id))
+    return get(list_id)
+
+
 def update(list_id: int, name: str | None = None, description: str | None = None, cover_id: str | None = None,
            clear_cover: bool = False, ordered: bool | None = None) -> dict:
     cur = get(list_id)
@@ -97,6 +119,7 @@ def delete(list_id: int) -> None:
     with db.conn() as c:
         c.execute("DELETE FROM list_items WHERE list_id = ?", (list_id,))
         c.execute("DELETE FROM lists WHERE id = ?", (list_id,))
+        c.execute("DELETE FROM auto_ratings WHERE kind = 'series' AND entity_id = ?", (str(list_id),))  # (its id may come back)
 
 
 def item_ids(list_id: int) -> list[str]:

@@ -799,6 +799,7 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
 .ask-dialog p { margin: 0; }
 .lib-series-badge { position: absolute; left: 6px; top: 6px; z-index: 2; font-size: 11px; padding: 1px 7px; border-radius: 8px;
   background: #000c; color: #fff; }
+.lib-cover:has(.rating-banner) .lib-series-badge { top: auto; bottom: 6px; }  /* (a rated series: its ribbon has the corner) */
 .lib-series-card .lib-cover { box-shadow: 4px 4px 0 -1px var(--panel-2), 4px 4px 0 0 var(--border); }  /* (a stack) */
 .lib-views button { padding-inline: 12px; }
 .series-line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }

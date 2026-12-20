@@ -45,6 +45,7 @@
         <option value="created">Newest</option>
         <option value="count">Size</option>
         <option value="progress">Progress</option>
+        <option value="rating" data-series>Rating</option>
       </select>
       <button id="list-direction" type="button" class="dir-btn"></button>
       <div class="spacer"></div>
@@ -64,6 +65,10 @@
     <a class="gal-cover" id="cover-link" title="Read"><img id="cover" alt=""></a>
     <div class="gal-info">
       <h2 id="name"></h2>
+      <div class="row gal-edit" id="series-rate" hidden>
+        <span class="lib-rating"><span class="muted">Rating</span> <span id="rating" class="lib-rating-box"></span></span>
+        <label class="inline" title="Kept in the app (a series isn't in Stash)"><input id="favorite" type="checkbox"> ♥ Favorite</label>
+      </div>
       <form id="edit-form" class="gal-form series-form" hidden></form>
       <div id="view" class="gal-info">
         <dl id="facts" class="gal-facts"></dl>

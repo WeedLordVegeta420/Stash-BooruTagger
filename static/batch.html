@@ -44,7 +44,7 @@
           <option value="galleryperformers">Copy image performers to galleries</option>
           <option value="studios">Copy image tags to studios</option>
           <option value="performers">Copy image tags to performers</option>
-          <option value="ratings">Rate galleries, performers and studios</option>
+          <option value="ratings">Rate galleries, series, performers and studios</option>
         </select></label>
       <div id="image-fields">
       <label>Images
@@ -111,12 +111,13 @@
       </details>
       </div>
       <div id="rating-fields" hidden>
-      <p class="muted small">Rates each gallery from its rated pages, and performers and studios from their galleries (one vote
-        each), pulled towards your library's average rating, plus small boosts. Ratings you set yourself are left alone.
+      <p class="muted small">Rates each gallery from its rated pages, and series, performers and studios from their galleries
+        (one vote each), pulled towards your library's average rating, plus small boosts. A series' rating is kept in the app. Ratings you set yourself are left alone.
         Weights, minimums and boosts: <a href="/settings#ratings">Settings → Ratings</a>.</p>
       <fieldset>
         <legend>Rate</legend>
         <label class="inline"><input type="checkbox" name="r_galleries" checked> Galleries</label>
+        <label class="inline"><input type="checkbox" name="r_series" checked> Series</label>
         <label class="inline"><input type="checkbox" name="r_performers" checked> Performers</label>
         <label class="inline"><input type="checkbox" name="r_studios" checked> Studios</label>
       </fieldset>

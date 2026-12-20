@@ -537,6 +537,28 @@ def lists_edit(list_id: int, body: ListEdit):
     return _list_or_404(list_id)
 
 
+class ListRate(BaseModel):
+    rating100: int | None = None
+    clear_rating: bool = False
+    favorite: bool | None = None
+
+
+@app.post("/api/lists/{list_id}/rate")
+def lists_rate(list_id: int, body: ListRate):
+    """A series' rating and favorite (kept in the app: a series isn't in Stash)."""
+    try:
+        got = lists.rate(list_id, body.rating100, body.clear_rating, body.favorite)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except lists.ListError as e:
+        raise HTTPException(400, str(e))
+    if body.rating100 is not None or body.clear_rating:
+        autorate.forget("series", str(list_id))  # rated by hand: yours from now on
+    elif body.favorite is not None:
+        autorate.keeper.touch()  # (a favorite gets a boost)
+    return got
+
+
 @app.delete("/api/lists/{list_id}")
 def lists_delete(list_id: int):
     if lists.get(list_id) is None:
@@ -2134,7 +2156,7 @@ def create_owner_job(body: OwnerJobRequest):
 
 class RatingJobRequest(BaseModel):
     mode: str = "dry_run"     # dry_run | apply
-    kinds: list[str] = ["galleries", "performers", "studios"]
+    kinds: list[str] = ["galleries", "series", "performers", "studios"]
     replace: bool = False     # also replace ratings the app didn't set (once)
 
 
@@ -2201,8 +2223,8 @@ def ratings_status():
 @app.get("/api/ratings/auto/{kind}/{entity_id}")
 def rating_about(kind: str, entity_id: str):
     """How the app worked out this entry's rating, if it set it (null otherwise)."""
-    if kind not in ("gallery", "performer", "studio"):
-        raise HTTPException(400, "kind must be gallery, performer or studio")
+    if kind not in ("gallery", "series", "performer", "studio"):
+        raise HTTPException(400, "kind must be gallery, series, performer or studio")
     return {"auto": autorate.about(kind, entity_id)}
 
 

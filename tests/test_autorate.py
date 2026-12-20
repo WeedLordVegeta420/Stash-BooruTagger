@@ -1,4 +1,4 @@
-"""Rating galleries, performers and studios from their rated images (app/autorate.py): the formula,
+"""Rating galleries, series, performers and studios from their rated images (app/autorate.py): the formula,
 leaving your own ratings alone, jobs (dry run, writing, undo) and keeping them up to date."""
 import json
 import math
@@ -7,7 +7,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from app import autorate, batch, db, main
+from app import autorate, batch, db, lists, main
 from app.autorate import Data, RateRules, compute, plan
 from collections import Counter
 
@@ -128,6 +128,8 @@ def fake(monkeypatch):
     monkeypatch.setattr(autorate.library, "_favorite", [0, None])
     db.conn().execute("DELETE FROM auto_ratings")
     db.conn().execute("DELETE FROM app_state WHERE key LIKE 'ratings.%'")
+    db.conn().execute("DELETE FROM list_items")
+    db.conn().execute("DELETE FROM lists")
     return s
 
 
@@ -200,3 +202,55 @@ def test_settings_are_checked():
     assert client.post("/api/settings", json={"rating_o_boost": 9}).status_code == 400
     assert client.post("/api/settings", json={"rating_min_pages": 0}).status_code == 400
     assert client.post("/api/rating-jobs", json={"mode": "apply", "kinds": []}).status_code == 400
+
+
+def test_a_series_is_rated_from_its_parts_and_kept_in_the_app(fake):
+    library_of(fake)   # galleries 1 (5 pages at 100), 2 (5 at 40), 3 (1 at 60)
+    s = lists.create("series", "Saga")
+    lists.add(s["id"], ["1", "2", "3"])
+    lists.rate(s["id"], favorite=True)
+    client = TestClient(main.app)
+    job = client.post("/api/rating-jobs", json={"mode": "apply", "kinds": ["series"]}).json()
+    autorate.run(batch.runner, job["id"])
+    assert fake.writes == []                                    # nothing written to Stash
+    mean = (5 * 100 + 5 * 40 + 60) / 11
+    want = round((5 * mean + 100 + 40 + 60) / 8 + 3)            # one vote per part, + the flat favorite boost
+    assert lists.get(s["id"])["rating100"] == want
+    a = autorate.about("series", str(s["id"]))
+    assert a["rating100"] == want and a["detail"]["votes"] == 3 and a["detail"]["boosts"]["favorite"]["points"] == 0.3
+    # Rated by hand: yours, and left alone from then on.
+    got = client.post(f"/api/lists/{s['id']}/rate", json={"rating100": 20}).json()
+    assert got["rating100"] == 20 and autorate.about("series", str(s["id"])) is None
+    again = client.post("/api/rating-jobs", json={"mode": "apply", "kinds": ["series"]}).json()
+    autorate.run(batch.runner, again["id"])
+    assert lists.get(s["id"])["rating100"] == 20
+    # Undo of the first job leaves it too (it changed since).
+    autorate.undo(batch.runner, job["id"])
+    assert lists.get(s["id"])["rating100"] == 20
+
+
+def test_undo_puts_a_series_rating_back(fake):
+    library_of(fake)
+    s = lists.create("series", "Saga")
+    lists.add(s["id"], ["1", "2"])
+    job = TestClient(main.app).post("/api/rating-jobs", json={"mode": "apply", "kinds": ["series"]}).json()
+    autorate.run(batch.runner, job["id"])
+    assert lists.get(s["id"])["rating100"] is not None
+    autorate.undo(batch.runner, job["id"])
+    assert lists.get(s["id"])["rating100"] is None and autorate.about("series", str(s["id"])) is None
+
+
+def test_only_a_series_is_rated_and_rating_it_keeps_its_place():
+    db.conn().execute("DELETE FROM list_items")
+    db.conn().execute("DELETE FROM lists")
+    s = lists.create("series", "Saga")
+    c = lists.create("collection", "Shelf")
+    before = lists.get(s["id"])["updated"]
+    assert lists.rate(s["id"], rating100=80, favorite=True) | {} and lists.get(s["id"])["favorite"]
+    assert lists.get(s["id"])["updated"] == before
+    with pytest.raises(lists.ListError):
+        lists.rate(c["id"], rating100=50)
+    client = TestClient(main.app)
+    assert client.post(f"/api/lists/{c['id']}/rate", json={"favorite": True}).status_code == 400
+    assert client.post(f"/api/lists/{s['id']}/rate", json={"clear_rating": True}).json()["rating100"] is None
+    assert client.get("/api/ratings/auto/series/1").status_code == 200

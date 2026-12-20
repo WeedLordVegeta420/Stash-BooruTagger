@@ -8,7 +8,7 @@
 const KIND = location.pathname.startsWith("/library/collections") ? "collection" : "series";
 const K = KIND === "series"
   ? { one: "series", many: "series", Many: "Series", base: "/library/series", items: "Parts", item: (n) => `Part ${n}`,
-      card: seriesCard }
+      card: (s) => seriesCard(s, { ratingSystem: settings.rating_system }) }
   : { one: "collection", many: "collections", Many: "Collections", base: "/library/collections", items: "Galleries",
       item: (n) => `#${n}`, card: collectionCard };
 const listId = (location.pathname.match(/^\/library\/(?:series|collections)\/([^/]+)/) || [])[1] || null;
@@ -23,11 +23,12 @@ let searchTimer, listed = null;
 const LIST_SORT_KEY = `${KIND}-list-sort`;
 const SORTS = {
   updated: (s) => s.updated, read: (s) => s.last_read ?? -Infinity, name: (s) => s.name.toLocaleLowerCase(), created: (s) => s.created,
-  count: (s) => s.count, progress: (s) => (s.count ? s.finished / s.count : -1) + (s.count ? s.read / s.count : 0) / 1e3,
+  count: (s) => s.count, rating: (s) => s.rating100 ?? -Infinity, progress: (s) => (s.count ? s.finished / s.count : -1) + (s.count ? s.read / s.count : 0) / 1e3,
 };
 function listOrder() {
   const saved = JSON.parse(localStorage.getItem(LIST_SORT_KEY) || "{}");
-  return { sort: SORTS[saved.sort] ? saved.sort : "updated", dir: saved.dir === "asc" || saved.dir === "desc" ? saved.dir : null };
+  const ok = SORTS[saved.sort] && (saved.sort !== "rating" || KIND === "series");  // (only a series is rated)
+  return { sort: ok ? saved.sort : "updated", dir: saved.dir === "asc" || saved.dir === "desc" ? saved.dir : null };
 }
 function natural(sort) { return sort === "name" ? "asc" : "desc"; }
 function showListOrder() {
@@ -42,7 +43,7 @@ function sorted(all) {
   const key = SORTS[sort], sign = (dir || natural(sort)) === "asc" ? 1 : -1;
   return [...all].sort((a, b) => {
     const x = key(a), y = key(b);
-    if (sort === "read" && (x === -Infinity) !== (y === -Infinity)) return x === -Infinity ? 1 : -1;  // (never read: last)
+    if ((x === -Infinity) !== (y === -Infinity)) return x === -Infinity ? 1 : -1;  // (never read, not rated: last)
     return (x < y ? -1 : x > y ? 1 : 0) * sign || a.name.localeCompare(b.name);
   });
 }
@@ -96,6 +97,13 @@ function render() {
   const facts = [[K.items, fmt(s.count)],
     ["Read", s.count ? `${fmt(s.read)} of ${fmt(s.count)}` + (s.finished ? ` (${fmt(s.finished)} finished)` : "") : "—"]];
   $("facts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  if (KIND === "series") {
+    $("series-rate").hidden = false;
+    ratingControl($("rating"), { value: s.rating100, system: settings.rating_system,
+      onChange: (v) => rate(v == null ? { clear_rating: true } : { rating100: v }) });
+    autoRatingNote($("rating"), "series", s.id, s.rating100);
+    $("favorite").checked = !!s.favorite;
+  }
   $("details").textContent = s.description || "";
   $("details").hidden = !s.description;
   const c = s.continue, first = s.items?.[0];
@@ -281,6 +289,20 @@ async function startEdit() {
   name.focus();
 }
 
+// A series' rating and ♥ (kept in the app); rating it yourself makes the rating yours (auto-rating
+// leaves it alone from then on).
+async function rate(body) {
+  try {
+    const got = await api(`/api/lists/${series.id}/rate`, { method: "POST", body });
+    series.rating100 = got.rating100;
+    series.favorite = got.favorite;
+    autoRatingNote($("rating"), "series", series.id, series.rating100);
+  } catch (e) {
+    toast(e.message, true);
+    render();
+  }
+}
+
 async function deleteSeries() {
   if (!confirm(`Delete the ${K.one} “${series.name}”?\n\nIts ${plural(series.count, "gallery stays", "galleries stay")} in Stash and in the Library; only the ${K.one} goes.`)) return;
   try {
@@ -309,6 +331,7 @@ async function init() {
     sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("series-grid"),
                  storageKey: "library-cover-size", fallback: 170 });
     $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadList, 250); });
+    if (KIND !== "series") $("list-sort").querySelector("[data-series]").remove();  // (only a series is rated)
     showListOrder();
     $("list-sort").onchange = () => {
       localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ sort: $("list-sort").value }));
@@ -326,6 +349,7 @@ async function init() {
   }
   $("views").hidden = true;
   $("back").hidden = false;
+  $("favorite").onchange = () => rate({ favorite: $("favorite").checked });
   sizeSlider({ slider: $("pzoom"), smaller: $("pzoom-out"), larger: $("pzoom-in"), grid: $("parts"),
                storageKey: "library-cover-size", fallback: 170 });
   if (KIND === "collection") {

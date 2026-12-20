@@ -1,12 +1,13 @@
-"""Rating galleries, performers and studios from their rated images (like Stash's Auto Rater plugin,
-for a library of images and galleries).
+"""Rating galleries, series, performers and studios from their rated images (like Stash's Auto Rater
+plugin, for a library of images and galleries).
 
 A gallery's rating is the average of its rated pages, pulled towards the library's average rating
 (that of every rated image) as if it had `gallery_weight` more pages rated at the average: a few
 ratings can't move it far, many can. A performer's or studio's is worked out the same way from its
 galleries, one vote per gallery (the plain average of its rated pages: pulled towards the library's
 only once, here), with `owner_weight`; a rated
-image of its in no gallery votes on its own. Nothing is rated with fewer than `min_pages` rated pages
+image of its in no gallery votes on its own. A series (app/lists.py: kept in the app, not in Stash) is
+rated like them from its parts, and its boosts are its parts' added up. Nothing is rated with fewer than `min_pages` rated pages
 (galleries) or `min_galleries` votes (performers and studios).
 
 Small boosts go on top, each `boost × ln(1 + count)` rating points (0-10): favorite pages (the
@@ -41,7 +42,7 @@ from .stash import StashClient, StashError
 log = logging.getLogger(__name__)
 
 KIND = "ratings"
-TARGETS = ("galleries", "performers", "studios")
+TARGETS = ("galleries", "series", "performers", "studios")
 MODES = ("dry_run", "apply")
 PAGE = 5000          # images read from Stash at a time
 CHUNK = 50           # entries written between saves of the job's progress
@@ -50,7 +51,7 @@ LAST = "ratings.last"         # app_state: the last automatic update ({at, chang
 QUIET_SECONDS = 20            # after a rating changes in the app, wait this long for more before updating
 UNFINISHED = ("pending", "running", "paused", "undo_pending", "undoing")
 
-SINGULAR = {"galleries": "gallery", "performers": "performer", "studios": "studio"}
+SINGULAR = {"galleries": "gallery", "series": "series", "performers": "performer", "studios": "studio"}
 PLURAL = {v: k for k, v in SINGULAR.items()}
 
 
@@ -193,8 +194,18 @@ def gather(client: StashClient, rules: RateRules, say=None) -> Data:
                     reads[("performers", p["id"])] += n
                 if g.get("studio"):
                     reads[("studios", g["studio"]["id"])] += n
+    # A series: one vote per part with rated pages, and its parts' boosts added up.
+    from . import lists
+    for gid, (sid, _part) in lists.series_ids().items():
+        key = ("series", str(sid))
+        if gid in pages:
+            owner_g.setdefault(key, set()).add(gid)
+        for counter in (favorites, o, reads):
+            if counter.get(("galleries", gid)):
+                counter[key] += counter[("galleries", gid)]
     marked = set()
     if rules.self_favorite_boost:
+        marked |= {("series", str(r[0])) for r in db.conn().execute("SELECT id FROM lists WHERE kind = 'series' AND favorite = 1")}
         say("reading favorites")
         fav = library.favorite_tag_id(client)
         if fav:
@@ -210,7 +221,10 @@ def gather(client: StashClient, rules: RateRules, say=None) -> Data:
 
 
 def current(client: StashClient, kind: str) -> dict[str, int]:
-    """Every rated gallery (performer, studio) and its rating."""
+    """Every rated gallery (series, performer, studio) and its rating."""
+    if kind == "series":
+        return {str(r[0]): r[1] for r in db.conn().execute(
+            "SELECT id, rating100 FROM lists WHERE kind = 'series' AND rating100 IS NOT NULL")}
     op, flt = {"galleries": ("findGalleries", "GalleryFilterType"), "performers": ("findPerformers", "PerformerFilterType"),
                "studios": ("findStudios", "StudioFilterType")}[kind]
     key = {"galleries": "gallery_filter", "performers": "performer_filter", "studios": "studio_filter"}[kind]
@@ -220,8 +234,18 @@ def current(client: StashClient, kind: str) -> dict[str, int]:
 
 
 def names(client: StashClient, kind: str, ids: list[str]) -> dict[str, tuple[str, str | None]]:
-    """id -> (name, cover image id: galleries only)."""
+    """id -> (name, cover image id: galleries and series only)."""
     out = {}
+    if kind == "series":
+        from . import lists
+        found = {i: lists.get(int(i)) for i in ids}
+        cover_of = {}
+        for i, s in found.items():
+            if s:
+                members = lists.item_ids(s["id"])
+                cover_of[i] = s["cover_id"] if s["cover_id"] in members else (members[0] if members else None)
+        cards = {c["id"]: c for c in library.cards_of(client, [g for g in cover_of.values() if g])}
+        return {i: (s["name"], (cards.get(cover_of.get(i) or "") or {}).get("cover_id")) for i, s in found.items() if s}
     for i in range(0, len(ids), 500):
         if kind == "galleries":
             got = client.gql("query($ids: [ID!]) { findGalleries(ids: $ids, filter: {per_page: -1}) "
@@ -240,6 +264,9 @@ def names(client: StashClient, kind: str, ids: list[str]) -> dict[str, tuple[str
 
 
 def write(client: StashClient, kind: str, entity_id: str, rating: int | None) -> None:
+    if kind == "series":  # (kept in the app)
+        db.conn().execute("UPDATE lists SET rating100 = ? WHERE id = ? AND kind = 'series'", (rating, int(entity_id)))
+        return
     op, itype = {"galleries": ("galleryUpdate", "GalleryUpdateInput"), "performers": ("performerUpdate", "PerformerUpdateInput"),
                  "studios": ("studioUpdate", "StudioUpdateInput")}[kind]
     client.gql(f"mutation($i: {itype}!) {{ {op}(input: $i) {{ id }} }}", {"i": {"id": entity_id, "rating100": rating}})
@@ -322,7 +349,7 @@ def create_job(mode: str, kinds: list[str], replace: bool) -> int:
         raise ValueError(f"Unknown mode {mode!r}")
     kinds = [k for k in TARGETS if k in kinds]
     if not kinds:
-        raise ValueError("Pick galleries, performers or studios to rate")
+        raise ValueError("Pick galleries, series, performers or studios to rate")
     now = time.time()
     cur = db.conn().execute(
         """INSERT INTO jobs (kind, created, updated, status, mode, model, filter_json, rules_json, max_images,

@@ -7,6 +7,12 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Series ratings and favorites**: rate a series and mark it ♥ on its page or its card (kept in
+  the app); the Series list sorts by rating too. Auto-rating rates series as well, from their parts
+  (one vote each, with their parts' boosts), and never changes a series rating you set.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added

@@ -368,7 +368,9 @@ function showFavorite(button, on) {
 async function toggleFavorite(item, button) {
   try {
     const next = !item.favorite;
-    await api(`/api/library/${item.kind}/${item.id}`, { method: "POST", body: { favorite: next } });
+    // (A series is kept in the app, not in Stash.)
+    await api(item.kind === "series" ? `/api/lists/${item.id}/rate` : `/api/library/${item.kind}/${item.id}`,
+      { method: "POST", body: { favorite: next } });
     item.favorite = next;
     if (button) showFavorite(button, next);
   } catch (e) { toast(e.message, true); }
@@ -1106,12 +1108,14 @@ function collectionCard(s) {
       s.ordered ? "ordered" : null, s.read ? `${fmt(s.read)} read` : null].filter(Boolean).join(" · ")));
 }
 
-function seriesCard(s) {
+function seriesCard(s, { ratingSystem } = {}) {
   const parts = s.parts ?? s.count ?? 0;
   const done = parts && s.finished >= parts;
   const cover = el("div", { class: "lib-cover" },
     s.cover_image ? el("img", { src: imageUrl(s.cover_image, "thumbnail"), alt: "", loading: "lazy" }) : el("span", { class: "muted" }, "No parts yet"),
     el("span", { class: "lib-series-badge", title: "A series" }, `▤ ${fmt(parts)} ${parts === 1 ? "part" : "parts"}`),
+    ratingBanner(s.rating100, ratingSystem),
+    favoriteButton(Object.assign(s, { kind: "series" })),
     done ? el("span", { class: "lib-badge done" }, "✓ Finished") : null,
     parts && s.finished && !done ? el("div", { class: "lib-progress", title: `${fmt(s.finished)} of ${fmt(parts)} parts finished` },
       el("div", { style: `width:${(s.finished / parts) * 100}%` })) : null);
