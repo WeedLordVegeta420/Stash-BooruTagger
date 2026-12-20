@@ -512,8 +512,6 @@ function ratingControl(box, { value, system, onChange }) {
   const text = (v) => (v == null ? "not rated" : steps ? `${+(v / (100 / steps)).toFixed(2)} / ${steps}` : `${(v / 10).toFixed(1)} / 10`);
   const set = (v) => { value = v; render(); onChange(v); };
   const render = () => {
-    const clear = value != null
-      ? el("button", { type: "button", class: "rating-clear", title: "Clear the rating", onclick: () => set(null) }, "×") : null;
     if (steps) {
       const step = 100 / steps;
       const filled = value == null ? 0 : Math.round(value / step);
@@ -537,7 +535,7 @@ function ratingControl(box, { value, system, onChange }) {
           label.textContent = text(value);
           label.classList.remove("preview");
         } }, stars),
-        label, clear].filter(Boolean)); // (a null would show as "null")
+        label]);
     } else {
       const input = el("input", { type: "number", min: 0, max: 10, step: 0.1, class: "rating-input", placeholder: "–",
         title: "Rating 0.0 – 10.0", value: value == null ? "" : (value / 10).toFixed(1) });
@@ -545,7 +543,8 @@ function ratingControl(box, { value, system, onChange }) {
         const v = parseFloat(input.value);
         set(input.value.trim() === "" || Number.isNaN(v) ? null : Math.round(Math.min(10, Math.max(0, v)) * 10));
       });
-      box.replaceChildren(...[input, el("span", { class: "muted small" }, "/ 10"), clear].filter(Boolean));
+      input.title = "Rating 0.0 – 10.0 (empty the box to clear it)";
+      box.replaceChildren(input, el("span", { class: "muted small" }, "/ 10"));
     }
   };
   render();

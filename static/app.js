@@ -1188,8 +1188,6 @@ function renderRating() {
   const changed = value !== initial;
   const label = el("span", { class: "rating-label small" + (changed ? " changed" : " muted") },
     ratingText(value) + (changed ? " *" : ""));
-  const clear = value != null && value !== "mixed"
-    ? el("button", { type: "button", class: "rating-clear", title: "Clear the rating", onclick: () => setRating(null) }, "×") : null;
   const reset = changed
     ? el("button", { type: "button", class: "rating-clear", title: `Undo (back to ${ratingText(initial)})`, onclick: () => setRating(initial) }, "↺") : null;
   if (steps) {
@@ -1214,19 +1212,20 @@ function renderRating() {
         box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover"));
         label.textContent = shown;
         label.classList.remove("preview");
-      } }, stars), label, clear, reset]
+      } }, stars), label, reset]
       .filter(Boolean)); // replaceChildren would show a missing button as "null"
   } else {
     const input = el("input", {
       type: "number", min: 0, max: 10, step: 0.1, class: "rating-input",
-      placeholder: value === "mixed" ? "mixed" : "–", title: "Rating 0.0 – 10.0",
+      placeholder: value === "mixed" ? "mixed" : "–", title: "Rating 0.0 – 10.0 (empty the box to clear it)",
       value: typeof value === "number" ? (value / 10).toFixed(1) : "",
     });
     input.addEventListener("change", () => {
       const v = parseFloat(input.value);
-      setRating(input.value.trim() === "" ? (initial === "mixed" ? "mixed" : null) : Math.round(Math.min(10, Math.max(0, v)) * 10));
+      // (Emptied: cleared; a mixed selection left as it was stays mixed, so type a rating first to clear them all.)
+      setRating(input.value.trim() === "" ? (value === "mixed" ? "mixed" : null) : Math.round(Math.min(10, Math.max(0, v)) * 10));
     });
-    box.replaceChildren(...[el("span", { class: "small muted" }, "Rating"), input, el("span", { class: "muted small" }, "/ 10"), clear, reset]
+    box.replaceChildren(...[el("span", { class: "small muted" }, "Rating"), input, el("span", { class: "muted small" }, "/ 10"), reset]
       .filter(Boolean));
   }
 }

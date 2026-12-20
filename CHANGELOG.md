@@ -31,7 +31,9 @@ breaking changes; they'll be called out here.
 ### Changed
 
 - Gallery, performer, studio and tag pages: Rating, Favorite and Organized sit just under the title.
-- Star ratings show the rating a click would set while you hover over a star.
+- Star ratings show the rating a click would set while you hover over a star (on the current one,
+  "clear"); the separate × to clear a rating is gone: click the current star again, or empty the
+  0.0–10.0 box.
 
 ## [0.10.0] - 2026-12-20
 
