@@ -27,9 +27,10 @@ function matches(s) {
   if (show === "new" && s.series) return false;
   if (show === "existing" && !s.series) return false;
   if (show === "big" && s.galleries.length < 3) return false;
-  const q = $("q").value.trim().toLowerCase();
+  // (Paths match with either slash: "Manga/Other" finds "Z:\H\Manga\Other\…".)
+  const q = $("q").value.trim().toLowerCase(), qp = q.replaceAll("\\", "/");
   return !q || s.name.toLowerCase().includes(q) || (s.maker || "").toLowerCase().includes(q) ||
-    s.galleries.some((x) => x.full.toLowerCase().includes(q));
+    s.galleries.some((x) => x.full.toLowerCase().includes(q) || (x.path || "").toLowerCase().replaceAll("\\", "/").includes(qp));
 }
 
 function render() {
