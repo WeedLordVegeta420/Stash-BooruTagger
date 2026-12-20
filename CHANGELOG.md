@@ -9,6 +9,9 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Merge a tag or performer from its page** (**Merge…**): pick the others to merge with it, choose
+  which one is kept and its name, and see the result first, as in Tools → Duplicates.
+
 - **Rating ribbons on a gallery's pages**: a rated page shows its rating across its top left corner,
   as other cards do.
 

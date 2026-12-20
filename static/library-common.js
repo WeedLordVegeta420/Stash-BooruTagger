@@ -431,7 +431,7 @@ function ratingControl(box, { value, system, onChange }) {
 // that searches Stash as you type, with "Create “…”" at the end when no name matches exactly. A
 // created one is {name, new: true} until saved. single: one at most (the studio), the pick replaces
 // it. get() gives the list.
-function entryEditor(box, { items = [], search, kind, single = false, onChange = () => {} }) {
+function entryEditor(box, { items = [], search, kind, single = false, onChange = () => {}, create = true, exclude = [] }) {
   let list = items.map((x) => ({ ...x }));
   let options = [], at = 0, timer, seq = 0;
   const input = el("input", { type: "text", class: "entry-input", placeholder: `Add ${kind}…`, autocomplete: "off",
@@ -473,8 +473,8 @@ function entryEditor(box, { items = [], search, kind, single = false, onChange =
       if (mine !== seq || input.value.trim() !== q) return;
       const exact = found.find((m) => m.name.toLowerCase() === q.toLowerCase());
       options = [...(exact ? [exact] : []), ...found.filter((m) => m !== exact)]
-        .filter((m) => single || !list.some((x) => x.id === m.id));
-      if (!exact) options.push({ create: true, name: q });
+        .filter((m) => (single || !list.some((x) => x.id === m.id)) && !exclude.includes(m.id));
+      if (!exact && create) options.push({ create: true, name: q });
       at = 0;
       drawMenu();
     }, 200);
@@ -848,4 +848,118 @@ async function deleteAndHide(kind, id, thenGo) {
     toast(`Deleted “${p.name}”` + (r.hidden.length ? `; never suggesting ${r.hidden.join(", ")}` : ""));
     setTimeout(() => { location.href = thenGo; }, 900);
   } catch (e) { toast(e.message, true); }
+}
+
+// Merge from a tag's or performer's page: pick the others (searched in Stash), choose which one is
+// kept (this one, or one picked), its name, then merge in Stash (the Duplicates tool's merge: the
+// others' names become aliases, a tag's parents and children carry over, and the merge log keeps
+// what each looked like). Afterwards it goes to the kept one's page.
+async function mergeDialog(kind, self) {
+  const word = kind === "tag" ? "tag" : "performer", words = kind === "tag" ? "tags" : "performers";
+  let picked = [], keep = self.id, entries = new Map(), plan = null, nameEdited = false, seq = 0, busy = false;
+  const label = (e) => (e.disambiguation ? `${e.name} (${e.disambiguation})` : e.name);
+  const d = el("dialog", { class: "ask-dialog merge-dialog" });
+  const pickBox = el("div", { class: "entry-editor" });
+  const keepBox = el("div", { class: "merge-keep" });
+  const name = el("input", { type: "text", oninput: () => { nameEdited = true; drawPreview(); } });
+  const dis = kind === "performer" ? el("input", { type: "text", placeholder: "e.g. the series", oninput: drawPreview }) : null;
+  const preview = el("div", { class: "merge-preview small" });
+  const go = el("button", { type: "button", class: "danger", disabled: true, onclick: () => doMerge() }, "Merge");
+  const close = () => { d.close(); d.remove(); };
+  const kept = () => entries.get(keep) || (keep === self.id ? self : picked.find((p) => p.id === keep));
+  const others = () => [self, ...picked].filter((e) => e.id !== keep);
+
+  const drawKeep = () => keepBox.replaceChildren(...[self, ...picked].map((e) => {
+    const full = entries.get(e.id) || e;
+    return el("label", { class: "inline" }, el("input", { type: "radio", name: "merge-keep", value: e.id, checked: e.id === keep,
+      onchange: () => { keep = e.id; if (!nameEdited) fillName(); refresh(); } }),
+      " ", label(full), full.images != null ? el("span", { class: "muted small" }, ` · ${fmt(full.images)} image${full.images === 1 ? "" : "s"}`) : null,
+      e.id === self.id ? el("span", { class: "muted small" }, " (this one)") : null);
+  }));
+  const fillName = () => {
+    const k = kept();
+    name.value = k?.name || "";
+    if (dis) dis.value = k?.disambiguation || "";
+  };
+  function drawPreview() {
+    if (!picked.length) {
+      preview.replaceChildren(el("p", { class: "muted" }, `Pick the ${words} to merge with this one.`));
+      go.disabled = true;
+      return;
+    }
+    const all = [self, ...picked].map((e) => entries.get(e.id));
+    if (all.some((e) => !e) || (kind === "tag" && !plan)) { preview.replaceChildren(el("p", { class: "muted" }, "Working it out…")); go.disabled = true; return; }
+    const n = name.value.trim() || kept().name;
+    let aliases = kind === "tag" ? [...plan.aliases, entries.get(keep).name] : all.flatMap((e) => [...e.aliases, e.name]);
+    const seen = new Set([n.toLowerCase()]);
+    aliases = aliases.filter((a) => { const k = a.trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+    const gone = others().map((e) => label(entries.get(e.id)));
+    const total = all.reduce((s, e) => s + e.images, 0);
+    preview.replaceChildren(...[
+      el("div", {}, el("b", {}, dis && dis.value.trim() ? `${n} (${dis.value.trim()})` : n), el("span", { class: "muted" }, ` · up to ${fmt(total)} images`)),
+      kind === "tag" ? el("div", {}, el("span", { class: "muted" }, "Parents: "), plan.parents.map((x) => x.name).join(", ") || "none") : null,
+      kind === "tag" ? el("div", {}, el("span", { class: "muted" }, "Children: "), plan.children.map((x) => x.name).join(", ") || "none") : null,
+      kind === "tag" && plan.dropped.length ? el("div", { class: "err-text" }, "Left out, as they'd make a loop: " + plan.dropped.join(", ")) : null,
+      el("div", {}, el("span", { class: "muted" }, "Aliases: "), aliases.join(", ") || "none",
+        el("span", { class: "muted" }, " (the merged names, so the models' tags still find it)")),
+      el("div", {}, el("span", { class: "muted" }, "Description and picture: "), `${label(entries.get(keep))}'s`),
+      el("p", { class: "muted" }, `${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} then deleted, and all their images, `,
+        "galleries and scenes move to the kept one. This can't be undone; Tools → Duplicates → Merged keeps what each looked like before.")].filter(Boolean));
+    go.disabled = busy;
+    go.textContent = `Merge ${picked.length + 1}`;
+  }
+  async function refresh() {
+    const mine = ++seq;
+    drawKeep();
+    plan = null;
+    drawPreview();
+    if (!picked.length) return;
+    try {
+      const need = [self, ...picked].map((e) => e.id).filter((id) => !entries.has(id));
+      if (need.length) for (const e of await api(`/api/duplicates/entries?` + new URLSearchParams({ kind, ids: need.join(",") }))) entries.set(e.id, e);
+      if (kind === "tag") {
+        const p = await api("/api/duplicates/plan?" + new URLSearchParams({ keep, ids: others().map((e) => e.id).join(",") }));
+        if (mine !== seq) return;
+        plan = p;
+      }
+    } catch (e) { toast(e.message, true); return; }
+    if (mine !== seq) return;
+    if (!nameEdited) fillName();
+    drawKeep();
+    drawPreview();
+  }
+  async function doMerge() {
+    const k = entries.get(keep), gone = others().map((e) => label(entries.get(e.id)));
+    if (!confirm(`Merge ${gone.join(", ")} into ${name.value.trim() || k.name}?\n\nTheir images move to it, and they are deleted. This can't be undone.`)) return;
+    busy = true; go.disabled = true; go.textContent = "Merging…";
+    try {
+      const r = await api("/api/duplicates/merge", { method: "POST", body: { kind, keep_id: keep, merge_ids: others().map((e) => e.id),
+        name: name.value.trim(), disambiguation: dis ? dis.value.trim() : (k.disambiguation || ""), description_from: null, image_from: null } });
+      toast(`Merged ${r.merged.join(", ")} into ${r.kept.name}` + (r.dropped?.length ? ` (left out: ${r.dropped.join(", ")})` : ""));
+      close();
+      const url = `/library/${kind}/${encodeURIComponent(keep)}`;
+      setTimeout(() => { keep === self.id ? location.reload() : (location.href = url); }, 900);
+    } catch (e) { busy = false; toast(e.message, true); drawPreview(); }
+  }
+
+  const editor = entryEditor(pickBox, { items: [], search: kind === "tag" ? "/api/tags/search" : "/api/performers/search", kind: word,
+    create: false, exclude: [self.id], onChange: () => {
+      picked = editor.get();
+      if (!picked.some((p) => p.id === keep)) keep = self.id;
+      refresh();
+    } });
+  d.append(el("form", { method: "dialog", onsubmit: (e) => e.preventDefault() },
+    el("h2", {}, `Merge “${self.name}”`),
+    el("label", {}, `Merge with`, pickBox),
+    el("div", {}, el("div", { class: "muted small" }, "Keep"), keepBox),
+    el("label", {}, "Name ", name),
+    dis ? el("label", {}, "Series (disambiguation) ", dis) : null,
+    preview,
+    el("div", { class: "row" }, go, el("button", { type: "button", onclick: close }, "Cancel"))));
+  d.addEventListener("cancel", (e) => { if (busy) e.preventDefault(); else d.remove(); });
+  document.body.append(d);
+  fillName();
+  refresh();
+  d.showModal();
+  pickBox.querySelector("input")?.focus();
 }

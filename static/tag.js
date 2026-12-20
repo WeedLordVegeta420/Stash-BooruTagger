@@ -136,6 +136,9 @@
     $("delete").hidden = false;
     $("delete").title = "Delete this tag in Stash, and keep it out of tagging";
     $("delete").onclick = () => deleteAndHide("tag", id, "/library/tags");
+    $("merge").hidden = false;
+    $("merge").title = "Merge other tags into this one, or this one into another";
+    $("merge").onclick = () => mergeDialog("tag", { id, name: $("title").textContent });
     $("edit").title = "Change its name, aliases, description, parent and child tags, or picture";
     loadImages();
     loadPeople("performers");

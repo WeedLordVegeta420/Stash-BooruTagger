@@ -124,6 +124,9 @@
       $("delete").hidden = false;
       $("delete").title = "Delete this performer in Stash, and keep it out of tagging";
       $("delete").onclick = () => deleteAndHide("performer", id, "/library/performers");
+      $("merge").hidden = false;
+      $("merge").title = "Merge other performers into this one, or this one into another";
+      $("merge").onclick = () => mergeDialog("performer", { id, name: person.name, disambiguation: person.disambiguation || "" });
     }
     $("edit").title = `Change its name, aliases, ${kind === "studio" ? "parent studio" : "gender, birthdate and more"}, tags, links, details or picture`;
     loadFromImages();

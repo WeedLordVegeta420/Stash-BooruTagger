@@ -81,3 +81,12 @@ def test_removed_tags_not_on_a_never_copy_list_are_offered(fake, settings):
     assert api.post("/api/never-copy/add", json={"kind": "performers", "names": ["Solo"]}).json() == {"added": ["Solo"]}
     assert get_settings().performer_never_copy == ["Solo"]
     assert api.post("/api/never-copy/check", json={"kind": "images", "names": []}).status_code == 400
+
+
+def test_merge_from_a_page_looks_up_the_entries(fake):
+    api = TestClient(main.app)
+    got = api.get("/api/duplicates/entries", params={"kind": "tag", "ids": "5,404,5"}).json()
+    assert got == [{"id": "5", "name": "Blonde Hair", "disambiguation": "", "aliases": ["blonde_hair", "Yellow Hair"], "images": 120}]
+    got = api.get("/api/duplicates/entries", params={"kind": "performer", "ids": "7"}).json()
+    assert got[0]["aliases"] == ["rem_(re:zero)"] and got[0]["images"] == 30
+    assert api.get("/api/duplicates/entries", params={"kind": "studio", "ids": "1"}).status_code == 400

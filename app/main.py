@@ -1674,6 +1674,14 @@ def duplicates_plan(keep: str, ids: str):
     return duplicates.plan_tags(stash(), keep, [i for i in ids.split(",") if i])
 
 
+@app.get("/api/duplicates/entries")
+def duplicates_entries(kind: str, ids: str):
+    """Tags or performers by id, as a merge from their page shows them."""
+    if kind not in ("tag", "performer"):
+        raise HTTPException(400, "kind must be tag or performer")
+    return duplicates.entries(stash(), kind, [i for i in ids.split(",") if i][:50])
+
+
 class DuplicateMerge(BaseModel):
     kind: str
     keep_id: str

@@ -405,6 +405,19 @@ def plan_tags(client: StashClient, keep_id: str, merge_ids: list[str]) -> dict:
             "images": sum(every[i]["images"] for i in ids)}
 
 
+def entries(client: StashClient, kind: str, ids: list[str]) -> list[dict]:
+    """These tags or performers as a merge shows them (a tag's or performer's page merges any others
+    into it, or it into another): name, aliases, image count. Missing ones are left out."""
+    out = []
+    for i in dict.fromkeys(ids):
+        e = _one(client, kind, i)
+        if e:
+            out.append({"id": e["id"], "name": e["name"], "disambiguation": e.get("disambiguation") or "",
+                        "aliases": list(e.get("aliases") or e.get("alias_list") or []),
+                        "images": e.get("image_count") or 0})
+    return out
+
+
 def merge_tags(client: StashClient, keep_id: str, merge_ids: list[str], name: str,
                description_from: str | None, image_from: str | None) -> dict:
     merge_ids = [i for i in dict.fromkeys(merge_ids) if i != keep_id]
