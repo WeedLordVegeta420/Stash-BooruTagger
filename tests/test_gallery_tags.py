@@ -38,7 +38,7 @@ GALLERY = {"id": "1", "tags": tags("old"), "performers": []}
 
 
 def test_tags_on_half_the_tagged_images_are_copied_and_the_rest_are_not():
-    p = plan(GALLERY, EXAMPLE, GalleryRules(), "Marker", {"multiple girls"})
+    p = plan(GALLERY, EXAMPLE, GalleryRules(performers=True), "Marker", {"multiple girls"})  # (both, as old jobs did)
     assert (p["images"], p["tagged"], p["needed"]) == (10, 8, 5)
     # Series 5/8, Blonde Hair 4/8 (exactly 50% counts); Rare 3/8 doesn't. 1girl 8/8 is copied too
     # (it isn't on the never-copy list here). The marker and Favorite never are.
@@ -69,7 +69,16 @@ def test_without_performers_only_tags_are_copied():
     assert p["performers"] == [] and p["tags"]
 
 
+def test_a_performers_job_copies_only_performers_by_its_own_share():
+    p = plan(GALLERY, EXAMPLE, GalleryRules(tag_pct=25, performers=True, tags=False), "Marker", set())
+    assert p["tags"] == [] and [(x["name"], x["share"]) for x in p["performers"]] == [("Rem", 0.875), ("Ram", 0.25)]
+    assert GalleryRules.performer_defaults() == GalleryRules(25, 50, 5, True, False)
+    assert GalleryRules.defaults() == GalleryRules(50, 50, 5, False, True)
+
+
 def test_rules_are_checked():
+    with pytest.raises(ValueError):
+        GalleryRules.from_dict({"tags": False}, GalleryRules())   # neither tags nor performers
     assert GalleryRules.from_dict({"tag_pct": "60", "performers": False}, GalleryRules()) == \
         GalleryRules(tag_pct=60, performers=False)
     for bad in ({"tag_pct": 0}, {"tagged_pct": 101}, {"min_tagged": 0}, {"tag_pct": "half"}):
@@ -165,20 +174,29 @@ def test_a_dry_run_writes_nothing_and_records_what_each_gallery_would_get(fake):
     assert [t["name"] for t in items["1"]["plan"]["tags"]] == ["1girl", "Blonde Hair", "Series"]
     assert items["1"]["plan"]["name"] == "Gallery 1" and items["1"]["plan"]["cover"] == "c1"
     assert items["2"]["reasons"] == ["Too few tagged images: 3 of 8 (needs 5)"]
-    assert job["stats"]["few"] == 1 and job["stats"]["top_performers"] == {"Rem": 1}
+    assert job["stats"]["few"] == 1 and job["stats"]["top_performers"] == {}    # tags only
+    perfs = run(start("dry_run", rules={"tags": False, "performers": True}))
+    assert perfs["rules"]["tag_pct"] == 25 and perfs["stats"]["top"] == {}
+    assert perfs["stats"]["top_performers"] == {"Rem": 1}
 
 
 def test_writing_adds_tags_and_performers_and_undo_takes_off_only_those(fake):
     job = run(start("apply"))
     assert job["applied"] == 1
     assert names(fake, "1") == {"Already", "1girl", "Series", "Blonde Hair"}
+    assert fake.galleries["1"]["performers"] == []                     # a tags job
+    perfs = run(start("apply", rules={"tags": False, "performers": True}))
     assert [p["name"] for p in fake.galleries["1"]["performers"]] == ["Rem"]
+    assert names(fake, "1") == {"Already", "1girl", "Series", "Blonde Hair"}
     fake.galleries["1"]["tags"].append({"id": "x", "name": "Extra"})   # added by hand afterwards
     batch.set_status(job["id"], "undo")
     gallerytags.undo(batch.runner, job["id"])
     job = batch.job_row(job["id"])
     assert job["status"] == "undone" and job["stats"]["undo"]["galleries"] == 1
-    assert names(fake, "1") == {"Already", "Extra"} and fake.galleries["1"]["performers"] == []
+    assert names(fake, "1") == {"Already", "Extra"} and len(fake.galleries["1"]["performers"]) == 1
+    batch.set_status(perfs["id"], "undo")
+    gallerytags.undo(batch.runner, perfs["id"])
+    assert fake.galleries["1"]["performers"] == []
 
 
 def test_the_second_never_copy_list_leaves_out_child_tags_and_theirs_too(fake, settings):
@@ -284,7 +302,8 @@ def test_a_gallery_page_previews_and_adds_the_tags(fake):
     api = TestClient(main.app)
     p = api.get("/api/library/gallery/1/image-tags").json()
     assert [t["name"] for t in p["tags"]] == ["1girl", "Blonde Hair", "Series"]
-    assert p["rules"] == {"tag_pct": 50, "tagged_pct": 50, "min_tagged": 5, "performers": True}
+    assert p["rules"] == {"tag_pct": 50, "tagged_pct": 50, "min_tagged": 5, "performers": False, "tags": True}
+    assert p["performer_rules"]["tag_pct"] == 25 and [x["name"] for x in p["performers"]] == ["Rem"]
     assert [t["name"] for t in p["left_out"]] == ["multiple girls"]
     gallerytags.change(fake, "1", ["s"], ["p1"], add=True)
     assert "Series" in names(fake, "1")
@@ -308,12 +327,14 @@ def test_settings_check_the_gallery_rule(fake):
 def test_galleries_with_tags_to_add_are_remembered_from_each_check(fake):
     from app import pending
     run(start("dry_run"))
-    assert pending.tags_waiting() == {"1": 4}            # 3 tags and a performer; 2 and 4 have nothing
+    assert pending.tags_waiting() == {"1": 3}            # 3 tags; 2 and 4 have nothing
     job = run(start("apply"))
     assert pending.tags_waiting() == {}                  # written
     batch.set_status(job["id"], "undo")
     gallerytags.undo(batch.runner, job["id"])
-    assert pending.tags_waiting() == {"1": 4}            # taken off again
-    gallerytags.change(fake, "1", ["g1", "s", "b"], ["p1"], add=True)
+    assert pending.tags_waiting() == {"1": 3}            # taken off again
+    TestClient(main.app).get("/api/library/gallery/1/image-tags")  # its page counts performers too
+    assert pending.tags_waiting() == {"1": 4}
+    gallerytags.change(fake, "1", ["g1", "s", "b"], ["p1", "p2"], add=True)
     TestClient(main.app).get("/api/library/gallery/1/image-tags")  # its page checks it again
     assert pending.tags_waiting() == {}

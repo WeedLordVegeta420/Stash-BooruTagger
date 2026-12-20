@@ -130,19 +130,22 @@ def _window(inside: bool) -> None:
 
 
 def _follow_up() -> None:
-    """Copy tags up to the galleries of each finished automatic job's images (once per job)."""
+    """Copy tags, then performers, up to the galleries of each finished automatic job's images (once
+    per job)."""
     for job in _auto_jobs(("done",)):
         stats = json.loads(job["stats_json"] or "{}")
         if "gallery_job" in stats:
             continue
-        gallery_job = 0
+        gallery_job = performer_job = 0
         if job["applied"]:
             try:
                 gallery_job = gallerytags.create_job("apply", "job", {"job": job["id"]}, {}, None)
-                db.conn().execute("UPDATE jobs SET origin = 'auto' WHERE id = ?", (gallery_job,))
+                performer_job = gallerytags.create_job("apply", "job", {"job": job["id"]},
+                                                       {"tags": False, "performers": True}, None)
+                db.conn().execute("UPDATE jobs SET origin = 'auto' WHERE id IN (?, ?)", (gallery_job, performer_job))
             except ValueError as e:
                 log.warning("Keeping images tagged: no gallery job for job #%s: %s", job["id"], e)
-        stats["gallery_job"] = gallery_job
+        stats["gallery_job"], stats["gallery_performer_job"] = gallery_job, performer_job
         db.conn().execute("UPDATE jobs SET stats_json = ? WHERE id = ?", (json.dumps(stats), job["id"]))
 
 

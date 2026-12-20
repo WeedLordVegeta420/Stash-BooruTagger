@@ -167,7 +167,7 @@ def test_a_job_a_server_stop_interrupted_is_resumed(started):
 
 def test_finished_automatic_jobs_update_their_galleries_once(started, monkeypatch):
     made = []
-    monkeypatch.setattr(gallerytags, "create_job", lambda mode, scope, filt, rules, mx: made.append((mode, scope, filt)) or
+    monkeypatch.setattr(gallerytags, "create_job", lambda mode, scope, filt, rules, mx: made.append((mode, scope, filt, rules)) or
                         db.conn().execute("""INSERT INTO jobs (kind, created, updated, status, mode, model, filter_json, rules_json)
                                              VALUES ('galleries', 0, 0, 'pending', 'apply', '', '{}', '{"rules": {}, "settings": {}}')""").lastrowid)
     stash = Newest([1])
@@ -178,16 +178,16 @@ def test_finished_automatic_jobs_update_their_galleries_once(started, monkeypatc
     finish(1)
     keeptagged.tick(26 * MIN, stash)
     keeptagged.tick(27 * MIN, stash)
-    assert made == [("apply", "job", {"job": 1})]
-    gallery = db.conn().execute("SELECT origin FROM jobs WHERE kind = 'galleries'").fetchone()
-    assert gallery["origin"] == "auto"
-    assert batch.job_row(1)["stats"]["gallery_job"] == 2
+    assert made == [("apply", "job", {"job": 1}, {}), ("apply", "job", {"job": 1}, {"tags": False, "performers": True})]
+    origins = db.conn().execute("SELECT origin FROM jobs WHERE kind = 'galleries'").fetchall()
+    assert [g["origin"] for g in origins] == ["auto", "auto"]               # tags, then performers
+    assert (batch.job_row(1)["stats"]["gallery_job"], batch.job_row(1)["stats"]["gallery_performer_job"]) == (2, 3)
     stash.ids.append(4)                             # a job that added nothing: no gallery job
     keeptagged.tick(41 * MIN, stash)
     keeptagged.tick(51 * MIN, stash)
-    finish(3, applied=0)
+    finish(4, applied=0)
     keeptagged.tick(52 * MIN, stash)
-    assert len(made) == 1
+    assert len(made) == 2
 
 
 def test_the_window_and_times():

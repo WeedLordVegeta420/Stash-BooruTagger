@@ -701,6 +701,8 @@ def write_settings(data: dict):
         except (TypeError, ValueError):
             raise HTTPException(400, "continue_days must be a whole number of days, 0 to 3650 (0: never)")
     for name, low, high in (("gallery_tag_pct", 1, 100), ("gallery_tagged_pct", 1, 100), ("gallery_min_tagged", 1, 100000),
+                            ("gallery_performer_pct", 1, 100), ("gallery_performer_tagged_pct", 1, 100),
+                            ("gallery_performer_min_tagged", 1, 100000),
                             ("owner_tag_pct", 1, 100), ("owner_small_pct", 1, 100), ("owner_min_tagged", 1, 1000000),
                             ("backup_every_hours", 0, 8760), ("backup_keep", 1, 100)):
         if name in data:
@@ -1291,6 +1293,7 @@ class JobRequest(BaseModel):
 def batch_defaults():
     from dataclasses import asdict as _asdict
     return {"rules": _asdict(batch.Rules.defaults()), "gallery_rules": _asdict(gallerytags.GalleryRules.defaults()),
+            "gallery_performer_rules": _asdict(gallerytags.GalleryRules.performer_defaults()),
             "owner_rules": _asdict(ownertags.OwnerRules.defaults()),
             "modes": batch.MODES, "enabled_modes": batch.ENABLED_MODES,
             "device": taggers.loaded_device(), "db": db.stats()}

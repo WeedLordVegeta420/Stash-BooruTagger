@@ -87,11 +87,16 @@
   <p>The second kind of job gives each gallery the tags its images share, so the Library's tag filter
     finds galleries by what's in them. A tag goes on a gallery when it's on at least <b>50%</b> of the
     gallery's tagged images (images with any tag besides the marker tag), and only once at least 50% of
-    its images, and 5 of them, are tagged. Performers follow the same rule.</p>
+    its images, and 5 of them, are tagged.</p>
+  <p><b>Copy image performers to galleries</b> is a job of its own, by the same rule with its own
+    defaults: a performer goes on a gallery when it's on at least <b>25%</b> of its tagged images, since
+    a character on a quarter of the pages is in it. A gallery's page (<i>From its images</i>) and
+    <i>Keeping new images tagged</i> use both rules.</p>
   <ul>
     <li>It checks every gallery holding tagged images (optionally only a studio's, a performer's, or
       matching a search), or the galleries of one image job's images. A finished image job offers
-      <b>Update galleries…</b> for that.</li>
+      <b>Update galleries…</b>, which starts two jobs for its images' galleries (tags, then performers,
+      with the defaults from Settings), and <b>Dry run…</b>, which sets up a dry run in the form instead.</li>
     <li>Never copied: the marker tag, <i>Favorite</i>, and the tags under <i>Settings → Copying tags up</i>
       (where the defaults are too): two lists for galleries and studios, and two for performers. The second of each
       pair also leaves out each listed tag's child tags and theirs in turn (from <i>Tag hierarchy</i>).</li>
@@ -124,7 +129,7 @@
     <li>It's an ordinary auto-apply + review job, with the model in Settings and the batch rules'
       defaults: pause, cancel, retry, undo and the review queue work as for any job. Images with the
       marker tag are left alone.</li>
-    <li>When it's done, a gallery job (also <b>Automatic</b>) copies tags up to those images' galleries.</li>
+    <li>When it's done, two gallery jobs (also <b>Automatic</b>) copy tags, then performers, up to those images' galleries.</li>
     <li>No new automatic job starts while one is unfinished. With <b>Hours</b> set, jobs only start
       between those times, and a running one is paused outside them and resumed when they come round again.</li>
     <li>The section shows how it's going (as does <i>Tools → Overview</i>): new images waiting, the running job,

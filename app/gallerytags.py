@@ -3,7 +3,8 @@
 A tag goes on a gallery when it's on at least `tag_pct` % of the gallery's tagged images (an image
 with any tag besides the marker tag), and only once at least `tagged_pct` % of its images, and
 `min_tagged` of them, are tagged: a gallery with 3 of 200 images tagged would get tags from too
-small a sample. Performers follow the same rule. Never copied: the marker tag, the Library's
+small a sample. Performers are copied by jobs of their own, by the same rule with their own
+defaults (gallery_performer_*: usually a much lower share); jobs from before 0.10 copied both. Never copied: the marker tag, the Library's
 Favorite tag (which marks favorite galleries) and the tags in Settings' two never-copy lists for
 galleries and studios: just those tags (gallery_never_copy), or those with their child tags and
 theirs in turn, from Stash's tag hierarchy (gallery_never_copy_tree). Performers have their own two
@@ -52,12 +53,20 @@ class GalleryRules:
     tag_pct: int = 50       # copy a tag on at least this % of a gallery's tagged images
     tagged_pct: int = 50    # only galleries with at least this % of their images tagged...
     min_tagged: int = 5     # ...and at least this many
-    performers: bool = True  # performers too, by the same rule
+    performers: bool = False  # copy performers (a performers job)
+    tags: bool = True         # copy tags (a tags job; old jobs did both)
 
     @classmethod
     def defaults(cls, s: Settings | None = None) -> "GalleryRules":
+        """Copying tags."""
         s = s or get_settings()
-        return cls(s.gallery_tag_pct, s.gallery_tagged_pct, s.gallery_min_tagged, True)
+        return cls(s.gallery_tag_pct, s.gallery_tagged_pct, s.gallery_min_tagged, False, True)
+
+    @classmethod
+    def performer_defaults(cls, s: Settings | None = None) -> "GalleryRules":
+        """Copying performers."""
+        s = s or get_settings()
+        return cls(s.gallery_performer_pct, s.gallery_performer_tagged_pct, s.gallery_performer_min_tagged, True, False)
 
     @classmethod
     def from_dict(cls, data: dict, base: "GalleryRules | None" = None) -> "GalleryRules":
@@ -65,8 +74,8 @@ class GalleryRules:
         for f in fields(cls):
             if f.name not in data or data[f.name] in (None, ""):
                 continue
-            if f.name == "performers":
-                r.performers = bool(data[f.name])
+            if f.name in ("performers", "tags"):
+                setattr(r, f.name, bool(data[f.name]))
                 continue
             try:
                 v = int(float(data[f.name]))
@@ -75,6 +84,8 @@ class GalleryRules:
             setattr(r, f.name, v)
         if not (1 <= r.tag_pct <= 100 and 1 <= r.tagged_pct <= 100 and r.min_tagged >= 1):
             raise ValueError("The percentages must be 1 to 100, and the number of tagged images at least 1")
+        if not (r.tags or r.performers):
+            raise ValueError("Copy tags or performers")
         return r
 
 
@@ -194,7 +205,7 @@ def plan(g: dict, images: list[dict], rules: GalleryRules, marker: str, never: s
 
     on_tags = {t["id"] for t in g.get("tags") or []}
     out_of = skip | {key(library.FAVORITE_TAG)}
-    for t, k in passing(i.get("tags") or [] for i in tagged):
+    for t, k in passing(i.get("tags") or [] for i in tagged) if rules.tags else ():
         item = {"id": t["id"], "name": t["name"], "share": round(k / n, 3)}
         if key(t["name"]) in out_of:
             continue
@@ -224,10 +235,14 @@ def preview(client: StashClient, gallery_id: str) -> dict | None:
     if g is None:
         return None
     s = get_settings()
-    rules = GalleryRules.defaults(s)
+    rules, prules = GalleryRules.defaults(s), GalleryRules.performer_defaults(s)
     p = plan(g, images, rules, s.marker_tag, never_keys(s, client))
+    pp = plan(g, images, prules, s.marker_tag, set())  # performers, by their own rule
+    p["performers"], p["already"] = pp["performers"], p["already"] + pp["already"]
+    p["performers_needed"], p["performers_few"] = pp["needed"], bool(pp.get("few"))
+    p["added"] = len(p["tags"]) + len(p["performers"])
     pending.record_tags([(gallery_id, p["added"])])
-    return {**p, "rules": asdict(rules)}
+    return {**p, "rules": asdict(rules), "performer_rules": asdict(prules)}
 
 
 def change(client: StashClient, gallery_id: str, tag_ids: list[str], performer_ids: list[str], add: bool) -> None:
@@ -294,7 +309,8 @@ def create_job(mode: str, scope: str, filt: dict, rules: dict, max_galleries: in
     if scope not in SCOPES:
         raise ValueError(f"Unknown galleries choice {scope!r}")
     s = get_settings()
-    r = GalleryRules.from_dict(rules, GalleryRules.defaults(s))
+    performers = bool(rules.get("performers")) and rules.get("tags") is False
+    r = GalleryRules.from_dict(rules, (GalleryRules.performer_defaults if performers else GalleryRules.defaults)(s))
     if scope == "job":
         source = _source_job(filt.get("job"))
         f = {"scope": "job", "job": source["id"]}

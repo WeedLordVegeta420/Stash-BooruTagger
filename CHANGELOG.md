@@ -9,6 +9,13 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Copy image performers to galleries**, a batch job of its own, with its own defaults
+  (Settings → Copying tags up). A performer goes on a gallery when it's on at least 25% of its
+  tagged images, rather than the tags' 50%. Copying tags to galleries now copies tags only.
+  Keeping new images tagged runs both after each automatic job, and a gallery's page uses both rules.
+  **Update galleries…** at the end of an image job starts both too, and **Dry run…** sets up a dry
+  run instead.
+
 - **Rate galleries, performers and studios from your rated images**, a new kind of batch job (like
   Stash's Auto Rater plugin, but for images and galleries).
   - A gallery gets the average of its rated pages, pulled towards your library's average. Performers

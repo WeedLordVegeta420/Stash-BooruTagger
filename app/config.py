@@ -104,6 +104,10 @@ class Settings:
     gallery_tag_pct: int = 50
     gallery_tagged_pct: int = 50
     gallery_min_tagged: int = 5
+    # Copying performers to galleries: the same rule, with its own (usually much lower) share.
+    gallery_performer_pct: int = 25
+    gallery_performer_tagged_pct: int = 50
+    gallery_performer_min_tagged: int = 5
     # Copying image tags to studios and performers (app/ownertags.py): a tag goes on one when it's on
     # at least owner_tag_pct % of its tagged images, once it has owner_min_tagged tagged images (or
     # owner_small_pct % of its images tagged, when that's fewer).

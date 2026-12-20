@@ -28,6 +28,7 @@
         <select name="kind">
           <option value="images">Tag images</option>
           <option value="galleries">Copy image tags to galleries</option>
+          <option value="galleryperformers">Copy image performers to galleries</option>
           <option value="studios">Copy image tags to studios</option>
           <option value="performers">Copy image tags to performers</option>
           <option value="ratings">Rate galleries, performers and studios</option>
@@ -83,10 +84,9 @@
       <details open>
         <summary>Rules</summary>
         <div class="rules" id="gallery-rules">
-          <label class="inline rule-line">Copy a tag on at least <input name="tag_pct" type="number" min="1" max="100" step="1" class="pct-input"> % of a gallery's tagged images</label>
+          <label class="inline rule-line"><span id="tag-pct-what">Copy a tag on at least</span> <input name="tag_pct" type="number" min="1" max="100" step="1" class="pct-input"> % of a gallery's tagged images</label>
           <label class="inline rule-line">Only galleries with at least <input name="tagged_pct" type="number" min="1" max="100" step="1" class="pct-input"> % of their images tagged</label>
           <label class="inline rule-line">…and at least <input name="min_tagged" type="number" min="1" step="1" class="pct-input"> tagged images</label>
-          <label class="inline"><input name="performers" type="checkbox"> Copy performers too, by the same rule</label>
           <p class="muted small">Never copied: the marker tag, <i>Favorite</i>, and the tags listed under <a href="/settings#gallery-tags">Settings → Copying tags up</a>. Defaults are there too.</p>
         </div>
         <div class="rules" id="owner-rules" hidden>

@@ -364,10 +364,12 @@ async function loadFromImages() {
   if (!p.tagged) return;
   const share = (x) => `${Math.round(x.share * 100)}%`;
   const add = [...p.performers, ...p.tags];
-  $("from-note").textContent = p.few
-    ? `Too few of its images are tagged yet: ${fmt(p.tagged)} of ${fmt(p.images)} (needs ${fmt(p.needed)}).`
-    : add.length ? `On at least ${p.rules.tag_pct}% of its ${fmt(p.tagged)} tagged images:`
-    : "Its images' common tags are on it already.";
+  // Tags and performers each have their own rule (Settings → Copying tags up).
+  const pr = p.performer_rules || p.rules;
+  $("from-note").textContent = p.few && (p.performers_few ?? true)
+    ? `Too few of its images are tagged yet: ${fmt(p.tagged)} of ${fmt(p.images)} (needs ${fmt(Math.min(p.needed, p.performers_needed ?? p.needed))}).`
+    : add.length ? `Tags on at least ${p.rules.tag_pct}% and performers on at least ${pr.tag_pct}% of its ${fmt(p.tagged)} tagged images:`
+    : "Its images' common tags and performers are on it already.";
   $("from-chips").replaceChildren(...add.map((x) => el("span", {
     class: "chip added" + (x.performer ? " perf" : ""), title: `${x.performer ? "Performer · " : ""}on ${share(x)} of its tagged images`,
   }, `${x.name} ${share(x)}`)));
