@@ -38,8 +38,10 @@ function startReorder() {
       ondragover: (e) => {
         e.preventDefault();
         if (!dragged || dragged === r) return;
-        rows.splice(rows.indexOf(dragged), 1);
-        rows.splice(rows.indexOf(r) + (rows.indexOf(r) >= i ? 1 : 0), 0, dragged);
+        // (Takes the place of the row it's over: before it going up, after it going down.)
+        const from = rows.indexOf(dragged), to = rows.indexOf(r);
+        rows.splice(from, 1);
+        rows.splice(to, 0, dragged);
         draw();
         list.children[rows.indexOf(dragged)]?.classList.add("dragging");
       } },
