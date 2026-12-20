@@ -119,7 +119,7 @@ def test_collections_ordered_or_not_and_the_galleries_filter(monkeypatch):
     s = lists.create("series", "S", ordered=False)
     assert s["ordered"] and lists.update(s["id"], ordered=False)["ordered"]
     assert [x["name"] for x in api.get("/api/lists/search?kind=collection&q=sh").json()] == ["Shelf"]
-    # The Galleries list, only those in a collection (and with Want to Read, in both).
+    # The Galleries list, only those in a collection (as a collection's page lists them).
     monkeypatch.setattr(library, "_all_ids", lambda client, q: ["4", "3", "2", "1", "9"])
     monkeypatch.setattr(library, "_by_ids", lambda client, ids: [{"id": i} for i in ids])
     monkeypatch.setattr(library, "summary", lambda g, mark: {"id": g["id"]})
@@ -128,8 +128,6 @@ def test_collections_ordered_or_not_and_the_galleries_filter(monkeypatch):
     assert [g["id"] for g in got["items"]] == ["2"]
     got = library.galleries(None, {"collection": c["id"]})
     assert [g["id"] for g in got["items"]] == ["4", "3", "2", "1"] and got["count"] == 4
-    lists.add(lists.want_id(create=True), ["3", "9"])
-    assert [g["id"] for g in library.galleries(None, {"collection": c["id"], "want": True})["items"]] == ["3"]
 
 
 def test_galleries_asked_for_twice_go_to_stash_once():

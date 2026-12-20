@@ -198,7 +198,7 @@ def _find_filter(q: dict, page: int, per_page: int) -> dict:
 
 def _all_ids(client: StashClient, q: dict) -> list[str]:
     """Every matching gallery's id in the chosen order (seconds on a big library: kept a while)."""
-    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards", "want", "collection")))
+    key = tuple(sorted((k, str(v)) for k, v in q.items() if k not in ("status", "pending", "page", "per_page", "series_cards", "collection")))
     with _lock:
         hit = _ids_cache.get(key)
         if hit and time.time() - hit[0] < IDS_SECONDS:
@@ -267,17 +267,13 @@ def galleries(client: StashClient, q: dict) -> dict:
     if q.get("series_cards"):
         from . import lists
         in_series = lists.series_ids() or None
-    want_only = None  # only those in Want to Read, and/or in a collection
-    if q.get("want") or q.get("collection"):
+    only = None  # only those in a collection (its own page lists them this way)
+    if q.get("collection"):
         from . import lists
-        if q.get("want"):
-            want_only = set(lists.want_ids())
-        if q.get("collection"):
-            inside = set(lists.item_ids(int(q["collection"])))
-            want_only = inside if want_only is None else want_only & inside
-        if not want_only:
+        only = set(lists.item_ids(int(q["collection"])))
+        if not only:
             return {"count": 0, "page": 1, "pages": 1, "per_page": per_page, "items": []}
-    if status or waiting or in_series or want_only or q.get("sort") in ("read", "time", "o"):
+    if status or waiting or in_series or only or q.get("sort") in ("read", "time", "o"):
         # Only galleries with images waiting for review, or gallery tags to add (both kept in the app).
         keep = pending.gallery_ids(client, waiting) if waiting else None
         if q.get("sort") == "read":
@@ -316,8 +312,8 @@ def galleries(client: StashClient, q: dict) -> dict:
                 ids = all_ids
         if keep is not None:
             ids = [i for i in ids if i in keep]
-        if want_only is not None:
-            ids = [i for i in ids if i in want_only]
+        if only is not None:
+            ids = [i for i in ids if i in only]
         if in_series:
             seen: set[int] = set()
             ids = [i for i in ids if i not in in_series or (in_series[i][0] not in seen and not seen.add(in_series[i][0]))]

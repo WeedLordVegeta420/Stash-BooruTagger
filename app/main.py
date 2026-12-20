@@ -200,7 +200,7 @@ def reader_page(gallery_id: str):
 def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: str = "", rating: str = "",
                       status: str = "", pending: str = "", favorites: bool = False, sort: str = "added",
                       direction: str = "desc", seed: int = 1, page: int = 1, per_page: int = 60,
-                      similar: str = "", by: str = "content", series_cards: bool = False, want: bool = False,
+                      similar: str = "", by: str = "content", series_cards: bool = False,
                       collection: int | None = None):
     if similar:  # galleries like this one, most alike first (no other filters then)
         return _similar_gallery_page(similar, _similar_kind(by), page, per_page)
@@ -208,7 +208,7 @@ def library_galleries(q: str = "", studio: str = "", performer: str = "", tag: s
         raise HTTPException(400, f"Unknown sort {sort}")
     return library.galleries(stash(), {"q": q.strip(), "studio": studio, "performer": performer, "tag": tag,
                                        "rating": rating, "status": status, "pending": pending,
-                                       "favorites": favorites, "series_cards": series_cards, "want": want,
+                                       "favorites": favorites, "series_cards": series_cards,
                                        "collection": collection,
                                        "sort": sort, "direction": direction,
                                        "seed": seed, "page": page, "per_page": per_page})

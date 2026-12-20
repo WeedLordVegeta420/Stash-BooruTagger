@@ -90,7 +90,6 @@ function render() {
     $("parts").replaceChildren(...s.items.map((g) => galleryCard(g, { ratingSystem: settings.rating_system,
       meta: [K.item(g.part), plural(g.pages, "page", "pages")].join(" · ") })));
   } else {
-    $("in-galleries").href = `/library?collection=${s.id}`;
     if (s.count) loadPage(1); else $("parts").replaceChildren();
   }
   $("top").hidden = false;

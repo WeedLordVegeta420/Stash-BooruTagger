@@ -29,8 +29,6 @@ function toParams() {
   for (const id of ["status", "pending", "rating"]) if ($(id).value) p.set(id, $(id).value);
   if ($("favorites").checked) p.set("favorites", "true");
   if ($("series-cards")?.checked) p.set("series_cards", "true");
-  if ($("want")?.checked) p.set("want", "true");
-  if ($("collection")?.value) p.set("collection", $("collection").value);
   p.set("sort", $("sort").value);
   p.set("direction", $("direction").dataset.value);
   if ($("sort").value === "random") p.set("seed", state.seed);
@@ -48,13 +46,6 @@ function fromParams(p) {
   }
   $("favorites").checked = p.get("favorites") === "true";
   if ($("series-cards")) $("series-cards").checked = p.get("series_cards") === "true";
-  if ($("want")) $("want").checked = p.get("want") === "true";
-  if ($("collection")) {
-    const c = p.get("collection") || "";
-    if (c && ![...$("collection").options].some((o) => o.value === c)) $("collection").append(el("option", { value: c }, `Collection ${c}`));
-    $("collection").value = c;
-    $("collection").hidden = $("collection").options.length < 2;
-  }
   for (const id of ["status", "pending", "rating", "sort", "per-page"]) {
     const v = p.get(id === "per-page" ? "per_page" : id);
     if (v && [...$(id).options].some((o) => o.value === v)) $(id).value = v;
@@ -83,7 +74,7 @@ function showSimilar(of) {
 }
 
 // Any search or filter set (on a studio's or performer's page, its own one doesn't count).
-const filtered = () => !!($("q").value.trim() || $("status").value || $("pending").value || $("rating").value || $("favorites").checked || $("want")?.checked || !!$("collection")?.value ||
+const filtered = () => !!($("q").value.trim() || $("status").value || $("pending").value || $("rating").value || $("favorites").checked ||
   ["studio", "performer", "tag"].some((k) => k !== FIXED && state[k]));
 
 function setDirection(d) {
@@ -107,7 +98,7 @@ async function load({ push = false } = {}) {
   if (FIXED) params.set(FIXED, FIXED_ID);
   $("shuffle").hidden = $("sort").value !== "random";
   $("grid").classList.add("loading");
-  if (state.similar || $("status").value || $("pending").value || $("series-cards")?.checked || $("want")?.checked || $("collection")?.value ||
+  if (state.similar || $("status").value || $("pending").value || $("series-cards")?.checked ||
       ["read", "time", "o"].includes($("sort").value)) $("summary").textContent = "Listing galleries…";
   let data;
   try {
@@ -211,7 +202,6 @@ async function collectSelected() {
   const c = await addToCollection(ids, `Add ${fmt(ids.length)} ${ids.length === 1 ? "gallery" : "galleries"} to a collection`);
   if (!c) return;
   toast(`Added to ${c.name}`, false, { label: "Open it", run: () => { location.href = `/library/collections/${c.id}`; } });
-  await loadCollections();
 }
 async function queueSelected() {
   const ids = [...selection.ids];
@@ -220,17 +210,6 @@ async function queueSelected() {
   } catch (e) { toast(e.message, true); return; }
   toast(`Added to Want to Read`);
   await load();
-}
-// The collection filter's choices (hidden while there are none).
-async function loadCollections() {
-  if (!$("collection")) return;
-  const all = await api("/api/lists/search?kind=collection&q=&limit=50").catch(() => []);
-  const cur = $("collection").value;
-  $("collection").replaceChildren(el("option", { value: "" }, "Any collection"),
-    ...all.sort((a, b) => a.name.localeCompare(b.name)).map((c) => el("option", { value: c.id }, `▦ ${c.name}`)));
-  if (cur && ![...$("collection").options].some((o) => o.value === cur)) $("collection").append(el("option", { value: cur }, `Collection ${cur}`));
-  $("collection").value = cur;
-  $("collection").hidden = $("collection").options.length < 2;
 }
 
 function render() {
@@ -264,7 +243,6 @@ async function init() {
   $("rating").replaceChildren(el("option", { value: "" }, "Any rating"),
     ...ratingFilterChoices(state.settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
   if (!state.settings.o_counter) $("sort").querySelector('option[value="o"]').remove(); // (O counter off)
-  await loadCollections();
   const saved = new URLSearchParams(location.search.length > 1 ? location.search : localStorage.getItem(PREFS_KEY) || "");
   fromParams(saved);
   const pickers = {};
@@ -276,7 +254,7 @@ async function init() {
   }
   let typing;
   $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(restart, 350); };
-  for (const id of ["status", "pending", "rating", "favorites", "per-page", "series-cards", "want", "collection"]) if ($(id)) $(id).onchange = restart;
+  for (const id of ["status", "pending", "rating", "favorites", "per-page", "series-cards"]) if ($(id)) $(id).onchange = restart;
   for (const b of $("views")?.querySelectorAll("button[data-href]") || []) b.onclick = () => { location.href = b.dataset.href; };
   $("sort").onchange = () => {
     // Names read A-Z; the rest newest/biggest/best first.
@@ -292,8 +270,6 @@ async function init() {
     $("pending").value = "";
     $("rating").value = "";
     $("favorites").checked = false;
-    if ($("want")) $("want").checked = false;
-    if ($("collection")) $("collection").value = "";
     for (const k of Object.keys(pickers)) { state[k] = null; pickers[k].set(null); }
     state.page = 1;
     selection.ids.clear();
