@@ -1200,11 +1200,21 @@ function renderRating() {
       stars.push(el("button", {
         type: "button", class: "star" + (i <= filled ? " on" : ""), title: `${i} / ${steps}` + (i === filled ? " (click again to clear)" : ""),
         onclick: () => setRating(i === filled && typeof value === "number" ? null : Math.round(i * step)),
-        onmouseenter: () => box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i)),
+        onmouseenter: () => {
+          box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i));
+          // (The label shows what a click would set: "clear" on the current one.)
+          label.textContent = i === filled && typeof value === "number" ? "clear" : ratingText(Math.round(i * step));
+          label.classList.add("preview");
+        },
       }, "★"));
     }
+    const shown = label.textContent;
     box.replaceChildren(...[el("span", { class: "stars" + (steps > 5 ? " many" : ""),
-      onmouseleave: () => box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover")) }, stars), label, clear, reset]
+      onmouseleave: () => {
+        box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover"));
+        label.textContent = shown;
+        label.classList.remove("preview");
+      } }, stars), label, clear, reset]
       .filter(Boolean)); // replaceChildren would show a missing button as "null"
   } else {
     const input = el("input", {

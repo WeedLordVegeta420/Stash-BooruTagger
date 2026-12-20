@@ -30,6 +30,10 @@
     <div class="gal-cover person-picture" id="picture"></div>
     <div class="gal-info">
       <h2 id="name"></h2>
+      <div class="row gal-edit">
+        <label class="check" title="Saved in Stash"><input id="ent-favorite" type="checkbox"> ♥ Favorite</label>
+        <a id="list-children" class="button" hidden>List its child tags</a>
+      </div>
       <form id="edit-form" class="gal-form" hidden></form>
       <div id="view" class="gal-info">
       <div id="labels" class="gal-labels"></div>
@@ -37,10 +41,6 @@
       <p id="details" class="gal-details" hidden></p>
       <div class="row gal-actions" id="continue-row" hidden>
         <a id="continue" class="button primary gal-read"></a>
-      </div>
-      <div class="row gal-edit">
-        <label class="check" title="Saved in Stash"><input id="ent-favorite" type="checkbox"> ♥ Favorite</label>
-        <a id="list-children" class="button" hidden>List its child tags</a>
       </div>
       </div>
     </div>

@@ -409,67 +409,83 @@ async function toggleWant(g, show) {
   }
 }
 
-// Collections (app/lists.py): add galleries to one, picked from the list (the box narrows it) or
-// made by typing a new name. already: ids of collections they're in (shown, greyed out). Returns
-// the collection's {id, name}, or null when cancelled.
-async function addToCollection(galleryIds, title = "Add to a collection", already = []) {
+// Add galleries to a collection or a series (app/lists.py): picked from the list (the box narrows
+// it) or made by typing a new name. Collections: already = ids of those they're in (greyed out).
+// A series (one gallery): current = {id, name, part} of the one it's in; picking another moves it
+// there (a gallery is in one series at a time), and Part sets its place (blank: at the end, or where
+// it is). Returns {id, name}, or null when cancelled.
+async function addToList(kind, galleryIds, { title, already = [], current = null } = {}) {
+  const series = kind === "series";
+  const word = series ? "series" : "collection", words = series ? "series" : "collections";
   let all;
-  try { all = await api("/api/lists?kind=collection"); } catch (e) { toast(e.message, true); return null; }
+  try { all = await api(`/api/lists?kind=${kind}`); } catch (e) { toast(e.message, true); return null; }
   all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   const inIt = new Set(already.map(String));
-  const q = el("input", { type: "search", placeholder: all.length ? "Search collections, or type a new name…" : "Name the first collection…",
-    autocomplete: "off", "aria-label": "Search collections" });
-  const box = el("div", { class: "coll-pick", role: "listbox", "aria-label": "Collections" });
+  const q = el("input", { type: "search", placeholder: all.length ? `Search ${words}, or type a new name…` : `Name the first ${word}…`,
+    autocomplete: "off", "aria-label": `Search ${words}` });
+  const box = el("div", { class: "coll-pick", role: "listbox", "aria-label": series ? "Series" : "Collections" });
+  const part = series ? el("input", { type: "number", min: 1, class: "gal-date", placeholder: "at the end",
+    title: "Its place in the series (blank: at the end, or where it is now)" }) : null;
   let pick = null;  // {id, name} or {name, new: true}
   const choose = (p, row) => {
     pick = p;
     for (const r of box.children) r.classList.toggle("on", r === row);
-    row?.setAttribute("aria-selected", "true");
+    if (part) part.placeholder = p && current && String(p.id) === String(current.id) ? `now ${current.part}` : "at the end";
   };
   const addNow = () => box.closest("dialog")?.querySelector("button.primary")?.click();
+  const count = (c) => series ? `${fmt(c.count)} ${c.count === 1 ? "part" : "parts"}` : `${fmt(c.count)} ${c.count === 1 ? "gallery" : "galleries"}`;
   const draw = () => {
     const text = q.value.trim(), low = text.toLocaleLowerCase();
     const shown = all.filter((c) => !low || c.name.toLocaleLowerCase().includes(low));
     const exact = all.some((c) => c.name.toLocaleLowerCase() === low);
     const rows = shown.map((c) => {
       const there = inIt.has(String(c.id));
+      const now = current && String(current.id) === String(c.id);
+      const item = { id: c.id, name: c.name };
       const row = el("div", { class: "coll-row" + (there ? " there" : ""), role: "option", "aria-disabled": String(there),
-        title: there ? "It's in this one already" : "",
-        onclick: () => { if (!there) choose({ id: c.id, name: c.name }, row); },
-        ondblclick: () => { if (!there) { choose({ id: c.id, name: c.name }, row); addNow(); } } },
-        el("span", { class: "coll-mark" }, c.ordered ? "☰" : "▦"), el("span", { class: "coll-name" }, c.name),
-        el("span", { class: "muted small" }, there ? "already in it" : `${fmt(c.count)} ${c.count === 1 ? "gallery" : "galleries"}`));
+        "data-name": c.name, title: there ? "It's in this one already" : now ? "The series it's in: pick it to change its part" : "",
+        onclick: () => { if (!there) choose(item, row); },
+        ondblclick: () => { if (!there) { choose(item, row); addNow(); } } },
+        el("span", { class: "coll-mark" }, series ? "▤" : c.ordered ? "☰" : "▦"), el("span", { class: "coll-name" }, c.name),
+        el("span", { class: "muted small" }, there ? "already in it" : now ? `now part ${current.part} of ${fmt(c.count)}` : count(c)));
       return row;
     });
-    const make = text && !exact ? el("div", { class: "coll-row coll-new", role: "option",
+    const make = text && !exact ? el("div", { class: "coll-row coll-new", role: "option", "data-name": "",
       onclick: () => choose({ name: text, new: true }, make), ondblclick: () => { choose({ name: text, new: true }, make); addNow(); } },
-      el("span", { class: "coll-mark" }, "+"), el("span", { class: "coll-name" }, `New collection “${text}”`)) : null;
+      el("span", { class: "coll-mark" }, "+"), el("span", { class: "coll-name" }, `New ${word} “${text}”`)) : null;
     box.replaceChildren(...rows, ...(make ? [make] : []));
-    if (!rows.length && !make) box.append(el("p", { class: "muted small" }, all.length ? "No collection by that name." : "No collections yet: type a name to make one."));
-    // Keep the pick if it's still shown; else pick the first one that can be.
-    const keep = pick && [...box.children].find((r) => r.querySelector(".coll-name")?.textContent === (pick.new ? `New collection “${pick.name}”` : pick.name));
-    const first = keep || [...box.children].find((r) => r.classList.contains("coll-row") && !r.classList.contains("there"));
-    if (first) choose(first.classList.contains("coll-new") ? { name: text, new: true }
-      : all.filter((c) => c.name === first.querySelector(".coll-name").textContent).map((c) => ({ id: c.id, name: c.name }))[0], first);
-    else pick = null;
+    if (!rows.length && !make) box.append(el("p", { class: "muted small" }, all.length ? `No ${word} by that name.` : `No ${words} yet: type a name to make one.`));
+    // Keep the pick while it's shown; else pick the first that can be (the current series last).
+    const can = [...box.querySelectorAll(".coll-row:not(.there)")];
+    const keep = pick && can.find((r) => pick.new ? r === make : r.dataset.name === pick.name);
+    const first = keep || can.find((r) => !current || r.dataset.name !== current.name) || can[0];
+    if (!first) { pick = null; return; }
+    choose(first === make ? { name: text, new: true } : { id: all.find((c) => c.name === first.dataset.name).id, name: first.dataset.name }, first);
   };
   q.addEventListener("input", draw);
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (pick) addNow(); } });
+  for (const x of [q, part].filter(Boolean)) x.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (pick) addNow(); } });
   draw();
   setTimeout(() => q.focus());
-  const go = await askDialog(title, [q, box,
+  const go = await askDialog(title || `Add to a ${word}`, [q, box,
+    series ? el("label", { class: "inline small" }, "Part ", part, el("span", { class: "muted" }, " (blank: at the end, or where it is now)")) : null,
+    series && current ? el("p", { class: "muted small" }, `It's in ${current.name} now (part ${current.part}); picking another series moves it there.`) : null,
     galleryIds.length > 1 ? el("p", { class: "muted small" }, `${fmt(galleryIds.length)} galleries; those already in it stay where they are.`) : null]
-    .filter(Boolean), [{ label: "Add", value: "add", class: "primary" }, { label: "Cancel", value: null }]);
+    .filter(Boolean), [{ label: series && current ? "Save" : "Add", value: "add", class: "primary" }, { label: "Cancel", value: null }]);
   if (go !== "add" || !pick) return null;
+  const at = part && parseInt(part.value, 10) > 0 ? parseInt(part.value, 10) - 1 : null;
   try {
     if (pick.new) {
-      const made = await api("/api/lists", { method: "POST", body: { kind: "collection", name: pick.name, ordered: false } });
+      const made = await api("/api/lists", { method: "POST", body: { kind, name: pick.name, ordered: series } });
       pick = { id: made.id, name: made.name };
     }
-    await api(`/api/lists/${pick.id}/add?items=false`, { method: "POST", body: { gallery_ids: galleryIds, skip_existing: true } });
+    const same = current && String(current.id) === String(pick.id);
+    if (same && at == null) return pick;  // (already there, and no new place)
+    await api(`/api/lists/${pick.id}/add?items=false`, { method: "POST",
+      body: { gallery_ids: galleryIds, at, skip_existing: !series } });
     return pick;
   } catch (e) { toast(e.message, true); return null; }
 }
+const addToCollection = (galleryIds, title, already = []) => addToList("collection", galleryIds, { title, already });
 
 // The rating control, as on the Tagging page: stars (5 or 10) or a 0.0-10.0 box, by the Settings'
 // Ratings choice. Saved as soon as it's changed: onChange(rating100 or null to clear).
@@ -506,12 +522,22 @@ function ratingControl(box, { value, system, onChange }) {
         stars.push(el("button", {
           type: "button", class: "star" + (i <= filled ? " on" : ""), title: `${i} / ${steps}` + (i === filled ? " (click again to clear)" : ""),
           onclick: () => set(i === filled ? null : Math.round(i * step)),
-          onmouseenter: () => box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i)),
+          onmouseenter: () => {
+            box.querySelectorAll(".star").forEach((s, j) => s.classList.toggle("hover", j < i));
+            // (The label shows what a click would set: "clear" on the current one.)
+            label.textContent = i === filled ? "clear" : text(Math.round(i * step));
+            label.classList.add("preview");
+          },
         }, "★"));
       }
+      const label = el("span", { class: "rating-label small muted" }, text(value));
       box.replaceChildren(...[el("span", { class: "stars" + (steps > 5 ? " many" : ""),
-        onmouseleave: () => box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover")) }, stars),
-        el("span", { class: "rating-label small muted" }, text(value)), clear].filter(Boolean)); // (a null would show as "null")
+        onmouseleave: () => {
+          box.querySelectorAll(".star").forEach((s) => s.classList.remove("hover"));
+          label.textContent = text(value);
+          label.classList.remove("preview");
+        } }, stars),
+        label, clear].filter(Boolean)); // (a null would show as "null")
     } else {
       const input = el("input", { type: "number", min: 0, max: 10, step: 0.1, class: "rating-input", placeholder: "–",
         title: "Rating 0.0 – 10.0", value: value == null ? "" : (value / 10).toFixed(1) });

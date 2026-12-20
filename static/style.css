@@ -383,6 +383,8 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .rating-clear { background: none; border: none; padding: 0 4px; color: var(--muted); cursor: pointer; font-size: 14px; }
 .rating-clear:hover { color: var(--text); }
 .lib-rating, .lib-rating-box { display: inline-flex; align-items: center; gap: 6px; }
+.lib-rating-box .rating-label { min-width: 5.5em; }  /* (keeps the × still while hovering changes the text) */
+.rating-label.preview { color: var(--accent) !important; }
 .missing-pager { border-top: none; padding-top: 12px; }
 .missing-pager[hidden] { display: none; }
 /* Sticky: the scrolling .missing-main has 16px padding, so -16px puts it right at the top edge. */

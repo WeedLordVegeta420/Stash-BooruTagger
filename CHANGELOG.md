@@ -21,11 +21,17 @@ breaking changes; they'll be called out here.
   - **Series** beside Galleries lists them all, with their parts and how far you've read.
   - A series' page shows its parts in order with Start, Continue or Next, and ✎ Edit to name it,
     add and order its parts (drag or ↑↓), and pick its cover.
-  - A gallery's page shows its series and its part (with the parts before and after), and its
-    ✎ Edit puts it in a series or moves it.
+  - A gallery's page shows its series and its part (with the parts before and after); + Series
+    puts it in a series (picked from a list the search narrows, or a new one), moves it to another,
+    or changes its part, and × takes it out.
   - The reader offers the next part first when you reach the end, and says when an earlier part
     isn't finished yet.
   - **One card per series** in the Galleries filters shows each series as one card.
+
+### Changed
+
+- Gallery, performer, studio and tag pages: Rating, Favorite and Organized sit just under the title.
+- Star ratings show the rating a click would set while you hover over a star.
 
 ## [0.10.0] - 2026-12-20
 

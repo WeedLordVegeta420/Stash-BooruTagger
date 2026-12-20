@@ -27,7 +27,7 @@ async function loadList() {
   $("summary").textContent = all.length ? plural(all.length, K.one, K.many) : "";
   $("list-empty").hidden = !!all.length;
   $("list-empty").textContent = $("q").value.trim() ? `No ${K.many} by that name.`
-    : KIND === "series" ? "No series yet. Start one with + New series, or from a gallery's page (✎ Edit → Series)."
+    : KIND === "series" ? "No series yet. Start one with + New series, or from a gallery's page (+ Series under its title)."
     : "No collections yet. Start one with + New collection, from a gallery's page (+ Collection), or from Galleries → ☑ Select.";
 }
 
@@ -82,7 +82,7 @@ function render() {
   $("parts-count").textContent = s.count ? `(${fmt(s.count)})` : "";
   $("parts-empty").hidden = !!s.count;
   $("parts-empty").textContent = KIND === "series"
-    ? "No parts yet: ✎ Edit adds galleries, or add one from its own page (✎ Edit → Series)."
+    ? "No parts yet: ✎ Edit adds galleries, or add one from its own page (+ Series under its title)."
     : "Nothing in it yet: ✎ Edit adds galleries, as do + Collection on a gallery's page and Galleries → ☑ Select.";
   $("sorting").hidden = ordered() || !s.count;
   if (ordered()) {

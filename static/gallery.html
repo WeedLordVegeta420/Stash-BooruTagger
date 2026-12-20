@@ -29,6 +29,11 @@
     <div class="gal-info">
       <h2 id="name"></h2>
       <div id="full" class="muted small gal-full"></div>
+      <div class="row gal-edit">
+        <span class="lib-rating"><span class="muted">Rating</span> <span id="rating" class="lib-rating-box"></span></span>
+        <label class="inline" title="Adds or removes the Favorite tag in Stash"><input id="favorite" type="checkbox"> ♥ Favorite</label>
+        <label class="inline"><input id="organized" type="checkbox"> Organized</label>
+      </div>
       <div id="series-line" class="series-line small" hidden></div>
       <div id="collections-line" class="series-line small" hidden></div>
       <form id="edit-form" class="gal-form" hidden></form>
@@ -43,11 +48,6 @@
         <button id="mark-read" type="button" hidden title="Count it as finished without reading it here">Mark as read</button>
         <button id="unread" type="button" hidden title="Forget where you are and that you've read it (your reading history stays)">Mark unread</button>
         <button id="want" type="button" class="want-btn"></button>
-      </div>
-      <div class="row gal-edit">
-        <span class="lib-rating"><span class="muted">Rating</span> <span id="rating" class="lib-rating-box"></span></span>
-        <label class="inline" title="Adds or removes the Favorite tag in Stash"><input id="favorite" type="checkbox"> ♥ Favorite</label>
-        <label class="inline"><input id="organized" type="checkbox"> Organized</label>
       </div>
       <div id="review-line" class="gal-from gal-from-head" hidden>
         <span class="muted" title="Images a batch job held back for you to check (the Tagging page's review queue)">Review queue</span>
