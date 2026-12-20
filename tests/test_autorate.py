@@ -46,6 +46,16 @@ def test_boosts_are_small_and_capped():
     assert compute(d, r)[("galleries", "2")]["rating"] <= 100
 
 
+def test_a_favorite_itself_gets_a_flat_boost():
+    r = RateRules(favorite_boost=0, o_boost=0, read_boost=0)   # self_favorite_boost 0.3
+    d = data(pages={"1": [70] * 5, "2": [70] * 5}, owner_galleries={("studios", "4"): {"1", "2"}})
+    d.marked = {("galleries", "1"), ("studios", "4")}
+    got = compute(d, r)
+    assert got[("galleries", "1")]["rating"] == 73 and got[("galleries", "1")]["boosts"] == {"favorite": {"count": 1, "points": 0.3}}
+    assert got[("galleries", "2")]["rating"] == 70 and got[("studios", "4")]["rating"] == 73
+    assert compute(d, RateRules(favorite_boost=0, o_boost=0, read_boost=0, self_favorite_boost=0))[("galleries", "1")]["rating"] == 70
+
+
 def test_your_ratings_are_left_alone():
     computed = {("galleries", k): {"rating": 80, "votes": 5} for k in "1234"}
     now = {"galleries": {"2": 80, "3": 60, "4": 75}}       # 1 unrated, 2 the same, 3 still the app's, 4 yours
@@ -65,6 +75,7 @@ class FakeStash:
         self.images = []   # {id, rating100, o_counter, galleries, performers, studio, fav}
         self.ratings = {"galleries": {}, "performers": {}, "studios": {}}
         self.writes = []
+        self.fav_owners = {}  # kind -> ids marked favorite themselves
 
     def img(self, rating, gallery=None, performers=(), studio=None, fav=False, o=0):
         self.images.append({"id": str(len(self.images) + 1), "rating100": rating, "o_counter": o, "fav": fav,
@@ -96,6 +107,11 @@ class FakeStash:
             else:
                 self.ratings[kind][i["id"]] = i["rating100"]
             return {}
+        if "filter_favorites" in q:
+            return {"findPerformers": {"performers": [{"id": i} for i in self.fav_owners.get("performers", [])]},
+                    "findStudios": {"studios": [{"id": i} for i in self.fav_owners.get("studios", [])]}}
+        if "gallery_filter: {tags" in q:
+            return {"findGalleries": {"galleries": [{"id": i} for i in self.fav_owners.get("galleries", [])]}}
         for kind, op in (("galleries", "findGalleries"), ("performers", "findPerformers"), ("studios", "findStudios")):
             if op in q:
                 if "ids" in v:
@@ -125,6 +141,7 @@ def library_of(s):
 
 def test_a_job_writes_and_undo_puts_back(fake):
     library_of(fake)
+    fake.fav_owners = {"performers": ["7"]}
     fake.ratings["galleries"] = {"2": 90, "3": 10}     # 2 rated by you; 3 rated but too few pages to rate
     client = TestClient(main.app)
     dry = client.post("/api/rating-jobs", json={"mode": "dry_run"}).json()
@@ -138,6 +155,7 @@ def test_a_job_writes_and_undo_puts_back(fake):
     row = batch.job_row(job["id"])
     assert row["applied"] == 3 and row["skipped"] == 1
     assert autorate.about("performer", "7")["detail"]["votes"] == 2
+    assert autorate.about("performer", "7")["detail"]["boosts"]["favorite"]["points"] == 0.3
     # Undo puts back each one, but one you changed since stays as you set it.
     fake.ratings["studios"]["4"] = 33
     fake.writes.clear()

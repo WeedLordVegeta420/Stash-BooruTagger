@@ -386,7 +386,8 @@ async function autoRatingNote(box, kind, id, rating100) {
   if (!a || a.rating100 !== rating100) return;
   holder.querySelector(".auto-rating")?.remove();
   const d = a.detail || {}, names = { favorites: "favorite pages", o: "O count", reading: "times read" };
-  const boosts = Object.entries(d.boosts || {}).map(([k, b]) => `+${b.points.toFixed(2)} for ${b.count} ${names[k] || k}`);
+  const boosts = Object.entries(d.boosts || {}).map(([k, b]) =>
+    k === "favorite" ? `+${b.points.toFixed(2)} as a favorite` : `+${b.points.toFixed(2)} for ${b.count} ${names[k] || k}`);
   holder.append(el("span", { class: "auto-rating", title:
     `Worked out by the app from ${d.votes ?? "its"} ${d.unit || "ratings"}: ${d.average?.toFixed(2)} after mixing in your library's average (${d.mean?.toFixed(2)})` +
     (boosts.length ? `, ${boosts.join(", ")}` : "") + `. Updated ${new Date(a.at * 1000).toLocaleString()}.\nRate it yourself and it's yours: the app won't change it again.` }, "auto"));

@@ -10,7 +10,9 @@ image of its in no gallery votes on its own. Nothing is rated with fewer than `m
 (galleries) or `min_galleries` votes (performers and studios).
 
 Small boosts go on top, each `boost × ln(1 + count)` rating points (0-10): favorite pages (the
-Favorite tag), O counts, and times finished in the reader.
+Favorite tag), O counts, and times finished in the reader; and a flat `self_favorite_boost` for a
+gallery, performer or studio that is itself a favorite (the gallery's Favorite tag, Stash's favorite
+for performers and studios).
 
 The app remembers each rating it writes (auto_ratings). A rating is only ever written where there's
 none, or where it's still the one the app last wrote: change it (here or in Stash) and it's yours,
@@ -29,7 +31,7 @@ import math
 import threading
 import time
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 
 from . import db, library
 from .config import Settings, get_settings
@@ -61,6 +63,7 @@ class RateRules:
     favorite_boost: float = 0.1
     o_boost: float = 0.1
     read_boost: float = 0.1
+    self_favorite_boost: float = 0.3
 
     @classmethod
     def defaults(cls, s: Settings | None = None) -> "RateRules":
@@ -145,6 +148,7 @@ class Data:
     favorites: Counter                            # (kind, id) -> favorite pages
     o: Counter                                    # (kind, id) -> O counts of its images
     reads: Counter                                # (kind, id) -> times its galleries were finished
+    marked: set = field(default_factory=set)      # (kind, id) of favorite galleries, performers, studios
 
 
 def gather(client: StashClient, rules: RateRules, say=None) -> Data:
@@ -189,7 +193,20 @@ def gather(client: StashClient, rules: RateRules, say=None) -> Data:
                     reads[("performers", p["id"])] += n
                 if g.get("studio"):
                     reads[("studios", g["studio"]["id"])] += n
-    return Data(sum(every) / len(every) if every else 0.0, dict(pages), dict(owner_g), dict(owner_l), favorites, o, reads)
+    marked = set()
+    if rules.self_favorite_boost:
+        say("reading favorites")
+        fav = library.favorite_tag_id(client)
+        if fav:
+            got = client.gql("query($t: [ID!]) { findGalleries(filter: {per_page: -1}, gallery_filter: {tags: {value: $t, "
+                             "modifier: INCLUDES}}) { galleries { id } } }", {"t": [fav]})["findGalleries"]["galleries"]
+            marked |= {("galleries", g["id"]) for g in got}
+        got = client.gql("{ findPerformers(filter: {per_page: -1}, performer_filter: {filter_favorites: true}) "
+                         "{ performers { id } } findStudios(filter: {per_page: -1}, studio_filter: {favorite: true}) "
+                         "{ studios { id } } }")
+        marked |= {("performers", p["id"]) for p in got["findPerformers"]["performers"]}
+        marked |= {("studios", s["id"]) for s in got["findStudios"]["studios"]}
+    return Data(sum(every) / len(every) if every else 0.0, dict(pages), dict(owner_g), dict(owner_l), favorites, o, reads, marked)
 
 
 def current(client: StashClient, kind: str) -> dict[str, int]:
@@ -236,6 +253,8 @@ def _boosts(key: tuple, data: Data, rules: RateRules) -> dict:
                                 ("o", data.o[key], rules.o_boost), ("reading", data.reads[key], rules.read_boost)):
         if count and weight:
             out[name] = {"count": count, "points": round(weight * math.log(1 + count), 2)}
+    if key in data.marked and rules.self_favorite_boost:
+        out["favorite"] = {"count": 1, "points": round(rules.self_favorite_boost, 2)}  # flat
     return out
 
 

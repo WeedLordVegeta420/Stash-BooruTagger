@@ -23,7 +23,8 @@ breaking changes; they'll be called out here.
   Stash's Auto Rater plugin, but for images and galleries).
   - A gallery gets the average of its rated pages, pulled towards your library's average. Performers
     and studios get one vote per gallery.
-  - Small boosts are added for favorite pages, O counts and reading.
+  - Small boosts are added for favorite pages, O counts and reading, plus a flat one for a gallery,
+    performer or studio marked as a favorite itself.
   - It never changes a rating you set: the app remembers what it wrote, and changes only ratings
     that are empty or still its own. A first run can be told to replace the ratings already there.
   - A dry run shows each old and new rating, and Undo puts the old ones back.

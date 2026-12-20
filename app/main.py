@@ -240,6 +240,8 @@ def library_gallery_edit(gallery_id: str, body: GalleryEdit):
     library.update_gallery(stash(), gallery_id, body.rating100, body.clear_rating, body.organized, body.favorite)
     if body.rating100 is not None or body.clear_rating:
         autorate.forget("galleries", gallery_id)  # rated by hand: yours from now on
+    elif body.favorite is not None:
+        autorate.keeper.touch()  # (a favorite gets a boost)
     return _gallery_or_404(gallery_id)
 
 
@@ -624,6 +626,8 @@ def library_person_edit(kind: str, entity_id: str, body: PersonEdit):
     people.update(stash(), _kind(kind), entity_id, body.rating100, body.clear_rating, body.favorite)
     if body.rating100 is not None or body.clear_rating:
         autorate.forget(_kind(kind), entity_id)  # rated by hand: yours from now on
+    elif body.favorite is not None:
+        autorate.keeper.touch()  # (a favorite gets a boost)
     return _person_or_404(kind, entity_id)
 
 
@@ -743,7 +747,7 @@ def write_settings(data: dict):
             except (TypeError, ValueError):
                 raise HTTPException(400, f"{name} must be a whole number, {low} to {high}")
     for name, low, high in (("rating_gallery_weight", 0, 1000), ("rating_owner_weight", 0, 1000), ("rating_favorite_boost", 0, 5),
-                            ("rating_o_boost", 0, 5), ("rating_read_boost", 0, 5)):
+                            ("rating_o_boost", 0, 5), ("rating_read_boost", 0, 5), ("rating_self_favorite_boost", 0, 5)):
         if name in data:
             try:
                 if not low <= float(data[name]) <= high:

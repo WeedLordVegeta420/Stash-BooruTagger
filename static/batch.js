@@ -139,7 +139,7 @@ function showKind() {
     const s = state.settings;
     $("rating-rules").textContent = `From Settings: galleries need ${s.rating_min_pages} rated pages (weight ${s.rating_gallery_weight}),` +
       ` performers and studios ${s.rating_min_galleries} rated galleries (weight ${s.rating_owner_weight});` +
-      ` boosts: favorite pages ${s.rating_favorite_boost}, O ${s.rating_o_boost}, reading ${s.rating_read_boost}.`;
+      ` boosts: favorite pages ${s.rating_favorite_boost}, O ${s.rating_o_boost}, reading ${s.rating_read_boost}, a favorite itself ${s.rating_self_favorite_boost}.`;
   }
   if (copy) {
     fillScopes();
@@ -910,7 +910,7 @@ function renderRatingJob() {
       el("div", { class: "muted small" },
         `Rate ${filterLabel(j.filter, j)} · ${isDry(j) ? "dry run (nothing is written to Stash)" : "writes to Stash"} · started ${new Date(j.created * 1000).toLocaleString()}`),
       el("div", { class: "muted small" }, `Rules: galleries with ≥ ${r.min_pages} rated pages (weight ${r.gallery_weight}) · performers and studios with ≥ ${r.min_galleries} rated galleries (weight ${r.owner_weight})` +
-        ` · boosts: favorite pages ${r.favorite_boost}, O ${r.o_boost}, reading ${r.read_boost}` + (stats.mean != null ? ` · library average ${stats.mean.toFixed(2)}` : "")),
+        ` · boosts: favorite pages ${r.favorite_boost}, O ${r.o_boost}, reading ${r.read_boost}` + (r.self_favorite_boost != null ? `, a favorite itself ${r.self_favorite_boost}` : "") + (stats.mean != null ? ` · library average ${stats.mean.toFixed(2)}` : "")),
       j.error ? el("div", { class: "err-text" }, j.error) : null,
       stats.undo ? el("div", { class: "muted" }, `Undone ${new Date(stats.undo.at * 1000).toLocaleString()}: put back ${fmt(stats.undo.put_back)} ratings` +
         (stats.undo.kept ? `; ${fmt(stats.undo.kept)} changed since were left as they were` : "") + ".") : null,
@@ -933,7 +933,8 @@ function ratingResult(it) {
   const p = it.plan || {}, one = ONE[p.kind] || "gallery";
   const href = `/library/${one}/${p.id}`;
   const pic = one === "gallery" ? (p.cover ? `/api/image/${p.cover}/file?kind=thumbnail` : "") : `/api/library/picture/${one}/${p.id}`;
-  const boosts = Object.entries(p.boosts || {}).map(([k, b]) => `+${b.points.toFixed(2)} for ${fmt(b.count)} ${BOOST_NAMES[k] || k}`);
+  const boosts = Object.entries(p.boosts || {}).map(([k, b]) =>
+    k === "favorite" ? `+${b.points.toFixed(2)} as a favorite` : `+${b.points.toFixed(2)} for ${fmt(b.count)} ${BOOST_NAMES[k] || k}`);
   const change = p.old === p.new ? `${r10(p.new)} (unchanged)` : `${r10(p.old)} → ${r10(p.new)}`;
   return el("div", { class: "result" },
     el("a", { href, title: `Open the ${one}'s page` }, pic

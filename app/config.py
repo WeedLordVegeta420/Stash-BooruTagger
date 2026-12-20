@@ -141,6 +141,7 @@ class Settings:
     rating_favorite_boost: float = 0.1
     rating_o_boost: float = 0.1
     rating_read_boost: float = 0.1
+    rating_self_favorite_boost: float = 0.3  # flat, for a favorite gallery, performer or studio
     rating_keep_updated: bool = True
     rating_check_every: int = 60   # minutes between checks for ratings made in Stash (0: never)
     # Per-tag overrides, per model: {model: {"tag:long_hair": {"threshold": 0.7, "no_auto": true}}}.
