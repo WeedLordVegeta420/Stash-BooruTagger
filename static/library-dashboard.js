@@ -64,6 +64,13 @@ function wantCard(g, n) {
     meta: [`#${n + 1}`, g.circle || g.studio?.name, `${fmt(g.pages)} ${g.pages === 1 ? "page" : "pages"}`].filter(Boolean).join(" · ") });
 }
 
+// On Deck: the next part of each series you've started (the cover opens the reader).
+function deckCard(g) {
+  const d = g.deck;
+  return galleryCard(g, { ratingSystem: settings.rating_system, coverHref: `/read/${g.id}`,
+    meta: `Part ${fmt(d.part)} of ${fmt(d.parts)} · ${d.series.name}` });
+}
+
 function finishedCard(g) {
   const again = el("button", { type: "button", class: "lib-again", title: "Read it again from the start",
     onclick: (e) => { e.preventDefault(); e.stopPropagation(); location.href = `/read/${g.id}?page=1`; } }, "Read again");
@@ -89,6 +96,13 @@ async function loadShelves() {
     $("want-note").textContent = w.count > w.items.length ? `${fmt(w.items.length)} of ${fmt(w.count)}` : w.count ? `(${fmt(w.count)})` : "";
     $("want-empty").hidden = w.items.length > 0;
   }
+  const k = d.deck;
+  $("deck").hidden = !k;
+  if (k) {
+    $("deck-row").replaceChildren(...k.items.map(deckCard));
+    $("deck-note").textContent = k.count > k.items.length ? `${fmt(k.items.length)} of ${fmt(k.count)}` : "";
+    $("deck-empty").hidden = k.items.length > 0;
+  }
   const f = d.finished;
   $("finished").hidden = !f;
   if (f) {
@@ -96,7 +110,7 @@ async function loadShelves() {
     $("finished-empty").hidden = f.items.length > 0;
   }
   $("stats").hidden = !d.stats;
-  $("all-hidden").hidden = !!(c || f || d.stats);
+  $("all-hidden").hidden = !!(c || f || w || k || d.stats);
   return d;
 }
 
@@ -351,7 +365,7 @@ async function loadStats(range) {
 
 // ---------------------------------------------------------------- start
 async function init() {
-  for (const row of ["continue-row", "want-row", "finished-row", "reread-row", "o-top-row", "o-dense-row"]) {
+  for (const row of ["continue-row", "deck-row", "want-row", "finished-row", "reread-row", "o-top-row", "o-dense-row"]) {
     $(row).classList.add("lib-grid-row");
   }
   sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("lib-main"),

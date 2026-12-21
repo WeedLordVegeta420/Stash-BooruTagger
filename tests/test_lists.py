@@ -140,3 +140,28 @@ def test_galleries_asked_for_twice_go_to_stash_once():
 
     assert [g["id"] for g in library._by_ids(Stash(), ["5", "3", "5"])] == ["5", "3", "5"]
     assert asked == [["5", "3"]]
+
+
+def test_on_deck_is_each_started_series_next_part(monkeypatch):
+    a = lists.create("series", "Read lately")
+    lists.add(a["id"], ["1", "2", "3", "4"])
+    b = lists.create("series", "Read before")
+    lists.add(b["id"], ["11", "12"])
+    c = lists.create("series", "Partway")       # its next part is partway: Continue reading has it
+    lists.add(c["id"], ["21", "22"])
+    d = lists.create("series", "Done")          # all read
+    lists.add(d["id"], ["31", "32"])
+    e = lists.create("series", "Only started")  # nothing finished yet
+    lists.add(e["id"], ["41", "42"])
+    lists.create("series", "Untouched")
+    marks = {"1": {"finished": True, "last_read": 10}, "3": {"finished": True, "last_read": 50},   # 2 skipped, 3 read: next is 4
+             "11": {"finished": True, "last_read": 20},
+             "21": {"finished": True, "last_read": 30}, "22": {"finished": False, "last_read": 40},
+             "31": {"finished": True, "last_read": 5}, "32": {"finished": True, "last_read": 6},
+             "41": {"finished": False, "last_read": 60}}
+    monkeypatch.setattr(library, "progress", lambda ids: {g: m for g, m in marks.items() if g in ids})
+    monkeypatch.setattr(library, "cards_of", lambda client, ids: [{"id": g, "name": f"G{g}"} for g in ids])
+    got = lists.on_deck(None)
+    assert [(x["id"], x["deck"]["series"]["name"], x["deck"]["part"], x["deck"]["parts"]) for x in got["items"]] == [
+        ("4", "Read lately", 4, 4), ("12", "Read before", 2, 2)]
+    assert got["count"] == 2

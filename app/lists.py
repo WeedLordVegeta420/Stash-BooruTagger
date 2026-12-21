@@ -375,6 +375,37 @@ def want_shelf(client: StashClient) -> dict:
     return {"items": library.cards_of(client, ids[:SHELF]), "count": len(ids)}
 
 
+def on_deck(client: StashClient) -> dict:
+    """The Dashboard's On Deck shelf: for each series you've started, its next part: the first one
+    after the furthest you've finished that isn't finished either. Not when that part is partway read
+    (Continue reading has it), nor before any part is finished, nor once they all are. The series
+    read most recently come first."""
+    members: dict[int, list[str]] = {}
+    for sid, gid in db.conn().execute("SELECT i.list_id, i.gallery_id FROM list_items i JOIN lists l ON l.id = i.list_id "
+                                      "WHERE l.kind = 'series' ORDER BY i.list_id, i.position, i.added"):
+        members.setdefault(sid, []).append(gid)
+    marks = library.progress([g for ids in members.values() for g in ids])
+    deck = []  # (last read in the series, gallery id, series id, part, parts)
+    for sid, ids in members.items():
+        done = [n for n, g in enumerate(ids) if (marks.get(g) or {}).get("finished")]
+        if not done:
+            continue
+        nxt = next((n for n in range(done[-1] + 1, len(ids)) if not (marks.get(ids[n]) or {}).get("finished")), None)
+        if nxt is None or ids[nxt] in marks:  # (all read, or the next one's partway: Continue reading)
+            continue
+        last = max((marks[g].get("last_read") or 0) for g in ids if g in marks)
+        deck.append((last, ids[nxt], sid, nxt + 1, len(ids)))
+    deck.sort(key=lambda d: -d[0])
+    cards = {c["id"]: c for c in library.cards_of(client, [d[1] for d in deck[:SHELF]])}
+    items = []
+    for _last, gid, sid, part, parts in deck[:SHELF]:
+        c = cards.get(gid)
+        if c:
+            s = get(sid)
+            items.append({**c, "deck": {"series": {"id": sid, "name": s["name"] if s else ""}, "part": part, "parts": parts}})
+    return {"items": items, "count": len(deck)}
+
+
 def series_to_want(series_id: int) -> list[str]:
     """A series' parts not finished yet, in order, added to the end of Want to Read (those already
     there keep their place)."""

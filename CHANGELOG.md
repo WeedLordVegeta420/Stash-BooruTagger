@@ -9,6 +9,9 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **On Deck** on the Dashboard: the next part of each series you've started (after the furthest
+  part you've finished, and not started yet), the series read most recently first. It can be
+  hidden in Settings → Library dashboard.
 - **Tag a gallery from its page**: a Tagging line on a gallery's page says how many of its images
   have no tags yet, and Tag them… starts a batch job on just that gallery's images (dry run,
   auto-apply + review, or auto-apply only, with your usual rules). The line shows how far the job

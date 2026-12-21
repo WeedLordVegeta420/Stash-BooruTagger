@@ -717,6 +717,7 @@ def library_dashboard():
     return {"continue": reading_dashboard.continue_reading(client) if s.dashboard_continue else None,
             "finished": reading_dashboard.recently_finished(client) if s.dashboard_finished else None,
             "want": lists.want_shelf(client) if s.dashboard_want else None,
+            "deck": lists.on_deck(client) if s.dashboard_on_deck else None,
             "stats": s.dashboard_stats}
 
 

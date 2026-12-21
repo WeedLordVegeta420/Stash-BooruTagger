@@ -96,6 +96,7 @@ class Settings:
     dashboard_continue: bool = True    # Continue reading
     dashboard_finished: bool = True    # Recently finished
     dashboard_want: bool = True        # Want to read (the queue)
+    dashboard_on_deck: bool = True     # On Deck (the next part of each series you've started)
     want_remove_finished: bool = True  # a gallery leaves Want to Read once finished
     dashboard_stats: bool = True       # Reading statistics
     # A gallery left partway this many days drops off Continue reading (0: never); reading it brings it back.
