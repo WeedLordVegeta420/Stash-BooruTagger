@@ -7,13 +7,7 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
-### Changed
-
-- **Library pages made consistent:** a gallery page's Back goes to the page you opened it from (and
-  says which); Studios and Performers sort by 💦 O count, as do unordered collections; the Series and
-  Collections lists say "Recently added" and "Parts"/"Galleries"; the gallery page's **Open in Tagging**
-  (was Tag these images) lists the gallery's own images, so zips work too; the image page has the
-  Stash ↗ button in its header like the others.
+## [0.12.0] - 2026-12-21
 
 ### Added
 
@@ -35,6 +29,14 @@ breaking changes; they'll be called out here.
 - **Series ratings and favorites**: rate a series and mark it ♥ on its page or its card (kept in
   the app); the Series list sorts by rating too. Auto-rating rates series as well, from their parts
   (one vote each, with their parts' boosts), and never changes a series rating you set.
+
+### Changed
+
+- **Library pages made consistent:** a gallery page's Back goes to the page you opened it from (and
+  says which); Studios and Performers sort by 💦 O count, as do unordered collections; the Series and
+  Collections lists say "Recently added" and "Parts"/"Galleries"; the gallery page's **Open in Tagging**
+  (was Tag these images) lists the gallery's own images, so zips work too; the image page has the
+  Stash ↗ button in its header like the others.
 
 ### Fixed
 
@@ -650,7 +652,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.8.0...v0.9.0
