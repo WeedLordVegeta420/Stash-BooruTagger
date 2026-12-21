@@ -105,6 +105,7 @@ def index(tmp_path, monkeypatch):
     monkeypatch.setattr(similar, "LEGACY_PATH", tmp_path / "similar-index.npz")
     monkeypatch.setattr(similar, "_index", None)
     monkeypatch.setattr(similar, "_mapper", [None])
+    monkeypatch.setattr(similar, "_live", {})
     config.save_settings({**config.get_settings().__dict__, "model": MODEL, "marker_tag": "BooruTagged",
                           "underscores_to_spaces": True, "title_case": True, "tag_prefix": ""})
     db.put_series({"rem": [{"name": "re:zero", "frequency": 1}], "ram": [{"name": "re:zero", "frequency": 1}]})
@@ -154,6 +155,17 @@ def test_galleries(index):
     # A gallery known only by its own tags is found, and finds others.
     assert "90" in similar.similar_galleries(index, "30", "content", 0, 10)["ids"]
     assert set(similar.similar_galleries(index, "90", "content", 0, 10)["ids"][:3]) == {"10", "30", "70"}
+
+
+def test_a_gallery_page_uses_its_tags_as_they_are_now(index, monkeypatch):
+    # Gallery 30's one page shows no character: nothing like it by characters...
+    assert similar.similar_galleries(index, "30", "characters", 0, 10)["state"] == "no_characters"
+    # ... until Rem is put on it by hand, after the index was built.
+    monkeypatch.setitem(OWN, "30", ([], ["500"]))
+    assert similar.similar_galleries(index, "30", "characters", 0, 10)["state"] == "no_characters"  # (kept a little)
+    monkeypatch.setattr(similar, "_live", {})
+    r = similar.similar_galleries(index, "30", "characters", 0, 10)
+    assert r["state"] == "ok" and {"10", "20", "70"} <= set(r["ids"])
 
 
 def test_an_image_analysed_or_tagged_after_the_build_still_finds_others(index):

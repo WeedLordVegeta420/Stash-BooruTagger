@@ -22,8 +22,9 @@ galleries with tags or performers. Which galleries an image is in is looked up i
 (image_galleries, shared with the review queue's gallery filter).
 
 Queries: the image's own tags and performers (as they are now) and stored prediction make its
-vector, so a change shows at once on its own page; its candidates come from the index. An image's
-gallery-mates are left out.
+vector, so a change shows at once on its own page; its candidates come from the index. A gallery's
+is worked out the same way from its pages and its own tags and performers as they are now (kept
+GALLERY_LIVE_SECONDS, for its page's two lists). An image's gallery-mates are left out.
 """
 from __future__ import annotations
 
@@ -57,6 +58,7 @@ MAX_RESULTS = 600       # the most a "like this" list goes to
 REBUILD_SECONDS = 24 * 3600       # at most once a day, when something changed...
 REBUILD_ANYWAY = 7 * 24 * 3600    # ... and weekly regardless (tag edits needn't change the counts)
 OWN_WEIGHT = 1.0                  # a gallery's own tags, against its pages' together
+GALLERY_LIVE_SECONDS = 30         # a gallery's tags read for a query are kept this long (its page asks twice)
 STASH_CHUNK = 5000
 CHECK_SECONDS = 1800
 LOOKUP_CHUNK = 2000
@@ -879,42 +881,74 @@ def similar_images(client: StashClient, image_id: str, kind: str, offset: int = 
     return {"state": "ok", "ids": [str(ix.img_ids[p]) for p in pos], "scores": sc, "count": count}
 
 
-def _gallery_vector(client: StashClient, ix: Index, gallery_id: str, kind: str):
-    """((columns, weights), pages known, anything known) for a gallery: from the index, or, for one it
-    doesn't have (new, or tagged since), worked out the same way from its pages and its own tags now."""
-    g = ix.gallery_pos(gallery_id)
-    if g is not None:
-        return ix.spaces[kind].gallery_vector(g), int(ix.gal_pages[g]), True
-    space = ix.spaces[kind]
+def _stored_many(image_ids: list[str], model: str) -> dict[str, list]:
+    out = {}
+    for i in range(0, len(image_ids), 500):
+        part = image_ids[i:i + 500]
+        for r in db.conn().execute(f"SELECT image_id, data FROM predictions WHERE model = ? AND image_id IN ({','.join('?' * len(part))})",
+                                   (model, *part)):
+            out[str(r[0])] = db.unpack_rows(r[1])
+    return out
+
+
+_live: dict[tuple[str, str], tuple[float, list, tuple, bool]] = {}
+_live_lock = threading.Lock()
+
+
+def _gallery_features(client: StashClient, gallery_id: str, model: str) -> tuple[list, tuple, bool]:
+    """(each known page's (characters, content), the gallery's own (characters, content), any own tags
+    or performers): from Stash and the stored predictions as they are now, kept GALLERY_LIVE_SECONDS."""
+    key, now = (str(gallery_id), model), time.time()
+    with _live_lock:
+        got = _live.get(key)
+        if got and now - got[0] < GALLERY_LIVE_SECONDS:
+            return got[1:]
     m = mapper(client)
     pages = client.gql("""query($g: [ID!]) { findImages(image_filter: {galleries: {value: $g, modifier: INCLUDES}},
         filter: {per_page: -1}) { images { id tags { id } performers { id } } } }""", {"g": [gallery_id]})["findImages"]["images"]
-    total = np.zeros(len(space.vocab))
-    known = 0
+    preds = _stored_many([p["id"] for p in pages], model)
+    feats = []
     for page in pages:
-        ch, co = features(m, _stored(page["id"], ix.meta["model"]), [t["id"] for t in page.get("tags") or []],
+        ch, co = features(m, preds.get(str(page["id"])), [t["id"] for t in page.get("tags") or []],
                           [p["id"] for p in page.get("performers") or []])
         if ch or co:
-            known += 1
+            feats.append((ch, co))
+    own = client.gql("query($id: ID!) { findGallery(id: $id) { tags { id } performers { id } } }", {"id": gallery_id})["findGallery"] or {}
+    mine = features(m, None, [t["id"] for t in own.get("tags") or []], [p["id"] for p in own.get("performers") or []])
+    result = (feats, mine, bool(own.get("tags") or own.get("performers")))
+    with _live_lock:
+        for k in [k for k, v in _live.items() if now - v[0] >= GALLERY_LIVE_SECONDS]:
+            del _live[k]
+        _live[key] = (now, *result)
+    return result
+
+
+def _gallery_vector(client: StashClient, ix: Index, gallery_id: str, kind: str):
+    """((columns, weights), pages known, anything known) for a gallery, from its pages and its own
+    tags and performers as they are now (as the index works one out), so a tag just added counts at
+    once on its page. (The galleries it's compared with are as the index last saw them.)"""
+    space = ix.spaces[kind]
+    feats, (own_ch, own_co), has_own = _gallery_features(client, gallery_id, ix.meta["model"])
+    total = np.zeros(len(space.vocab))
+    for ch, co in feats:
         cols, ws = space.vector(list((ch if kind == "characters" else co).items()))
         np.add.at(total, cols, ws)
+    known = len(feats)
     norm = math.sqrt(float((total ** 2).sum()))
     if norm:
         total /= norm
-    own = client.gql("query($id: ID!) { findGallery(id: $id) { tags { id } performers { id } } }", {"id": gallery_id})["findGallery"] or {}
-    ch, co = features(m, None, [t["id"] for t in own.get("tags") or []], [p["id"] for p in own.get("performers") or []])
-    cols, ws = space.vector(list((ch if kind == "characters" else co).items()))
+    cols, ws = space.vector(list((own_ch if kind == "characters" else own_co).items()))
     np.add.at(total, cols, OWN_WEIGHT * ws)
     top = np.flatnonzero(total)
     if len(top) > GALLERY_TAGS:
         top = top[np.argpartition(-total[top], GALLERY_TAGS)[:GALLERY_TAGS]]
     ws = total[top]
     norm = math.sqrt(float((ws ** 2).sum()))
-    return (top.astype(np.int64), ws / norm if norm else ws), known, bool(known or own.get("tags") or own.get("performers"))
+    return (top.astype(np.int64), ws / norm if norm else ws), known, bool(known or has_own)
 
 
 def similar_galleries(client: StashClient, gallery_id: str, kind: str, offset: int = 0, limit: int = 12) -> dict:
-    """{state, ids, scores, count, analysed}: galleries like this one (analysed: its pages the index knows).
+    """{state, ids, scores, count, analysed}: galleries like this one (analysed: its pages with anything known).
     state: ok | building | nothing (nothing known of it or its pages) | no_characters | no_tags."""
     ix = index()
     if ix is None:
