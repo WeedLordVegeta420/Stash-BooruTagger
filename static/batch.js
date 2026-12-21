@@ -858,7 +858,10 @@ function resultCard(it) {
         el("a", { class: "muted", href: `${state.settings.stash_public_url || state.settings.stash_url}/images/${it.image_id}`, target: "_blank", rel: "noopener" }, "Stash ↗")),
       it.error ? el("div", { class: "err-text small" }, it.error) : null,
       it.reasons?.length ? el("ul", { class: "reasons" }, it.reasons.map((r) => el("li", {}, r))) : null,
-      chips.length ? el("div", { class: "chips" }, chips) : (it.error ? null : el("span", { class: "muted small" }, "No tags to apply"))));
+      chips.length ? el("div", { class: "chips" }, chips) : it.error ? null
+        : it.trimmed && state.job?.stats?.plans_trimmed && it.status !== "failed"
+          ? el("span", { class: "muted small", title: "Settings → Storage trims a finished job's plans; Undo job still works" }, "Details trimmed (the job has finished)")
+          : el("span", { class: "muted small" }, "No tags to apply")));
 }
 
 // Never-copy tags a copy job takes off (with the remove option): ones earlier copy jobs added.

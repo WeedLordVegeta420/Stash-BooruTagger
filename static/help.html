@@ -769,6 +769,14 @@
     <li><b>Copying tags up</b>: the rules for copying image tags to galleries, studios and performers
       (see <i>Batch jobs</i>), and the tags never copied.</li>
     <li><b>Blur all images</b> blurs every image and video, e.g. for screenshots.</li>
+    <li><b>Storage</b> shows what takes room in the app's database: stored predictions by model, job plans and
+      the similarity index. A tagging job keeps a <i>plan</i> for each image (what it decided, with scores). Once
+      the job has finished, the plans of images it applied, skipped or undid are trimmed after 30 days (change
+      it, or 0 for never): each image's result stays, <b>Undo job</b> still works, and its results page shows
+      <i>Details trimmed</i>. Images waiting for review, paused jobs, and rating and copy jobs keep theirs.
+      <b>Trim now</b> trims every finished job at once. Trimming frees room the database reuses;
+      <b>Compact now</b> rewrites the file to give it back to the disk (about half a minute a GB; no job
+      starts meanwhile, and it only runs when no job is running).</li>
     <li><b>Backup</b>: <b>Back up now</b> saves the settings and the app's database as one .zip in the backup
       folder (in the background: the database can be gigabytes). Each backup can be downloaded, deleted or
       restored; <i>Restore from this file</i> takes one from elsewhere. Restoring backs up what it replaces

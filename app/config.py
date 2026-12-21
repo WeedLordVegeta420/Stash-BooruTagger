@@ -93,6 +93,9 @@ class Settings:
     backup_dir: str = ""
     backup_every_hours: int = 0
     backup_keep: int = 3
+    # Settings → Storage: a finished tagging job's plans (what it decided for each image) are dropped
+    # this many days after it ended, apart from images still waiting for review (0: never).
+    trim_plans_days: int = 30
     dashboard_continue: bool = True    # Continue reading
     dashboard_finished: bool = True    # Recently finished
     dashboard_want: bool = True        # Want to read (the queue)

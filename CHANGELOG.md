@@ -9,6 +9,10 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Settings → Storage**: what takes room in the app's database, and two ways to keep it down. A
+  finished tagging job's plans (what it decided for each image) are trimmed 30 days after it ended,
+  keeping each image's result, Undo, and everything still waiting for review; **Trim now** does it at
+  once. **Compact now** gives the freed room back to the disk.
 - **Edit many galleries at once** (☑ Select → ✎ Edit…, in Galleries and on studio, performer and tag
   pages): add tags and performers, take off any they have, set or clear the studio and rating, and
   mark them favorite or organized, with what will change shown first and Undo afterwards.

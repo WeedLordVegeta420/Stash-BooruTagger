@@ -14,7 +14,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields, replace
 
-from . import autorate, danbooru, db, feedback, gallerytags, media, ownertags, pending, taggers, taggroups
+from . import autorate, danbooru, db, feedback, gallerytags, media, ownertags, pending, storage, taggers, taggroups
 from .config import Settings, get_settings
 from .matching import find_tag, fingerprint, image_summary, match_predictions
 from .stash import StashClient, StashError
@@ -322,6 +322,7 @@ def job_items(job_id: int, status: str | None, limit: int, offset: int) -> dict:
     return {"items": [{
         "image_id": r["image_id"], "status": r["status"], "error": r["error"], "reviewed": r["reviewed"],
         "reasons": json.loads(r["reasons"] or "[]"), "plan": db.load_plan(r["plan"]),
+        "trimmed": r["plan"] is None,   # (no plan kept: trimmed after the job finished, see storage.py)
     } for r in rows]}
 
 
@@ -658,6 +659,10 @@ class Runner:
 
     def _loop(self):
         while True:
+            if storage.busy():  # (the database is being compacted: wait for it)
+                self._wake.wait(5)
+                self._wake.clear()
+                continue
             row = db.conn().execute(
                 "SELECT id, kind, status FROM jobs WHERE status IN ('pending', 'undo_pending') ORDER BY id LIMIT 1").fetchone()
             if row is None:

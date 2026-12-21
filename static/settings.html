@@ -223,6 +223,24 @@
         <input name="blur_images" type="checkbox"> Blur all images (NSFW filter, for screenshots)</label>
     </section>
 
+    <section class="settings-section" id="storage">
+      <h2>Storage</h2>
+      <p class="hint">What takes room in the app's database. A tagging job keeps its <i>plan</i> for each image (what it
+        decided, with the scores) for its results page and the review queue. Once the job has finished, the plans of
+        images it applied or skipped are only history, so they're trimmed after a while: each image's result stays,
+        and <b>Undo job</b> still works. Plans of images waiting for review are always kept.</p>
+      <div id="storage-sizes" class="storage-sizes"><p class="muted small">Measuring…</p></div>
+      <label class="inline">Trim finished jobs' plans after <input name="trim_plans_days" type="number" min="0" max="3650" step="1" class="days-input"> days
+        <span class="hint">(0: never; checked a few times a day)</span></label>
+      <div class="backup-row">
+        <button type="button" id="storage-trim">Trim now</button>
+        <button type="button" id="storage-compact">Compact now</button>
+        <span id="storage-state" class="muted small" role="status"></span>
+      </div>
+      <p class="hint">Trimming frees room that the database reuses, so the file stops growing; <b>Compact now</b> rewrites
+        the file to give that room back to the disk (about half a minute a GB; jobs wait meanwhile).</p>
+    </section>
+
     <section class="settings-section" id="backup">
       <h2>Backup</h2>
       <p class="hint">The app's own data: these settings and its database (saved predictions, batch jobs and
@@ -266,5 +284,6 @@
 <div id="toast" class="toast" hidden></div>
 <script src="/static/settings.js"></script>
 <script src="/static/settings-backup.js"></script>
+<script src="/static/settings-storage.js"></script>
 </body>
 </html>

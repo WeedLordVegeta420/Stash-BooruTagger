@@ -1077,3 +1077,8 @@ body.iv-open .toast { z-index: 110; }
 .chip.bulk-off.off { text-decoration: line-through; opacity: .55; border-color: var(--bad, #e57373); }
 .bulk-summary { margin: 4px 0 0; padding: 8px 10px; background: var(--panel-2); border-radius: 6px; }
 .bulk-summary ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Settings → Storage (settings-storage.js) */
+.storage-sizes { display: grid; grid-template-columns: max-content max-content 1fr; gap: 3px 16px; margin: 10px 0; font-size: 13px; align-items: baseline; }
+.storage-sizes .sub { padding-left: 14px; }
+.storage-sizes .num { text-align: right; font-variant-numeric: tabular-nums; }

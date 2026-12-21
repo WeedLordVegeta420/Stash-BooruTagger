@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, autorate, backup, batch, bulkedit, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, autorate, backup, batch, bulkedit, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, storage, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -31,6 +31,7 @@ async def lifespan(_: FastAPI):
         backup.scheduler.start()
         similar_builder.start()
         autorate.keeper.start()
+        storage.trimmer.start()
 
     if db.needs_upgrade():
         # A database from before 0.8 is rebuilt in a smaller format, once: minutes on a big one. The
@@ -990,7 +991,8 @@ def write_settings(data: dict):
                             ("gallery_performer_pct", 1, 100), ("gallery_performer_tagged_pct", 1, 100),
                             ("gallery_performer_min_tagged", 1, 100000),
                             ("owner_tag_pct", 1, 100), ("owner_small_pct", 1, 100), ("owner_min_tagged", 1, 1000000),
-                            ("backup_every_hours", 0, 8760), ("backup_keep", 1, 100)):
+                            ("backup_every_hours", 0, 8760), ("backup_keep", 1, 100),
+                            ("trim_plans_days", 0, 3650)):
         if name in data:
             try:
                 if not low <= int(data[name]) <= high:
@@ -1162,6 +1164,31 @@ def backup_stash():
         return {"result": backup.backup_stash(stash())}
     except StashError as e:
         raise HTTPException(502, f"Stash couldn't make its backup: {e}") from None
+
+
+@app.get("/api/storage")
+def storage_info(fresh: bool = False):
+    """Settings → Storage: what takes room, and whether a trim or compact is running."""
+    return {**storage.breakdown(fresh), "state": storage.state()}
+
+
+@app.post("/api/storage/trim")
+def storage_trim():
+    """Trim now: drop the plans of every finished tagging job, whatever its age."""
+    try:
+        return storage.trim(None)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from None
+
+
+@app.post("/api/storage/compact")
+def storage_compact():
+    """Compact now: rewrite the database file without its unused room (in the background)."""
+    try:
+        storage.compact()
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from None
+    return {"started": True}
 
 
 @app.get("/api/app")
