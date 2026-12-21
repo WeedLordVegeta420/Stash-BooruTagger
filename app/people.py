@@ -16,7 +16,7 @@ from .stash import StashClient, StashError
 KINDS = ("studio", "performer")
 PER_PAGE = (30, 60, 100)
 SORTS = {"name": "name", "galleries": "galleries_count", "images": "images_count", "rating": "rating",
-         "added": "created_at", "random": "random"}
+         "added": "created_at", "o": "o_counter", "random": "random"}
 READING = ("read", "reading", "finished", "unread")
 CHARACTERS = 12          # the most frequent performers shown on a studio's page
 OWNERS_SECONDS = 600     # which studio and performers a read gallery has: reused this long
@@ -141,6 +141,7 @@ def card(e: dict, kind: str, stats: dict | None, stand_in: str | None) -> dict:
             "stand_in": None if own else stand_in,
             "galleries": e.get("gallery_count") or 0, "images": e.get("image_count") or 0,
             "rating100": e.get("rating100"), "favorite": bool(e.get("favorite")),
+            **({"o": e["o_counter"] or 0} if "o_counter" in e else {}),
             "reading": {k: v for k, v in (stats or {}).items() if k != "continue"} or None}
 
 
@@ -209,7 +210,7 @@ def entities(client: StashClient, kind: str, q: dict) -> dict:
         items = _by_ids(client, kind, ids[(page - 1) * per_page: page * per_page], FIELDS[kind])
     else:
         data = client.gql(f"query($f: FindFilterType, $e: {ftype}) {{ {gql}(filter: $f, {fname}: $e) "
-                          f"{{ count {key} {{ {FIELDS[kind]} }} }} }}",
+                          f"{{ count {key} {{ {FIELDS[kind]}{' o_counter' if q.get('sort') == 'o' else ''} }} }} }}",
                           {"f": _find(q, page, per_page), "e": _filter(kind, q)})[gql]
         count, items = data["count"], data[key]
         pages = max(1, -(-count // per_page))

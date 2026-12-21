@@ -332,6 +332,7 @@ async function init() {
                  storageKey: "library-cover-size", fallback: 170 });
     $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadList, 250); });
     if (KIND !== "series") $("list-sort").querySelector("[data-series]").remove();  // (only a series is rated)
+    if (KIND !== "series") $("list-sort-count").textContent = "Galleries";
     showListOrder();
     $("list-sort").onchange = () => {
       localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ sort: $("list-sort").value }));
@@ -353,6 +354,7 @@ async function init() {
   sizeSlider({ slider: $("pzoom"), smaller: $("pzoom-out"), larger: $("pzoom-in"), grid: $("parts"),
                storageKey: "library-cover-size", fallback: 170 });
   if (KIND === "collection") {
+    if (!settings.o_counter) $("sort").querySelector('option[value="o"]').remove(); // (O counter off)
     const saved = JSON.parse(localStorage.getItem(SORT_KEY) || "{}");
     if ([...$("sort").options].some((o) => o.value === saved.sort)) $("sort").value = saved.sort;
     showDirection(saved.direction === "asc" ? "asc" : "desc");

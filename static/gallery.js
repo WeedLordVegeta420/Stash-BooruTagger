@@ -51,11 +51,8 @@ function render() {
   autoRatingNote($("rating"), "gallery", galleryId, g.rating100);
   $("organized").checked = !!g.organized;
   $("favorite").checked = !!g.favorite;
-  // Quoted, or Stash's search matches any of the path's words; and ending in a separator, so a
-  // gallery whose path only starts the same ("…Clips 2" for "…Clips") isn't matched too. (A zip's
-  // images have paths inside it: "…\book.zip\1.jpg".)
-  const sep = g.path.includes("\\") ? "\\" : "/";
-  $("tagging").href = `/tagging?${new URLSearchParams({ mode: "all", q: `"${g.path}${sep}"` })}`;
+  // (By the gallery itself, not its folder: a zip or a gallery without a folder works too.)
+  $("tagging").href = `/tagging?${new URLSearchParams({ mode: "all", gallery: g.id, gallery_name: g.title || `#${g.id}` })}`;
   $("stash").href = `${settings.stash_public_url || settings.stash_url}/galleries/${galleryId}`;
   const waiting = g.waiting_review || 0;
   $("review-line").hidden = !waiting;
@@ -598,14 +595,39 @@ async function loadFromImages() {
   };
 }
 
+// Back goes to the library page it was opened from (its filters and page are in that page's URL),
+// kept for this tab through a visit to the reader; otherwise to Galleries.
+const BACK_FROM = [[/^\/library\/?$/, "Galleries"], [/^\/library\/dashboard\/?$/, "Dashboard"], [/^\/library\/images\/?$/, "Images"],
+  [/^\/library\/studio\//, "Studio"], [/^\/library\/performer\//, "Performer"], [/^\/library\/tag\//, "Tag"],
+  [/^\/library\/series\/\d/, "Series"], [/^\/library\/collections\/\d/, "Collection"], [/^\/library\/want\/?$/, "Want to Read"],
+  [/^\/library\/gallery\//, "Gallery"], [/^\/library\/image\//, "Image"]];
+function setBack() {
+  const key = `gallery-back:${galleryId}`;
+  let back = null;
+  try {
+    const from = new URL(document.referrer);
+    const hit = from.origin === location.origin && from.pathname !== location.pathname && BACK_FROM.find(([re]) => re.test(from.pathname));
+    if (hit) back = { href: from.pathname + from.search, label: hit[1] };
+  } catch { /* (no referrer) */ }
+  if (back) sessionStorage.setItem(key, JSON.stringify(back));
+  else if (document.referrer.startsWith(location.origin + "/read/") || document.referrer === location.href) back = JSON.parse(sessionStorage.getItem(key) || "null");
+  back ||= { href: "/library", label: "Galleries" };
+  $("back").href = back.href;
+  $("back").textContent = `← ${back.label}`;
+  $("back").title = back.label === "Galleries" ? "Back to Galleries" : "Back to where you opened it from";
+  // (Straight back when that's the page before: its scroll stays, and the page before it keeps its own Back.)
+  $("back").onclick = (e) => {
+    let prev = null;
+    try { prev = new URL(document.referrer); } catch { /* none */ }
+    if (prev && prev.origin === location.origin && prev.pathname + prev.search === back.href && history.length > 1) {
+      e.preventDefault();
+      history.back();
+    }
+  };
+}
+
 async function init() {
-  // Back to the list it came from (its filters and page are in that page's URL).
-  if (document.referrer.startsWith(location.origin + "/library?") || document.referrer === location.origin + "/library") {
-    $("back").href = document.referrer;
-  } else if (document.referrer.startsWith(location.origin + "/library/series/")) { // (from its series' page)
-    $("back").href = document.referrer;
-    $("back").textContent = "← Series";
-  }
+  setBack();
   [settings, g] = await Promise.all([loadSettings(), api(`/api/library/gallery/${galleryId}`)]);
   $("cover").src = g.cover_id ? imageUrl(g.cover_id, "thumbnail") : "";
   render();

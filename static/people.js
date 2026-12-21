@@ -84,9 +84,10 @@ function restart() { state.page = 1; load(); }
 function render() {
   const d = state.data;
   $("grid").classList.remove("loading");
-  const byTime = $("sort").value === "time";
+  const sort = $("sort").value, galleries = (p) => `${fmt(p.galleries)} ${p.galleries === 1 ? "gallery" : "galleries"}`;
   $("grid").replaceChildren(...d.items.map((p) => personCard(p, { onFavorite: toggleFavorite, ratingSystem: state.settings?.rating_system,
-    extra: byTime && p.reading?.seconds ? `⏱ ${readTime(p.reading.seconds)} · ${fmt(p.galleries)} ${p.galleries === 1 ? "gallery" : "galleries"}` : undefined })));
+    extra: sort === "time" && p.reading?.seconds ? `⏱ ${readTime(p.reading.seconds)} · ${galleries(p)}`
+      : sort === "o" && p.o ? `💦 ${fmt(p.o)} · ${fmt(p.images)} images` : undefined })));
   $("summary").textContent = `${fmt(d.count)} ${d.count === 1 ? KIND : PLURAL}`;
   $("empty-list").hidden = d.items.length > 0;
   $("empty-list").textContent = ["read", "time"].includes($("sort").value) && !$("reading").value
@@ -111,6 +112,7 @@ async function init() {
   sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("grid"),
                storageKey: `library-${PLURAL}-size`, fallback: 150 });
   state.settings = await loadSettings().catch(() => ({}));
+  if (!state.settings.o_counter) $("sort").querySelector('option[value="o"]').remove(); // (O counter off)
   $("rating").replaceChildren(el("option", { value: "" }, "Any rating"),
     ...ratingFilterChoices(state.settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
   tagPicker = entityPicker($("pick-tag"), { label: "Tag", search: "/api/tags/search", value: null,

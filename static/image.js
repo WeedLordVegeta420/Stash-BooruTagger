@@ -64,8 +64,8 @@ function renderFacts() {
     ["Date", img.date || el("span", { class: "muted" }, "None")],
     ["Added", img.created_at ? new Date(img.created_at).toLocaleDateString() : "–"],
     ["File", el("span", { class: "ip-path" }, img.path || "–")],
-    ["Stash", el("a", { href: `${stashLink()}/images/${img.id}`, target: "_blank", rel: "noopener" }, "Open in Stash ↗")],
   ];
+  $("stash").href = `${stashLink()}/images/${img.id}`;
   $("facts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 

@@ -185,11 +185,11 @@ async function recheckQueue() {
   }
 }
 
-// /tagging?mode=review&gallery=12 (a gallery's page in the Library): only that gallery's waiting
-// images, shown as a chip that × removes.
+// /tagging?mode=review&gallery=12 or ?mode=all&gallery=12 (a gallery's page in the Library): only
+// that gallery's images (waiting ones, in review), shown as a chip that × removes.
 function showReviewGallery() {
   const g = state.reviewGallery;
-  $("review-gallery").hidden = !g || !isReview();
+  $("review-gallery").hidden = !g;
   if (!g) return $("review-gallery").replaceChildren();
   $("review-gallery").replaceChildren(el("span", { class: "pick-chip", title: "Only this gallery's images" },
     el("span", { class: "muted small" }, "Gallery: "), g.name,
@@ -205,7 +205,7 @@ function updateListControls() {
   const review = isReview();
   showModelChoice();
   $("review-row").hidden = !review;
-  $("review-gallery").hidden = !review || !state.reviewGallery;
+  $("review-gallery").hidden = !state.reviewGallery;
   // The queue is listed in image-id order from the app's database: no search or sort.
   const why = "Not available for the review queue: it is listed in image-id order from the app's database";
   for (const id of ["search", "sort", "direction"]) {
@@ -223,7 +223,7 @@ function filterParams() {
     mode: $("mode").value,
     q: $("search").value.trim(),
     ...(isReview() && $("review-job").value ? { job: $("review-job").value } : {}),
-    ...(isReview() && state.reviewGallery ? { gallery: state.reviewGallery.id } : {}),
+    ...(state.reviewGallery ? { gallery: state.reviewGallery.id } : {}),
   };
 }
 
@@ -1393,9 +1393,13 @@ function wire() {
     state.list.page = 1;
   } else if (["untagged", "unorganized", "unmarked", "all"].includes(params.get("mode"))) {
     // /tagging?mode=untagged (from the dashboard) starts that list from its first page;
-    // &q= searches it (the Library's "Tag these images" passes the gallery's path).
+    // &q= searches it; &gallery= lists only that gallery's images (its page's "Open in Tagging").
     $("mode").value = params.get("mode");
     if (params.has("q")) $("search").value = params.get("q");
+    if (params.get("gallery")) {
+      state.reviewGallery = { id: params.get("gallery"), name: params.get("gallery_name") || `#${params.get("gallery")}` };
+      showReviewGallery();
+    }
     state.list.page = 1;
   }
   await loadReviewJobs(state.wantedReviewJob);

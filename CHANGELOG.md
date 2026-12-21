@@ -7,6 +7,14 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Library pages made consistent:** a gallery page's Back goes to the page you opened it from (and
+  says which); Studios and Performers sort by 💦 O count, as do unordered collections; the Series and
+  Collections lists say "Recently added" and "Parts"/"Galleries"; the gallery page's **Open in Tagging**
+  (was Tag these images) lists the gallery's own images, so zips work too; the image page has the
+  Stash ↗ button in its header like the others.
+
 ### Added
 
 - **Settings → Storage**: what takes room in the app's database, and two ways to keep it down. A
