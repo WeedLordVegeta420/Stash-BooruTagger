@@ -38,6 +38,16 @@
     <div class="lib-head">
     <div class="row lib-filters">
       <input id="q" type="search" placeholder="Search series…" title="Searches the names">
+      <select id="list-status" title="Reading status">
+        <option value="">Read or not</option>
+        <option value="unread">Unread</option>
+        <option value="reading">In progress</option>
+        <option value="finished">Finished</option>
+      </select>
+      <select id="list-rating" title="Rating" data-series></select>
+      <label class="check" title="Only series marked ♥" data-series><input id="list-favorites" type="checkbox"> ♥ Favorites</label>
+      <button id="list-clear" type="button" class="lib-clear" title="Clear the search and every filter (the order and page size stay)" hidden>✕ Clear</button>
+      <div class="spacer"></div>
       <select id="list-sort" title="Order">
         <option value="updated">Recently changed</option>
         <option value="read">Recently read</option>
@@ -46,9 +56,15 @@
         <option value="count" id="list-sort-count">Parts</option>
         <option value="progress">Progress</option>
         <option value="rating" data-series>Rating</option>
+        <option value="random">Random</option>
       </select>
       <button id="list-direction" type="button" class="dir-btn"></button>
-      <div class="spacer"></div>
+      <button id="list-shuffle" type="button" title="Shuffle again" hidden>🔀</button>
+      <select id="list-per-page" title="Per page">
+        <option value="30">30</option>
+        <option value="60" selected>60</option>
+        <option value="100">100</option>
+      </select>
       <div class="gal-zoom" title="Cover size">
         <button id="zoom-out" type="button" title="Smaller">−</button>
         <input id="zoom" type="range" min="100" max="400" step="10" aria-label="Cover size">
@@ -56,8 +72,10 @@
       </div>
     </div>
     </div>
+    <div class="pager" id="list-pager-top" hidden></div>
     <div id="series-grid" class="lib-grid" aria-live="polite"></div>
     <p id="list-empty" class="muted lib-empty" hidden></p>
+    <div class="pager" id="list-pager-bottom" hidden></div>
   </section>
 
   <!-- One series -->

@@ -18,18 +18,40 @@ const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 // ---------------------------------------------------------------- every series / collection
 let searchTimer, listed = null;
-// Their order (kept per kind): each sort has its natural direction (names A-Z, the rest most first);
-// ↑↓ turns it round. Never read ones go last when sorted by reading.
+// Their order and filters (kept per kind): each sort has its natural direction (names A-Z, the rest
+// most first); ↑↓ turns it round. Never read ones go last when sorted by reading. Random keeps its
+// order for the visit (🔀 shuffles again). Filters and paging happen here: the list is every one.
 const LIST_SORT_KEY = `${KIND}-list-sort`;
+let listPage = 1, listPagers = null;
+const listSeed = () => Number(sessionStorage.getItem(`${KIND}-list-seed`)) || reseed();
+function reseed() { const s = 1 + Math.floor(Math.random() * 1e9); sessionStorage.setItem(`${KIND}-list-seed`, s); return s; }
+function shuffleKey(s) {  // (the same order for a seed: a hash of the seed and the list's id)
+  let h = (listSeed() ^ (Number(s.id) * 2654435761)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  return Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+}
 const SORTS = {
+  random: (s) => shuffleKey(s),
   updated: (s) => s.updated, read: (s) => s.last_read ?? -Infinity, name: (s) => s.name.toLocaleLowerCase(), created: (s) => s.created,
   count: (s) => s.count, rating: (s) => s.rating100 ?? -Infinity, progress: (s) => (s.count ? s.finished / s.count : -1) + (s.count ? s.read / s.count : 0) / 1e3,
 };
+function listPrefs() { return JSON.parse(localStorage.getItem(LIST_SORT_KEY) || "{}"); }
+function savePrefs(changes) { localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ ...listPrefs(), ...changes })); }
 function listOrder() {
-  const saved = JSON.parse(localStorage.getItem(LIST_SORT_KEY) || "{}");
+  const saved = listPrefs();
   const ok = SORTS[saved.sort] && (saved.sort !== "rating" || KIND === "series");  // (only a series is rated)
   return { sort: ok ? saved.sort : "updated", dir: saved.dir === "asc" || saved.dir === "desc" ? saved.dir : null };
 }
+const STATUS = {
+  unread: (s) => !s.read,
+  reading: (s) => !!s.read && !(s.count && s.finished >= s.count),
+  finished: (s) => !!s.count && s.finished >= s.count,
+};
+function filtered(all) {
+  const status = $("list-status").value, rating = Number($("list-rating")?.value || 0), fav = !!$("list-favorites")?.checked;
+  return all.filter((s) => (!status || STATUS[status](s)) && (!rating || (s.rating100 ?? -1) >= rating) && (!fav || s.favorite));
+}
+const anyFilter = () => !!($("q").value.trim() || $("list-status").value || $("list-rating")?.value || $("list-favorites")?.checked);
 function natural(sort) { return sort === "name" ? "asc" : "desc"; }
 function showListOrder() {
   const { sort, dir } = listOrder();
@@ -37,6 +59,7 @@ function showListOrder() {
   $("list-sort").value = sort;
   $("list-direction").textContent = d === "asc" ? "↑" : "↓";
   $("list-direction").title = d === "asc" ? "Ascending" : "Descending";
+  $("list-shuffle").hidden = sort !== "random";
 }
 function sorted(all) {
   const { sort, dir } = listOrder();
@@ -48,7 +71,21 @@ function sorted(all) {
   });
 }
 function drawList() {
-  $("series-grid").replaceChildren(...sorted(listed).map(K.card));
+  const shown = sorted(filtered(listed));
+  const per = Number($("list-per-page").value) || 60, pages = Math.max(1, Math.ceil(shown.length / per));
+  listPage = Math.min(Math.max(1, listPage), pages);
+  $("series-grid").replaceChildren(...shown.slice((listPage - 1) * per, listPage * per).map(K.card));
+  listPagers.render({ page: listPage, pages, count: shown.length, per_page: per });
+  $("list-pager-top").hidden = !shown.length;
+  $("list-pager-bottom").hidden = pages < 2;
+  $("list-clear").hidden = !anyFilter();
+  $("summary").textContent = listed.length ? (shown.length === listed.length ? plural(listed.length, K.one, K.many)
+    : `${fmt(shown.length)} of ${plural(listed.length, K.one, K.many)}`) : "";
+  $("list-empty").hidden = !!shown.length;
+  if (!shown.length) $("list-empty").textContent = listed.length ? `No ${K.many} match these filters.`
+    : $("q").value.trim() ? `No ${K.many} by that name.`
+    : KIND === "series" ? "No series yet. Start one with + New series, or from a gallery's page (+ Series under its title)."
+    : "No collections yet. Start one with + New collection, from a gallery's page (+ Collection), or from Galleries → ☑ Select.";
 }
 async function loadList() {
   let all;
@@ -57,11 +94,6 @@ async function loadList() {
   } catch (e) { toast(e.message, true); return; }
   listed = all;
   drawList();
-  $("summary").textContent = all.length ? plural(all.length, K.one, K.many) : "";
-  $("list-empty").hidden = !!all.length;
-  $("list-empty").textContent = $("q").value.trim() ? `No ${K.many} by that name.`
-    : KIND === "series" ? "No series yet. Start one with + New series, or from a gallery's page (+ Series under its title)."
-    : "No collections yet. Start one with + New collection, from a gallery's page (+ Collection), or from Galleries → ☑ Select.";
 }
 
 async function newList() {
@@ -330,18 +362,43 @@ async function init() {
     $("new").onclick = newList;
     sizeSlider({ slider: $("zoom"), smaller: $("zoom-out"), larger: $("zoom-in"), grid: $("series-grid"),
                  storageKey: "library-cover-size", fallback: 170 });
-    $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadList, 250); });
-    if (KIND !== "series") $("list-sort").querySelector("[data-series]").remove();  // (only a series is rated)
+    $("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { listPage = 1; loadList(); }, 250); });
+    if (KIND !== "series") document.querySelectorAll("#list-view [data-series]").forEach((e) => e.remove());  // (only a series is rated)
+    else $("list-rating").replaceChildren(el("option", { value: "" }, "Any rating"),
+      ...ratingFilterChoices(settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
+    listPagers = pagerPair([$("list-pager-top"), $("list-pager-bottom")], (n) => { listPage = n; drawList(); scrollTo({ top: 0 }); });
+    const saved = listPrefs(), set = (id, v) => { if ($(id) && v != null && [...($(id).options || [])].some((o) => o.value === String(v))) $(id).value = String(v); };
+    set("list-status", saved.status);
+    set("list-rating", saved.rating);
+    set("list-per-page", saved.per);
+    if ($("list-favorites")) $("list-favorites").checked = !!saved.favorites && KIND === "series";
+    const refilter = () => {
+      savePrefs({ status: $("list-status").value, rating: $("list-rating")?.value || "", favorites: !!$("list-favorites")?.checked, per: $("list-per-page").value });
+      listPage = 1;
+      if (listed) drawList();
+    };
+    for (const id of ["list-status", "list-rating", "list-favorites", "list-per-page"]) if ($(id)) $(id).onchange = refilter;
+    $("list-clear").onclick = () => {
+      $("q").value = "";
+      $("list-status").value = "";
+      if ($("list-rating")) $("list-rating").value = "";
+      if ($("list-favorites")) $("list-favorites").checked = false;
+      savePrefs({ status: "", rating: "", favorites: false });
+      listPage = 1;
+      loadList();
+    };
+    $("list-shuffle").onclick = () => { reseed(); listPage = 1; drawList(); };
     if (KIND !== "series") $("list-sort-count").textContent = "Galleries";
     showListOrder();
     $("list-sort").onchange = () => {
-      localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ sort: $("list-sort").value }));
+      savePrefs({ sort: $("list-sort").value, dir: null });
       showListOrder();
+      listPage = 1;
       if (listed) drawList();
     };
     $("list-direction").onclick = () => {
       const { sort, dir } = listOrder();
-      localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ sort, dir: (dir || natural(sort)) === "asc" ? "desc" : "asc" }));
+      savePrefs({ sort, dir: (dir || natural(sort)) === "asc" ? "desc" : "asc" });
       showListOrder();
       if (listed) drawList();
     };

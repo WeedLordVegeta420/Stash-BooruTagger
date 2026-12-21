@@ -7,6 +7,12 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Series and Collections lists filter and page like Galleries:** Read or not, a rating and ♥
+  Favorites filter (series), ✕ Clear, Random with 🔀, and 30/60/100 a page with page buttons. The
+  choices are remembered.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added
