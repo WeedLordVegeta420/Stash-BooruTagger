@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, autorate, backup, batch, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
+from . import __version__, autorate, backup, batch, bulkedit, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -735,6 +735,41 @@ def reading_shelf(gallery_id: str, body: ShelfEdit):
     """Take a gallery off Continue reading (until it's read again), or put it back (Undo)."""
     (reading_dashboard.hide if body.hidden else reading_dashboard.unhide)(gallery_id)
     return {"ok": True}
+
+
+class BulkIds(BaseModel):
+    ids: list[str]
+
+
+@app.post("/api/library/galleries/bulk/summary")
+def galleries_bulk_summary(body: BulkIds):
+    """What the selected galleries have now (☑ Select → ✎ Edit… offers what to take off)."""
+    return bulkedit.summary(stash(), body.ids)
+
+
+class BulkEdit(BaseModel):
+    ids: list[str]
+    changes: dict   # app/bulkedit.py apply()
+
+
+@app.post("/api/library/galleries/bulk/edit")
+def galleries_bulk_edit(body: BulkEdit):
+    try:
+        return bulkedit.apply(stash(), body.ids, body.changes)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class BulkUndo(BaseModel):
+    undo: str
+
+
+@app.post("/api/library/galleries/bulk/undo")
+def galleries_bulk_undo(body: BulkUndo):
+    try:
+        return bulkedit.undo(stash(), body.undo)
+    except LookupError as e:
+        raise HTTPException(410, str(e))
 
 
 class BulkMark(BaseModel):

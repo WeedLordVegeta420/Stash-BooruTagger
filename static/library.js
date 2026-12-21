@@ -152,7 +152,7 @@ function showSelection() {
   const away = [...selection.ids].filter((i) => !here.has(i)).length;
   $("bulk-count").textContent = `${fmt(n)} selected` + (away ? ` (${fmt(away)} on other pages)` : "");
   $("bulk-read").disabled = $("bulk-unread").disabled = $("bulk-none").disabled = !n;
-  for (const b of ["bulk-collection", "bulk-want"]) if ($(b)) $(b).disabled = !n;
+  for (const b of ["bulk-collection", "bulk-want", "bulk-edit"]) if ($(b)) $(b).disabled = !n;
   for (const c of $("grid").querySelectorAll(".lib-card")) c.classList.toggle("selected", selection.ids.has(c.dataset.id));
 }
 
@@ -210,6 +210,122 @@ async function queueSelected() {
   } catch (e) { toast(e.message, true); return; }
   toast(`Added to Want to Read`);
   await load();
+}
+
+// ✎ Edit…: one dialog for every selected gallery (app/bulkedit.py). Tags and performers are added
+// (search, or make a new one) or taken off (from those the galleries have, each with how many have
+// it); studio, rating, favorite and organized are set, cleared or left alone. The summary says what
+// will happen; Undo (in the toast) puts back what changed. The galleries stay selected.
+const SHOWN_CHIPS = 40;
+async function editSelected() {
+  const ids = [...selection.ids];
+  let sum;
+  try { sum = await api("/api/library/galleries/bulk/summary", { method: "POST", body: { ids } }); }
+  catch (e) { toast(e.message, true); return; }
+  const n = sum.count, many = (k) => `${fmt(k)} ${k === 1 ? "gallery" : "galleries"}`;
+  const d = el("dialog", { class: "ask-dialog bulk-edit" });
+  const close = () => { d.close(); d.remove(); };
+  const off = { tags: new Set(), performers: new Set() };
+  const take = (kind) => {
+    const all = sum[kind];
+    if (!all.length) return el("span", { class: "muted small" }, `None of them has ${kind === "tags" ? "tags" : "performers"}.`);
+    const box = el("span", { class: "chips" });
+    const draw = (upto) => box.replaceChildren(...all.slice(0, upto).map((x) => {
+      const c = el("button", { type: "button", class: "chip bulk-off" + (off[kind].has(x.id) ? " off" : ""),
+        title: `On ${many(x.count)} of ${fmt(n)}: click to take it off them all (again to keep it)`,
+        onclick: () => { off[kind].has(x.id) ? off[kind].delete(x.id) : off[kind].add(x.id); c.classList.toggle("off"); update(); } },
+        x.name, el("span", { class: "muted small" }, ` ${fmt(x.count)}`));
+      return c;
+    }), ...(all.length > upto ? [el("button", { type: "button", class: "link", onclick: () => draw(all.length) }, `+ ${fmt(all.length - upto)} more`)] : []));
+    draw(SHOWN_CHIPS);
+    return box;
+  };
+  const tagBox = el("div", { class: "entry-editor" }), perfBox = el("div", { class: "entry-editor" }), studioBox = el("div", { class: "entry-editor" });
+  const editors = {
+    tags: entryEditor(tagBox, { search: "/api/tags/search", kind: "tag", onChange: () => update() }),
+    performers: entryEditor(perfBox, { search: "/api/performers/search", kind: "performer", onChange: () => update() }),
+    studio: entryEditor(studioBox, { search: "/api/studios/search", kind: "studio", single: true, onChange: () => update() }),
+  };
+  const choice = (name, options) => el("select", { name, onchange: () => update() },
+    ...options.map(([v, label]) => el("option", { value: v }, label)));
+  const studioPick = choice("studio", [["", "Leave as it is"], ["set", "Set to…"], ["clear", "Clear"]]);
+  const ratingPick = choice("rating", [["", "Leave as it is"], ["set", "Set to…"], ["clear", "Clear"]]);
+  const favPick = choice("favorite", [["", "Leave as it is"], ["on", "♥ Mark favorite"], ["off", "Unmark favorite"]]);
+  const orgPick = choice("organized", [["", "Leave as it is"], ["on", "Organized"], ["off", "Not organized"]]);
+  let rating = null;
+  const ratingBox = el("span", { class: "lib-rating-box" });
+  ratingControl(ratingBox, { value: null, system: state.settings.rating_system, onChange: (v) => { rating = v; update(); } });
+  const studioNow = [...sum.studios.slice(0, 4).map((s) => `${s.name} (${fmt(s.count)})`),
+    sum.studios.length > 4 ? `${fmt(sum.studios.length - 4)} more` : null, sum.no_studio ? `none (${fmt(sum.no_studio)})` : null].filter(Boolean).join(" · ");
+  const note = el("p", { class: "bulk-summary small" });
+  const apply = el("button", { type: "button", class: "primary" }, "Apply");
+  const changes = () => {
+    const c = {};
+    const entries = (list) => list.map((x) => (x.new ? { name: x.name } : { id: x.id }));
+    const at = editors.tags.get(), ap = editors.performers.get();
+    if (at.length) c.add_tags = entries(at);
+    if (ap.length) c.add_performers = entries(ap);
+    if (off.tags.size) c.remove_tags = [...off.tags];
+    if (off.performers.size) c.remove_performers = [...off.performers];
+    if (studioPick.value === "set" && editors.studio.get().length) c.studio = entries(editors.studio.get())[0];
+    if (studioPick.value === "clear") c.studio = null;
+    if (ratingPick.value === "set" && rating != null) c.rating100 = rating;
+    if (ratingPick.value === "clear") c.rating100 = null;
+    if (favPick.value) c.favorite = favPick.value === "on";
+    if (orgPick.value) c.organized = orgPick.value === "on";
+    return c;
+  };
+  const names = (list) => list.map((x) => x.name + (x.new ? " (new)" : "")).join(", ");
+  const update = () => {
+    studioBox.hidden = studioPick.value !== "set";
+    ratingBox.hidden = ratingPick.value !== "set";
+    const c = changes(), lines = [];
+    if (c.add_tags) lines.push(`Add tags: ${names(editors.tags.get())}`);
+    if (c.remove_tags) lines.push(`Take off tags: ${sum.tags.filter((t) => off.tags.has(t.id)).map((t) => t.name).join(", ")}`);
+    if (c.add_performers) lines.push(`Add performers: ${names(editors.performers.get())}`);
+    if (c.remove_performers) lines.push(`Take off performers: ${sum.performers.filter((p) => off.performers.has(p.id)).map((p) => p.name).join(", ")}`);
+    if ("studio" in c) lines.push(c.studio ? `Studio: ${names(editors.studio.get())}` : `Clear the studio (on ${many(n - sum.no_studio)})`);
+    if ("rating100" in c) lines.push(c.rating100 == null ? `Clear the rating (on ${many(sum.rated)})` : `Rating: ${(c.rating100 / 10).toFixed(1)} / 10, as yours (auto-rating leaves it alone)`);
+    if ("favorite" in c) lines.push(c.favorite ? "Mark ♥ favorite" : "Unmark favorite");
+    if ("organized" in c) lines.push(c.organized ? "Mark organized" : "Mark not organized");
+    note.replaceChildren(...(lines.length ? [el("b", {}, `On all ${many(n)}:`), el("ul", {}, lines.map((l) => el("li", {}, l)))]
+      : [el("span", { class: "muted" }, "Nothing to change yet.")]));
+    apply.disabled = !lines.length;
+    apply.textContent = lines.length ? `Apply to ${many(n)}` : "Apply";
+  };
+  apply.onclick = async () => {
+    apply.disabled = true;
+    apply.textContent = "Saving…";
+    let r;
+    try { r = await api("/api/library/galleries/bulk/edit", { method: "POST", body: { ids, changes: changes() } }); }
+    catch (e) { toast(e.message, true); update(); return; }
+    close();
+    const made = Object.values(r.made || {}).flat().length;
+    toast(`Edited ${many(r.galleries)}` + (made ? ` (made ${fmt(made)} new in Stash)` : ""), false, { label: "Undo", run: async () => {
+      try { await api("/api/library/galleries/bulk/undo", { method: "POST", body: { undo: r.undo } }); }
+      catch (e) { toast(e.message, true); return; }
+      toast(`Put back ${many(r.galleries)} as they were`);
+      await load();
+    } });
+    await load();
+  };
+  const row = (label, ...body) => el("div", { class: "bulk-row" }, el("span", { class: "bulk-label muted" }, label), el("div", { class: "bulk-body" }, ...body));
+  d.append(el("form", { method: "dialog", onsubmit: (e) => e.preventDefault() },
+    el("h2", {}, `Edit ${many(n)}`),
+    row("Add tags", tagBox),
+    row("Take off tags", take("tags")),
+    row("Add performers", perfBox),
+    row("Take off performers", take("performers")),
+    row("Studio", el("div", { class: "row" }, studioPick, el("span", { class: "muted small" }, studioNow ? `Now: ${studioNow}` : "")), studioBox),
+    row("Rating", el("div", { class: "row" }, ratingPick, ratingBox, el("span", { class: "muted small" }, `${fmt(sum.rated)} rated now`))),
+    row("Favorite", el("div", { class: "row" }, favPick, el("span", { class: "muted small" }, `${fmt(sum.favorites)} favorite now`))),
+    row("Organized", el("div", { class: "row" }, orgPick, el("span", { class: "muted small" }, `${fmt(sum.organized)} organized now`))),
+    note,
+    el("div", { class: "row" }, apply, el("button", { type: "button", onclick: close }, "Cancel"))));
+  d.addEventListener("cancel", () => d.remove());
+  document.body.append(d);
+  update();
+  d.showModal();
 }
 
 function render() {
@@ -287,6 +403,7 @@ async function init() {
   $("bulk-read").onclick = () => markSelected(true);
   $("bulk-unread").onclick = () => markSelected(false);
   if ($("bulk-collection")) $("bulk-collection").onclick = collectSelected;
+  if ($("bulk-edit")) $("bulk-edit").onclick = editSelected;
   if ($("bulk-want")) $("bulk-want").onclick = queueSelected;
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && selection.on && !e.target.matches("input, select, textarea")) selecting(false);

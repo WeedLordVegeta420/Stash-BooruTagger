@@ -9,6 +9,9 @@ breaking changes; they'll be called out here.
 
 ### Added
 
+- **Edit many galleries at once** (☑ Select → ✎ Edit…, in Galleries and on studio, performer and tag
+  pages): add tags and performers, take off any they have, set or clear the studio and rating, and
+  mark them favorite or organized, with what will change shown first and Undo afterwards.
 - **On Deck** on the Dashboard: the next part of each series you've started (after the furthest
   part you've finished, and not started yet), the series read most recently first. It can be
   hidden in Settings → Library dashboard.

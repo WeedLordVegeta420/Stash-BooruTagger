@@ -1065,3 +1065,15 @@ body.iv-open .toast { z-index: 110; }
   border-bottom: 1px solid var(--border); }
 .reader-next-series > .muted { flex-basis: 100%; }
 .reader-next-series-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+
+/* ☑ Select → ✎ Edit… (library.js editSelected) */
+.bulk-edit { width: min(760px, 94vw); }
+.bulk-edit form { display: flex; flex-direction: column; gap: 10px; }
+.bulk-row { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; align-items: start; }
+.bulk-label { padding-top: 5px; }
+.bulk-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bulk-body .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip.bulk-off { cursor: pointer; font: inherit; font-size: 12px; }
+.chip.bulk-off.off { text-decoration: line-through; opacity: .55; border-color: var(--bad, #e57373); }
+.bulk-summary { margin: 4px 0 0; padding: 8px 10px; background: var(--panel-2); border-radius: 6px; }
+.bulk-summary ul { margin: 4px 0 0; padding-left: 18px; }
