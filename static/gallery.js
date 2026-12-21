@@ -523,8 +523,8 @@ function showTagLine() {
       : tagCounts.images ? "Every image has tags." : "");
   }
   $("tag-text").replaceChildren(...parts);
-  $("tag-actions").replaceChildren(el("button", { type: "button", class: untagged > 0 ? "primary" : "",
-    onclick: startTagJob }, untagged > 0 ? "Tag them…" : "Tag again…"));
+  $("tag-actions").replaceChildren(el("button", { type: "button", class: "link", onclick: startTagJob },
+    untagged > 0 ? "Tag them…" : "Tag again…"));
   line.hidden = !tagCounts?.images && !j;
 }
 

@@ -838,11 +838,12 @@ body.ui-hidden .reader-bar { opacity: 0; pointer-events: none; }
   border: 1px solid var(--border); cursor: help; }
 .rating-change { font-size: 15px; font-weight: 700; margin: 2px 0; }
 .rating-kinds { margin: 0; padding-left: 18px; line-height: 1.7; }
-.gal-from { margin: 12px 0 0; }
+.gal-from { margin: 0; }
+.gal-info .gal-from + .gal-from { margin-top: -6px; }  /* (the lines under the Read buttons sit close together) */
 .ask-dialog fieldset label.inline { display: flex; align-items: baseline; margin: 2px 0; }  /* (one choice a line, its note beside it) */
 #tag-progress { max-width: 420px; margin: -2px 0 4px; }
 .form-gallery { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 4px; }
-.gal-from-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.gal-from-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 2px; }
 .gal-from .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ---- the reader's rating and O row ---- */
