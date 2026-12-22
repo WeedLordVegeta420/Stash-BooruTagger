@@ -1124,3 +1124,62 @@ function seriesCard(s, { ratingSystem } = {}) {
     el("div", { class: "lib-card-meta muted small" }, [`Series · ${fmt(parts)} ${parts === 1 ? "part" : "parts"}`,
       s.read ? `${fmt(s.read)} read` : "unread"].join(" · ")));
 }
+
+// ★ Saved: the filters saved from this list (each opens it), Update one with the filters showing
+// now, or save these under a name, as a Dashboard shelf (app/savedfilters.py). kind: galleries,
+// images, studios or performers; query(): the list's URL query now (null: this list can't be saved,
+// e.g. "like this one").
+const SAVED_WORDS = { galleries: "gallery", images: "image", studios: "studio", performers: "performer" };
+function savedName(query) {
+  const p = new URLSearchParams(query);
+  const status = { unread: "Unread", reading: "In progress", finished: "Finished" }[p.get("status")];
+  const parts = [status, p.get("favorites") ? "♥ Favorites" : null,
+    ...["studio", "performer", "tag"].map((k) => p.get(`${k}_name`)),
+    ...p.getAll("tag").map((t) => t.split(":").slice(1).join(":")),
+    p.get("rating") ? `rated ≥ ${p.get("rating") / 10}` : null, p.get("q") ? `“${p.get("q")}”` : null];
+  return parts.filter(Boolean).join(" · ").slice(0, 80);
+}
+async function savedMenu({ kind, query }) {
+  let saved;
+  try { saved = await api(`/api/saved-filters?kind=${kind}`); } catch (e) { toast(e.message, true); return; }
+  const now = query();
+  const d = el("dialog", { class: "ask-dialog saved-menu" });
+  const close = () => { d.close(); d.remove(); };
+  const same = (f) => now != null && new URLSearchParams(f.query).toString() === new URLSearchParams(
+    [...new URLSearchParams(now)].filter(([k]) => !["page", "seed"].includes(k))).toString();
+  const rows = saved.map((f) => el("div", { class: "saved-row" + (same(f) ? " current" : "") },
+    el("a", { href: f.href, title: "Open it" }, f.name),
+    el("span", { class: "muted small" }, same(f) ? "showing now" : f.shown ? "on the Dashboard" : "not on the Dashboard"),
+    now != null && !same(f) ? el("button", { type: "button", class: "link small", title: "Replace its filter with the one showing now",
+      onclick: async () => {
+        try { await api(`/api/saved-filters/${f.id}`, { method: "PATCH", body: { query: now } }); }
+        catch (e) { toast(e.message, true); return; }
+        close();
+        toast(`Updated “${f.name}”`);
+      } }, "Update to these filters") : null));
+  const name = el("input", { type: "text", maxlength: 80, value: now != null ? savedName(now) : "", placeholder: "A name for it" });
+  const shown = el("input", { type: "checkbox", checked: true });
+  const save = el("button", { type: "submit", class: "primary" }, "Save");
+  const form = el("form", { method: "dialog", onsubmit: async (e) => {
+    e.preventDefault();
+    if (!name.value.trim()) { name.focus(); return; }
+    let f;
+    try { f = await api("/api/saved-filters", { method: "POST", body: { kind, name: name.value, query: now, shown: shown.checked } }); }
+    catch (err) { toast(err.message, true); return; }
+    close();
+    toast(`Saved “${f.name}”` + (f.shown ? " (a shelf on the Dashboard)" : ""), false, { label: "Dashboard", run: () => { location.href = "/library/dashboard"; } });
+  } },
+    el("h2", {}, `★ Saved ${SAVED_WORDS[kind]} filters`),
+    saved.length ? el("div", { class: "saved-list" }, rows) : el("p", { class: "muted small" }, "None saved yet."),
+    now != null ? el("fieldset", { class: "saved-new" }, el("legend", {}, "Save the filters showing now"),
+      el("label", { class: "series-field" }, "Name", name),
+      el("label", { class: "inline" }, shown, " Show it as a shelf on the Dashboard"),
+      el("div", { class: "row" }, save, el("button", { type: "button", onclick: close }, "Close")))
+      : el("div", { class: "row" }, el("p", { class: "muted small" }, "A “like this one” list can't be saved."),
+        el("button", { type: "button", onclick: close }, "Close")));
+  d.append(form);
+  d.addEventListener("cancel", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  if (now != null) name.select();
+}

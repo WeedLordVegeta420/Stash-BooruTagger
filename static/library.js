@@ -404,6 +404,13 @@ async function init() {
   $("bulk-unread").onclick = () => markSelected(false);
   if ($("bulk-collection")) $("bulk-collection").onclick = collectSelected;
   if ($("bulk-edit")) $("bulk-edit").onclick = editSelected;
+  // ★ Saved (a studio's, performer's or tag's page saves its galleries with that one as a filter).
+  $("saved-menu").onclick = () => savedMenu({ kind: "galleries", query: () => {
+    if (state.similar) return null;
+    const p = toParams();
+    if (FIXED) { p.set(FIXED, FIXED_ID); p.set(`${FIXED}_name`, ($("name")?.textContent || "").trim() || FIXED_ID); }
+    return p.toString();
+  } });
   if ($("bulk-want")) $("bulk-want").onclick = queueSelected;
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && selection.on && !e.target.matches("input, select, textarea")) selecting(false);

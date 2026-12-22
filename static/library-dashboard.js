@@ -110,8 +110,120 @@ async function loadShelves() {
     $("finished-empty").hidden = f.items.length > 0;
   }
   $("stats").hidden = !d.stats;
-  $("all-hidden").hidden = !!(c || f || w || k || d.stats);
+  shelvesShown = !!(c || f || w || k || d.stats);
+  showAllHidden();
   return d;
+}
+let shelvesShown = false, savedShown = 0;
+const showAllHidden = () => { $("all-hidden").hidden = shelvesShown || savedShown > 0; };
+
+// ---------------------------------------------------------------- saved filters
+// Each a shelf: its list's first dozen, fetched like its page does (app/savedfilters.py). Its header
+// has See all, ✎ rename, ↑ ↓, Hide and ✕; hidden ones are listed underneath to show again.
+const SHELF = 12;  // (like the other shelves)
+let savedEls = new Map();  // saved filter id -> its shelf, as drawn
+const SAVED_FETCH = {
+  galleries: { url: "/api/library/galleries", per: 30 },
+  images: { url: "/api/library/images", per: 60 },
+  studios: { url: "/api/library/studios", per: 30 },
+  performers: { url: "/api/library/performers", per: 30 },
+};
+const SAVED_ICON = { galleries: "▦", images: "🖼", studios: "🏢", performers: "👤" };
+async function loadSaved() {
+  let all;
+  try { all = await api("/api/saved-filters"); } catch (e) { toast(e.message, true); return; }
+  const shown = all.filter((f) => f.shown), hidden = all.filter((f) => !f.shown);
+  savedShown = shown.length;
+  showAllHidden();
+  // (A shelf whose name and filter haven't changed keeps what it shows: moving or hiding another
+  // doesn't refetch it, or reshuffle a random one.)
+  const keep = new Map();
+  $("saved-shelves").replaceChildren(...shown.map((f, i) => {
+    const old = savedEls.get(f.id);
+    const sec = old && old.name === f.name && old.query === f.query ? old.sec : savedShelf(f, i, shown.length);
+    sec.querySelector("[title='Move up']").disabled = i === 0;
+    sec.querySelector("[title='Move down']").disabled = i === shown.length - 1;
+    keep.set(f.id, { name: f.name, query: f.query, sec });
+    return sec;
+  }));
+  savedEls = keep;
+  $("saved-hidden").hidden = !hidden.length;
+  $("saved-hidden").replaceChildren(...(hidden.length ? ["Saved filters not on the Dashboard: ",
+    ...hidden.flatMap((f, i) => [i ? " · " : "", el("a", { href: f.href }, f.name), " ",
+      el("button", { type: "button", class: "link small", title: "Show it as a shelf again", onclick: () => setShown(f, true) }, "Show")])] : []));
+}
+async function setShown(f, shown) {
+  try { await api(`/api/saved-filters/${f.id}`, { method: "PATCH", body: { shown } }); } catch (e) { toast(e.message, true); return; }
+  await loadSaved();
+  if (!shown) toast(`“${f.name}” is off the Dashboard (Show brings it back; it stays in ★ Saved)`, false,
+    { label: "Undo", run: () => setShown(f, true) });
+}
+function savedShelf(f, at, count) {
+  const row = el("div", { class: "dash-row lib-grid-row" });
+  const note = el("span", { class: "muted small" });
+  const empty = el("p", { class: "muted small", hidden: true }, "Nothing matches it right now.");
+  const act = (label, title, run, disabled) => el("button", { type: "button", class: "link small", title, disabled, onclick: run }, label);
+  const sec = el("section", { class: "dash-section saved-shelf" },
+    el("div", { class: "dash-head" },
+      el("h3", { class: "gal-h" }, `${SAVED_ICON[f.kind]} ${f.name} `, note),
+      el("span", { class: "saved-acts" },
+        act("✎", "Rename", () => rename(f)),
+        act("↑", "Move up", () => move(f, -1)),
+        act("↓", "Move down", () => move(f, 1)),
+        act("Hide", "Take it off the Dashboard (it stays in the list's ★ Saved)", () => setShown(f, false)),
+        act("✕", "Delete this saved filter", () => remove(f))),
+      el("a", { class: "small", href: f.href }, "See all")),
+    row, empty);
+  fillShelf(f, row, note, empty);
+  return sec;
+}
+async function fillShelf(f, row, note, empty) {
+  const how = SAVED_FETCH[f.kind];
+  const p = new URLSearchParams(f.query);
+  p.set("page", "1");
+  p.set("per_page", how.per);
+  if (p.get("sort") === "random") p.set("seed", Math.floor(Math.random() * 1e6));
+  let d;
+  row.classList.add("loading");
+  try { d = await api(`${how.url}?${p}`); }
+  catch (e) { row.classList.remove("loading"); empty.textContent = e.message; empty.hidden = false; return; }
+  row.classList.remove("loading");
+  const items = (d.items || []).slice(0, SHELF);
+  const system = settings.rating_system;
+  row.replaceChildren(...items.map((x) => f.kind === "galleries"
+    ? (x.series_card ? seriesCard(x.series_card, { ratingSystem: system }) : galleryCard(x, { ratingSystem: system }))
+    : f.kind === "images" ? imageTile(x, system) : personCard(x, { ratingSystem: system })));
+  empty.hidden = items.length > 0;
+  if (d.count != null && d.count > items.length) note.textContent = `${fmt(items.length)} of ${fmt(d.count)}`;
+}
+function imageTile(img, system) {
+  return el("a", { class: "lib-card", href: `/library/image/${img.id}`, title: img.title || "" },
+    el("div", { class: "lib-cover" }, el("img", { src: imageUrl(img.id, "thumbnail"), alt: "", loading: "lazy" }),
+      ratingBanner(img.rating100, system)),
+    el("div", { class: "lib-card-name" }, img.title || `Image ${img.id}`));
+}
+async function rename(f) {
+  const name = el("input", { type: "text", maxlength: 80, value: f.name });
+  setTimeout(() => name.select());
+  const go = await askDialog("Rename the saved filter", [el("label", { class: "series-field" }, "Name", name)],
+    [{ label: "Rename", value: true, class: "primary" }, { label: "Cancel", value: false }]);
+  if (!go || !name.value.trim() || name.value.trim() === f.name) return;
+  try { await api(`/api/saved-filters/${f.id}`, { method: "PATCH", body: { name: name.value } }); } catch (e) { toast(e.message, true); return; }
+  await loadSaved();
+}
+async function move(f, delta) {
+  try { await api(`/api/saved-filters/${f.id}/move?delta=${delta}`, { method: "POST" }); } catch (e) { toast(e.message, true); return; }
+  await loadSaved();
+}
+async function remove(f) {
+  let gone;
+  try { gone = await api(`/api/saved-filters/${f.id}`, { method: "DELETE" }); } catch (e) { toast(e.message, true); return; }
+  await loadSaved();
+  toast(`Deleted “${f.name}”`, false, { label: "Undo", run: async () => {
+    try { await api("/api/saved-filters", { method: "POST", body: { kind: gone.kind, name: gone.name, query: gone.query, shown: gone.shown, position: gone.position } }); }
+    catch (e) { toast(e.message, true); return; }
+    await loadSaved();
+  } });
 }
 
 // ---------------------------------------------------------------- statistics
@@ -374,6 +486,7 @@ async function init() {
   let d;
   try {
     d = await loadShelves();
+    loadSaved();
   } catch (e) {
     $("error").textContent = e.message;
     $("error").hidden = false;

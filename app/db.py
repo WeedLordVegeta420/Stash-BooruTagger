@@ -150,6 +150,17 @@ CREATE TABLE IF NOT EXISTS auto_ratings (    -- ratings the app worked out and w
     PRIMARY KEY (kind, entity_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS saved_filters ( -- a Library list's filters, saved: Dashboard shelves (app/savedfilters.py)
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT NOT NULL,               -- galleries | images | studios | performers
+    name        TEXT NOT NULL,
+    query       TEXT NOT NULL,               -- the list page's URL query (no page number)
+    position    INTEGER NOT NULL,            -- order on the Dashboard
+    shown       INTEGER NOT NULL DEFAULT 1,  -- a shelf on the Dashboard
+    created     REAL NOT NULL,
+    updated     REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS lists (       -- the app's own lists of galleries (app/lists.py)
     id          INTEGER PRIMARY KEY,
     kind        TEXT NOT NULL,               -- series | collection | want

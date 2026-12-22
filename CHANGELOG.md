@@ -7,6 +7,13 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Saved filters as Dashboard shelves:** ★ Saved in Galleries (and on studio, performer and tag
+  pages), Images, Studios and Performers saves the filters showing now under a name. Each is a shelf
+  on the Dashboard (its first dozen, See all) that you can rename, move, hide or delete there; the
+  ★ Saved menu opens them again, or updates one to the filters showing.
+
 ### Fixed
 
 - **WD EVA02 2026 Canary saw colors wrong:** it was given red and blue swapped, so it found blue skin

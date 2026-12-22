@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image
 from pydantic import BaseModel
 
-from . import __version__, autorate, backup, batch, bulkedit, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, similar, storage, studios, taggers, taggroups
+from . import __version__, autorate, backup, batch, bulkedit, entityedit, images, tagview, config, danbooru, dashboard, db, details, gallerytags, keeptagged, library, lists, seriesfind, ostats, ownertags, pending, duplicates, feedback, hierarchy, media, missing, people, reading_dashboard, savedfilters, similar, storage, studios, taggers, taggroups
 from .config import ROOT, get_settings, save_settings
 from .matching import find_tag, fingerprint, image_summary, is_clip, match_predictions, perf_label
 from .stash import IMAGE_FIELDS_UI, StashClient, StashError
@@ -740,6 +740,60 @@ def reading_shelf(gallery_id: str, body: ShelfEdit):
 
 class BulkIds(BaseModel):
     ids: list[str]
+
+
+# ---- saved filters (Dashboard shelves and the lists' ★ Saved menu) ------------------------------
+class SavedFilterNew(BaseModel):
+    kind: str
+    name: str
+    query: str
+    shown: bool = True
+    position: int | None = None
+
+
+class SavedFilterChange(BaseModel):
+    name: str | None = None
+    query: str | None = None
+    shown: bool | None = None
+
+
+@app.get("/api/saved-filters")
+def saved_filters(kind: str = ""):
+    return savedfilters.all_of(kind or None)
+
+
+@app.post("/api/saved-filters")
+def saved_filter_new(body: SavedFilterNew):
+    try:
+        return savedfilters.create(body.kind, body.name, body.query, body.shown, body.position)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.patch("/api/saved-filters/{filter_id}")
+def saved_filter_change(filter_id: int, body: SavedFilterChange):
+    try:
+        return savedfilters.update(filter_id, body.name, body.query, body.shown)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+@app.post("/api/saved-filters/{filter_id}/move")
+def saved_filter_move(filter_id: int, delta: int):
+    try:
+        return savedfilters.move(filter_id, delta)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+@app.delete("/api/saved-filters/{filter_id}")
+def saved_filter_delete(filter_id: int):
+    try:
+        return savedfilters.delete(filter_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
 
 
 @app.post("/api/library/galleries/bulk/summary")

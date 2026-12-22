@@ -225,6 +225,7 @@ async function init() {
   $("sort").onchange = () => { setDirection($("sort").value === "path" ? "asc" : "desc"); restart(); };
   $("direction").onclick = () => { setDirection($("direction").dataset.value === "asc" ? "desc" : "asc"); restart(); };
   $("shuffle").onclick = () => { state.seed = Math.floor(Math.random() * 1e6); restart(); };
+  $("saved-menu").onclick = () => savedMenu({ kind: "images", query: () => (state.similar ? null : toParams().toString()) });
   $("clear-filters").onclick = () => {
     $("q").value = "";
     $("rating").value = "";

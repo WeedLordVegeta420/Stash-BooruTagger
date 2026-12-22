@@ -124,6 +124,7 @@ async function init() {
   $("sort").onchange = () => { setDirection(defaultDirection()); restart(); };
   $("direction").onclick = () => { setDirection($("direction").dataset.value === "asc" ? "desc" : "asc"); restart(); };
   $("shuffle").onclick = () => { state.seed = Math.floor(Math.random() * 1e6); restart(); };
+  $("saved-menu").onclick = () => savedMenu({ kind: PLURAL, query: () => toParams().toString() });
   // Back to no search and no filters (Back in the browser returns to the filtered list).
   $("clear-filters").onclick = () => {
     $("q").value = "";

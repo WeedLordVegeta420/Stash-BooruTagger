@@ -1082,3 +1082,17 @@ body.iv-open .toast { z-index: 110; }
 .storage-sizes { display: grid; grid-template-columns: max-content max-content 1fr; gap: 3px 16px; margin: 10px 0; font-size: 13px; align-items: baseline; }
 .storage-sizes .sub { padding-left: 14px; }
 .storage-sizes .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ★ Saved (library-common.js savedMenu) and saved-filter shelves on the Dashboard */
+.saved-menu { width: min(560px, 94vw); }
+.saved-menu form { display: flex; flex-direction: column; gap: 10px; }
+.saved-list { display: flex; flex-direction: column; gap: 2px; }
+.saved-row { display: flex; align-items: baseline; gap: 10px; padding: 4px 8px; border-radius: 6px; }
+.saved-row:hover { background: var(--panel-2); }
+.saved-row a { flex: 1; }
+.saved-row.current a { font-weight: 600; }
+.saved-new { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+.saved-acts { display: inline-flex; gap: 8px; align-items: center; }
+.saved-acts button:disabled { opacity: .35; cursor: default; }
+.saved-shelf .dash-row.loading { opacity: .5; }
+.saved-hidden { margin: -10px 0 20px; }
