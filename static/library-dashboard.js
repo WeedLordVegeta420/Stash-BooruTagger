@@ -128,7 +128,7 @@ const SAVED_FETCH = {
   studios: { url: "/api/library/studios", per: 30 },
   performers: { url: "/api/library/performers", per: 30 },
 };
-const SAVED_ICON = { galleries: "▦", images: "🖼", studios: "🏢", performers: "👤" };
+const SAVED_ICON = { galleries: "▦", images: "🖼", studios: "🏢", performers: "👤", series: "▤", collections: "🗂" };
 async function loadSaved() {
   let all;
   try { all = await api("/api/saved-filters"); } catch (e) { toast(e.message, true); return; }
@@ -178,6 +178,7 @@ function savedShelf(f, at, count) {
   return sec;
 }
 async function fillShelf(f, row, note, empty) {
+  if (f.kind === "series" || f.kind === "collections") return fillListShelf(f, row, note, empty);
   const how = SAVED_FETCH[f.kind];
   const p = new URLSearchParams(f.query);
   p.set("page", "1");
@@ -195,6 +196,23 @@ async function fillShelf(f, row, note, empty) {
     : f.kind === "images" ? imageTile(x, system) : personCard(x, { ratingSystem: system })));
   empty.hidden = items.length > 0;
   if (d.count != null && d.count > items.length) note.textContent = `${fmt(items.length)} of ${fmt(d.count)}`;
+}
+// Series and Collections: every one comes, filtered and sorted here as their page does.
+async function fillListShelf(f, row, note, empty) {
+  const p = new URLSearchParams(f.query), kind = f.kind === "series" ? "series" : "collection";
+  let all;
+  row.classList.add("loading");
+  try { all = await api("/api/lists?" + new URLSearchParams({ kind, q: p.get("q") || "" })); }
+  catch (e) { row.classList.remove("loading"); empty.textContent = e.message; empty.hidden = false; return; }
+  row.classList.remove("loading");
+  const sort = p.get("sort") || "updated";
+  const shown = filterSortLists(all, { status: p.get("status") || "", rating: kind === "series" ? Number(p.get("rating") || 0) : 0,
+    favorites: kind === "series" && p.get("favorites") === "true", sort, dir: p.get("direction"),
+    seed: 1 + Math.floor(Math.random() * 1e9) });
+  const items = shown.slice(0, SHELF);
+  row.replaceChildren(...items.map((s) => kind === "series" ? seriesCard(s, { ratingSystem: settings.rating_system }) : collectionCard(s)));
+  empty.hidden = items.length > 0;
+  if (shown.length > items.length) note.textContent = `${fmt(items.length)} of ${fmt(shown.length)}`;
 }
 function imageTile(img, system) {
   return el("a", { class: "lib-card", href: `/library/image/${img.id}`, title: img.title || "" },

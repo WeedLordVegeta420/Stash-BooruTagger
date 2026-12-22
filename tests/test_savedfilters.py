@@ -26,6 +26,7 @@ def test_save_list_and_open():
 def test_names_and_kinds_are_checked():
     assert new(name="  ").status_code == 400
     assert new(kind="tags").status_code == 400
+    assert new(kind="collections", name="Unread").json()["href"].startswith("/library/collections?")
     assert new(name="x" * 200).json()["name"] == "x" * 80
 
 

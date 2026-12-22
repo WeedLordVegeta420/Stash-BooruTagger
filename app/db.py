@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS auto_ratings (    -- ratings the app worked out and w
 
 CREATE TABLE IF NOT EXISTS saved_filters ( -- a Library list's filters, saved: Dashboard shelves (app/savedfilters.py)
     id          INTEGER PRIMARY KEY,
-    kind        TEXT NOT NULL,               -- galleries | images | studios | performers
+    kind        TEXT NOT NULL,               -- galleries | images | studios | performers | series | collections
     name        TEXT NOT NULL,
     query       TEXT NOT NULL,               -- the list page's URL query (no page number)
     position    INTEGER NOT NULL,            -- order on the Dashboard

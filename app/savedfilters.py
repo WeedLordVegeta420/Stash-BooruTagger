@@ -1,6 +1,7 @@
 """Saved filters: a Library list's filters (its URL query) kept under a name, shown as a shelf on the
 Library Dashboard (its first dozen, and See all) and in the list's ★ Saved menu. Galleries (also from
-a studio's, performer's or tag's page, with that one as a filter), Images, Studios and Performers.
+a studio's, performer's or tag's page, with that one as a filter), Images, Studios, Performers, Series
+and Collections.
 The query is the page's own, so a shelf shows what the page would."""
 import time
 from urllib.parse import parse_qsl, urlencode
@@ -8,7 +9,7 @@ from urllib.parse import parse_qsl, urlencode
 from . import db
 
 KINDS = {"galleries": "/library", "images": "/library/images", "studios": "/library/studios",
-         "performers": "/library/performers"}
+         "performers": "/library/performers", "series": "/library/series", "collections": "/library/collections"}
 DROP = ("page", "similar", "by", "seed")  # (no page number; "like this one" lists can't be saved; Random reshuffles)
 NAME_MAX = 80
 

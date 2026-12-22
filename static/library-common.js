@@ -1094,6 +1094,35 @@ async function mergeDialog(kind, self) {
 // A series' card (the Series view, and the Galleries list's "One card per series"): its cover,
 // how many parts, and how far you've read; it goes to the series' page.
 // A collection's card: its cover, size and reading progress (no "finished" badge: it's a shelf).
+// Series and Collections lists (/api/lists): their filters and order, as their page and a saved-filter
+// shelf on the Dashboard apply them. Each sort has its natural direction (names A-Z, the rest most
+// first); never read and not rated go last either way. Random: a hash of the seed and the list's id.
+const LIST_STATUS = {
+  unread: (s) => !s.read,
+  reading: (s) => !!s.read && !(s.count && s.finished >= s.count),
+  finished: (s) => !!s.count && s.finished >= s.count,
+};
+function listShuffleKey(seed, s) {
+  let h = (seed ^ (Number(s.id) * 2654435761)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  return Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+}
+const LIST_SORTS = {
+  random: (s, seed) => listShuffleKey(seed, s),
+  updated: (s) => s.updated, read: (s) => s.last_read ?? -Infinity, name: (s) => s.name.toLocaleLowerCase(), created: (s) => s.created,
+  count: (s) => s.count, rating: (s) => s.rating100 ?? -Infinity, progress: (s) => (s.count ? s.finished / s.count : -1) + (s.count ? s.read / s.count : 0) / 1e3,
+};
+const listNatural = (sort) => (sort === "name" ? "asc" : "desc");
+function filterSortLists(all, { status = "", rating = 0, favorites = false, sort = "updated", dir = null, seed = 1 } = {}) {
+  const shown = all.filter((s) => (!status || LIST_STATUS[status](s)) && (!rating || (s.rating100 ?? -1) >= rating) && (!favorites || s.favorite));
+  const key = LIST_SORTS[sort] || LIST_SORTS.updated, sign = (dir || listNatural(sort)) === "asc" ? 1 : -1;
+  return shown.sort((a, b) => {
+    const x = key(a, seed), y = key(b, seed);
+    if ((x === -Infinity) !== (y === -Infinity)) return x === -Infinity ? 1 : -1;  // (never read, not rated: last)
+    return (x < y ? -1 : x > y ? 1 : 0) * sign || a.name.localeCompare(b.name);
+  });
+}
+
 function collectionCard(s) {
   const n = s.count ?? 0;
   const cover = el("div", { class: "lib-cover" },
@@ -1129,7 +1158,8 @@ function seriesCard(s, { ratingSystem } = {}) {
 // now, or save these under a name, as a Dashboard shelf (app/savedfilters.py). kind: galleries,
 // images, studios or performers; query(): the list's URL query now (null: this list can't be saved,
 // e.g. "like this one").
-const SAVED_WORDS = { galleries: "gallery", images: "image", studios: "studio", performers: "performer" };
+const SAVED_WORDS = { galleries: "gallery", images: "image", studios: "studio", performers: "performer",
+                      series: "series", collections: "collection" };
 function savedName(query) {
   const p = new URLSearchParams(query);
   const status = { unread: "Unread", reading: "In progress", finished: "Finished" }[p.get("status")];

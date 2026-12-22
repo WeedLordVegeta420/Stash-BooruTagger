@@ -25,53 +25,53 @@ const LIST_SORT_KEY = `${KIND}-list-sort`;
 let listPage = 1, listPagers = null;
 const listSeed = () => Number(sessionStorage.getItem(`${KIND}-list-seed`)) || reseed();
 function reseed() { const s = 1 + Math.floor(Math.random() * 1e9); sessionStorage.setItem(`${KIND}-list-seed`, s); return s; }
-function shuffleKey(s) {  // (the same order for a seed: a hash of the seed and the list's id)
-  let h = (listSeed() ^ (Number(s.id) * 2654435761)) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-  return Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
-}
-const SORTS = {
-  random: (s) => shuffleKey(s),
-  updated: (s) => s.updated, read: (s) => s.last_read ?? -Infinity, name: (s) => s.name.toLocaleLowerCase(), created: (s) => s.created,
-  count: (s) => s.count, rating: (s) => s.rating100 ?? -Infinity, progress: (s) => (s.count ? s.finished / s.count : -1) + (s.count ? s.read / s.count : 0) / 1e3,
-};
 function listPrefs() { return JSON.parse(localStorage.getItem(LIST_SORT_KEY) || "{}"); }
 function savePrefs(changes) { localStorage.setItem(LIST_SORT_KEY, JSON.stringify({ ...listPrefs(), ...changes })); }
 function listOrder() {
   const saved = listPrefs();
-  const ok = SORTS[saved.sort] && (saved.sort !== "rating" || KIND === "series");  // (only a series is rated)
+  const ok = LIST_SORTS[saved.sort] && (saved.sort !== "rating" || KIND === "series");  // (only a series is rated)
   return { sort: ok ? saved.sort : "updated", dir: saved.dir === "asc" || saved.dir === "desc" ? saved.dir : null };
 }
-const STATUS = {
-  unread: (s) => !s.read,
-  reading: (s) => !!s.read && !(s.count && s.finished >= s.count),
-  finished: (s) => !!s.count && s.finished >= s.count,
-};
-function filtered(all) {
-  const status = $("list-status").value, rating = Number($("list-rating")?.value || 0), fav = !!$("list-favorites")?.checked;
-  return all.filter((s) => (!status || STATUS[status](s)) && (!rating || (s.rating100 ?? -1) >= rating) && (!fav || s.favorite));
+function shownLists(all) {  // (filters and order: library-common.js filterSortLists)
+  const { sort, dir } = listOrder();
+  return filterSortLists(all, { status: $("list-status").value, rating: Number($("list-rating")?.value || 0),
+                               favorites: !!$("list-favorites")?.checked, sort, dir, seed: listSeed() });
+}
+// The filters showing, as a URL query: ★ Saved keeps it, and the page opens on one (?status=…).
+function listQuery() {
+  const p = new URLSearchParams(), { sort, dir } = listOrder();
+  const q = $("q").value.trim();
+  if (q) p.set("q", q);
+  if ($("list-status").value) p.set("status", $("list-status").value);
+  if ($("list-rating")?.value) p.set("rating", $("list-rating").value);
+  if ($("list-favorites")?.checked) p.set("favorites", "true");
+  p.set("sort", sort);
+  p.set("direction", dir || listNatural(sort));
+  p.set("per_page", $("list-per-page").value);
+  return p.toString();
+}
+function openQuery() {  // (a saved filter's link: it becomes the remembered filters, then leaves the URL)
+  const p = new URLSearchParams(location.search);
+  if (![...p.keys()].some((k) => ["q", "status", "rating", "favorites", "sort", "direction", "per_page"].includes(k))) return;
+  const sort = LIST_SORTS[p.get("sort")] ? p.get("sort") : "updated", d = p.get("direction");
+  savePrefs({ status: p.get("status") || "", rating: p.get("rating") || "", favorites: p.get("favorites") === "true",
+              ...(p.get("per_page") ? { per: p.get("per_page") } : {}),
+              sort, dir: d === "asc" || d === "desc" ? (d === listNatural(sort) ? null : d) : null });
+  $("q").value = p.get("q") || "";
+  if (sort === "random") reseed();
+  history.replaceState(null, "", location.pathname);
 }
 const anyFilter = () => !!($("q").value.trim() || $("list-status").value || $("list-rating")?.value || $("list-favorites")?.checked);
-function natural(sort) { return sort === "name" ? "asc" : "desc"; }
 function showListOrder() {
   const { sort, dir } = listOrder();
-  const d = dir || natural(sort);
+  const d = dir || listNatural(sort);
   $("list-sort").value = sort;
   $("list-direction").textContent = d === "asc" ? "↑" : "↓";
   $("list-direction").title = d === "asc" ? "Ascending" : "Descending";
   $("list-shuffle").hidden = sort !== "random";
 }
-function sorted(all) {
-  const { sort, dir } = listOrder();
-  const key = SORTS[sort], sign = (dir || natural(sort)) === "asc" ? 1 : -1;
-  return [...all].sort((a, b) => {
-    const x = key(a), y = key(b);
-    if ((x === -Infinity) !== (y === -Infinity)) return x === -Infinity ? 1 : -1;  // (never read, not rated: last)
-    return (x < y ? -1 : x > y ? 1 : 0) * sign || a.name.localeCompare(b.name);
-  });
-}
 function drawList() {
-  const shown = sorted(filtered(listed));
+  const shown = shownLists(listed);
   const per = Number($("list-per-page").value) || 60, pages = Math.max(1, Math.ceil(shown.length / per));
   listPage = Math.min(Math.max(1, listPage), pages);
   $("series-grid").replaceChildren(...shown.slice((listPage - 1) * per, listPage * per).map(K.card));
@@ -367,6 +367,8 @@ async function init() {
     else $("list-rating").replaceChildren(el("option", { value: "" }, "Any rating"),
       ...ratingFilterChoices(settings.rating_system).map(([v, label]) => el("option", { value: v }, label)));
     listPagers = pagerPair([$("list-pager-top"), $("list-pager-bottom")], (n) => { listPage = n; drawList(); scrollTo({ top: 0 }); });
+    openQuery();
+    $("saved-menu").onclick = () => savedMenu({ kind: KIND === "series" ? "series" : "collections", query: listQuery });
     const saved = listPrefs(), set = (id, v) => { if ($(id) && v != null && [...($(id).options || [])].some((o) => o.value === String(v))) $(id).value = String(v); };
     set("list-status", saved.status);
     set("list-rating", saved.rating);
@@ -398,7 +400,7 @@ async function init() {
     };
     $("list-direction").onclick = () => {
       const { sort, dir } = listOrder();
-      savePrefs({ sort, dir: (dir || natural(sort)) === "asc" ? "desc" : "asc" });
+      savePrefs({ sort, dir: (dir || listNatural(sort)) === "asc" ? "desc" : "asc" });
       showListOrder();
       if (listed) drawList();
     };

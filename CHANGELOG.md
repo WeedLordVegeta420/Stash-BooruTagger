@@ -10,7 +10,7 @@ breaking changes; they'll be called out here.
 ### Added
 
 - **Saved filters as Dashboard shelves:** ★ Saved in Galleries (and on studio, performer and tag
-  pages), Images, Studios and Performers saves the filters showing now under a name. Each is a shelf
+  pages), Images, Studios, Performers, Series and Collections saves the filters showing now under a name. Each is a shelf
   on the Dashboard (its first dozen, See all) that you can rename, move, hide or delete there; the
   ★ Saved menu opens them again, or updates one to the filters showing.
 
