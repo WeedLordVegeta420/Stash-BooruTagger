@@ -151,8 +151,9 @@ def _onnx_session(model_path: str):
 
 class WDTagger(Tagger):
     """SmilingWolf's WD v3 taggers (https://huggingface.co/SmilingWolf), and models made from them in
-    the same form. Those exported from timm (the 2026 canary) take channels first, RGB, scaled to
-    -1..1; SmilingWolf's take channels last, BGR, 0..255. The input's shape tells them apart."""
+    the same form. Those exported from timm (the 2026 canary) take channels first, scaled to -1..1;
+    SmilingWolf's take channels last, 0..255; both BGR, as the models were trained (the canary given
+    RGB sees blue skin on everyone). The input's shape tells them apart."""
 
     def __init__(self, info: ModelInfo):
         model_path = _download(info.repo, "model.onnx", info.revision)
@@ -181,7 +182,7 @@ class WDTagger(Tagger):
             canvas = canvas.resize((self.size, self.size), Image.BICUBIC)
         arr = np.asarray(canvas, dtype=np.float32)
         if self.channels_first:
-            return np.ascontiguousarray((arr / 127.5 - 1.0).transpose(2, 0, 1))  # RGB, -1..1
+            return np.ascontiguousarray((arr[:, :, ::-1] / 127.5 - 1.0).transpose(2, 0, 1))  # BGR, -1..1
         return np.ascontiguousarray(arr[:, :, ::-1])  # RGB -> BGR, 0..255
 
     def run(self, batch: np.ndarray) -> np.ndarray:

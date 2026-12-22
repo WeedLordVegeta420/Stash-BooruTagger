@@ -64,7 +64,7 @@ def test_wd_models_get_their_input_in_their_own_layout(files, monkeypatch):
     tagger = taggers.WDTagger(info)
     new = tagger.preprocess(picture())
     assert new.shape == (3, 448, 448)                                                    # channels first
-    assert np.allclose(new[:, 224, 224], [200 / 127.5 - 1, 10 / 127.5 - 1, 30 / 127.5 - 1])  # RGB, -1..1
+    assert np.allclose(new[:, 224, 224], [30 / 127.5 - 1, 10 / 127.5 - 1, 200 / 127.5 - 1])  # BGR, -1..1
     assert np.allclose(new[:, 0, 0], 1.0)
     assert tagger.names == ["general", "long_hair", "rem_(re:zero)"]
     assert tagger.categories == [taggers.RATING, taggers.GENERAL, taggers.CHARACTER]

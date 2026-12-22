@@ -7,6 +7,12 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **WD EVA02 2026 Canary saw colors wrong:** it was given red and blue swapped, so it found blue skin
+  (and blue-skinned characters) on most images. Its predictions saved before this fix should be
+  discarded so they're made again (Settings → Storage lists them by model).
+
 ### Changed
 
 - **The Series and Collections lists filter and page like Galleries:** Read or not, a rating and ♥
