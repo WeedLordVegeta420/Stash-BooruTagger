@@ -7,24 +7,26 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
 ### Added
 
 - **Saved filters as Dashboard shelves:** ★ Saved in Galleries (and on studio, performer and tag
-  pages), Images, Studios, Performers, Series and Collections saves the filters showing now under a name. Each is a shelf
-  on the Dashboard (its first dozen, See all) that you can rename, move, hide or delete there; the
-  ★ Saved menu opens them again, or updates one to the filters showing.
-
-### Fixed
-
-- **WD EVA02 2026 Canary saw colors wrong:** it was given red and blue swapped, so it found blue skin
-  (and blue-skinned characters) on most images. Its predictions saved before this fix should be
-  discarded so they're made again (Settings → Storage lists them by model).
+  pages), Images, Studios, Performers, Series and Collections saves the filters showing now under a
+  name. Each is a shelf on the Dashboard (its first dozen, See all) that you can rename, move, hide or
+  delete there; the ★ Saved menu opens them again, or updates one to the filters showing.
 
 ### Changed
 
 - **The Series and Collections lists filter and page like Galleries:** Read or not, a rating and ♥
   Favorites filter (series), ✕ Clear, Random with 🔀, and 30/60/100 a page with page buttons. The
   choices are remembered.
+
+### Fixed
+
+- **WD EVA02 2026 Canary saw colors wrong:** it was given red and blue swapped, so it found blue skin
+  (and blue-skinned characters) on most images. Its predictions saved before this fix should be
+  discarded so they're made again (Settings → Storage lists them by model).
 
 ## [0.12.0] - 2026-12-21
 
@@ -671,7 +673,8 @@ First public release. Needs Python 3.10 or newer; tested with Stash v0.32 (see t
   names), troubleshooting, and sections on privacy (what's sent to Hugging Face and Danbooru), backups, the app's
   own database, and the models' sources and licenses.
 
-[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/WeedLordVegeta420/Stash-BooruTagger/compare/v0.9.0...v0.10.0
