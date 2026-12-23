@@ -137,17 +137,53 @@ async function renderMarks() {
   fav.title = m.favorite ? `Page ${page + 1} is a favorite (click to unmark; its Favorite tag in Stash)` : `Mark page ${page + 1} as a favorite (its Favorite tag in Stash)`;
   fav.setAttribute("aria-label", fav.title);
   fav.setAttribute("aria-pressed", String(!!m.favorite));
-  fav.onclick = async () => {
-    $("stage").focus();
-    try {
-      marks.set(id, await api(`/api/library/image/${id}/favorite`, { method: "POST", body: { favorite: !m.favorite } }));
-    } catch (e) { toast(e.message, true); return; }
-    renderMarks();
-  };
+  fav.onclick = () => { $("stage").focus(); toggleFavorite(false); };
   $("o-button").hidden = !("o_counter" in m);
   $("o-count").textContent = fmt(m.o_counter);
   $("o-button").title = `Add an O to page ${page + 1} in Stash (O counter: ${fmt(m.o_counter)})`;
   $("o-button").setAttribute("aria-label", $("o-button").title);
+}
+
+// The keys: L ♥ the page, O adds an O, + and − move its rating a step (a star, or 1.0 on the 0-10
+// scale; below the first step clears it). They act on the page the controls show, and say what they
+// did, as the controls may be hidden.
+async function pageMarks() {
+  const page = marksPage(), id = pages[page].id;
+  let m = marks.get(id);
+  if (!m) {
+    try { m = await api(`/api/library/image/${id}/marks`); } catch (e) { toast(e.message, true); return null; }
+    marks.set(id, m);
+  }
+  return { page, id, m };
+}
+
+async function toggleFavorite(say = true) {
+  const at = await pageMarks();
+  if (!at) return;
+  let m;
+  try { m = await api(`/api/library/image/${at.id}/favorite`, { method: "POST", body: { favorite: !at.m.favorite } }); }
+  catch (e) { toast(e.message, true); return; }
+  marks.set(at.id, m);
+  renderMarks();
+  if (say) toast(m.favorite ? `♥ Page ${at.page + 1} is a favorite` : `♡ Page ${at.page + 1} is no longer a favorite`);
+}
+
+const ratingStep = () => (settings.rating_system === "stars5" ? 20 : 10);
+async function stepRating(dir) {
+  const at = await pageMarks();
+  if (!at) return;
+  const step = ratingStep(), v = at.m.rating100;
+  let r;
+  if (dir > 0) r = Math.min(100, (v == null ? 0 : Math.floor(v / step) * step) + step);
+  else if (v == null) return;
+  else { r = Math.ceil(v / step) * step - step; if (r <= 0) r = null; }
+  if (r === v) return;
+  let m;
+  try { m = await api(`/api/library/image/${at.id}/rating`, { method: "POST", body: { rating100: r } }); }
+  catch (e) { toast(e.message, true); return; }
+  marks.set(at.id, m);
+  renderMarks();
+  toast(`Page ${at.page + 1}: ${m.rating100 == null ? "not rated" : ratingText(m.rating100, settings.rating_system)}`);
 }
 
 async function changeO(id, up) {
@@ -484,6 +520,10 @@ function wire() {
     } else if (key === "Home") show(0);
     else if (key === "End") show(views.length - 1);
     else if (key === "f" || key === "F") toggleFull();
+    else if (key === "l" || key === "L") toggleFavorite();
+    else if (key === "o" || key === "O") { if (settings.o_counter) addO(); }
+    else if (key === "+" || key === "=") stepRating(1);
+    else if (key === "-" || key === "_") stepRating(-1);
     else if (key === "Escape") {
       if (!$("next-panel").hidden) hideNext(); // (the "Read next" panel first)
       else if (!document.fullscreenElement) leave();

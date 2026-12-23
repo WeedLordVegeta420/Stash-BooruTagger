@@ -7,6 +7,11 @@ breaking changes; they'll be called out here.
 
 ## [Unreleased]
 
+### Added
+
+- **Reader keys for the page's marks:** L ♥ the page, O adds an O, and + / − move its rating up or
+  down a step.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added
